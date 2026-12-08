@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 顶部与导航 -->
+    <string name="mock_interview_title">模拟面试</string>
+    <string name="mock_interview_subtitle">先出题、逐题作答，结束后生成总评与逐题复盘。</string>
+    <string name="mock_interview_action_back">返回</string>
+    <string name="mock_interview_action_new_session">新建场次</string>
+    <string name="mock_interview_tab_practice">练习</string>
+    <string name="mock_interview_tab_history">历史</string>
+    <string name="mock_interview_tab_history_count">历史 (%1$d)</string>
+
+    <!-- 离线合成预览横幅 -->
+    <string name="mock_interview_preview_banner_title">离线合成预览</string>
+    <string name="mock_interview_preview_banner_body">当前为纯界面离线合成预览，仅使用合成状态，未接入真实 AI、录音或个人资料。</string>
+    <string name="mock_interview_preview_stage_label">预览状态</string>
+
+    <!-- 阶段标签 -->
+    <string name="mock_interview_stage_setup">设置</string>
+    <string name="mock_interview_stage_generating">生成中</string>
+    <string name="mock_interview_stage_answering">作答中</string>
+    <string name="mock_interview_stage_evaluating">评估中</string>
+    <string name="mock_interview_stage_report">复盘报告</string>
+
+    <!-- 错误与提示 -->
+    <string name="mock_interview_error_title">操作未能完成</string>
+    <string name="mock_interview_action_retry">重试</string>
+    <string name="mock_interview_action_dismiss">关闭</string>
+    <string name="mock_interview_action_open_settings">打开服务设置</string>
+    <string name="mock_interview_error_drafts_preserved">你的作答草稿与历史记录均已完整保留，不会丢失。</string>
+
+    <!-- 设置阶段 -->
+    <string name="mock_interview_setup_role_section">目标岗位与场次设置</string>
+    <string name="mock_interview_setup_role_subtitle">配置目标岗位、题目数量与模拟面试语言。</string>
+    <string name="mock_interview_label_role">目标岗位</string>
+    <string name="mock_interview_placeholder_role">例如：Android 工程师、后端架构师</string>
+    <string name="mock_interview_label_question_count">题目数量</string>
+    <string name="mock_interview_count_option">%1$d 题</string>
+    <string name="mock_interview_label_language">面试语言</string>
+    <string name="mock_interview_language_zh">普通话</string>
+    <string name="mock_interview_language_en">English</string>
+    <string name="mock_interview_language_hint">与界面显示语言及所选模型 ID 互相独立。</string>
+
+    <string name="mock_interview_setup_materials_section">面试资料与岗位描述</string>
+    <string name="mock_interview_setup_materials_subtitle">可选择已有简历与项目资料，或粘贴岗位 JD；原资料不会被改动。</string>
+    <string name="mock_interview_label_resume_picker">简历</string>
+    <string name="mock_interview_option_no_resume">暂不选用</string>
+    <string name="mock_interview_action_import_resume">导入简历</string>
+    <string name="mock_interview_label_projects_picker">项目资料（已选 %1$d 项）</string>
+    <string name="mock_interview_hint_no_projects">暂未导入项目资料。</string>
+    <string name="mock_interview_action_import_project">导入项目资料</string>
+    <string name="mock_interview_badge_summary_ready">已有摘要</string>
+    <string name="mock_interview_label_jd">岗位描述 (JD)</string>
+    <string name="mock_interview_placeholder_jd">粘贴岗位职责、技术栈或任职要求…</string>
+    <string name="mock_interview_action_import_jd_screenshots">从截图识别 JD</string>
+
+    <string name="mock_interview_setup_provider_section">在线出题与本地语音说明</string>
+    <string name="mock_interview_provider_active">当前文字模型：%1$s</string>
+    <string name="mock_interview_provider_missing">尚未配置文字模型供应商。请先前往服务设置完成配置后再生成题目。</string>
+    <string name="mock_interview_online_generate_disclosure">点击「生成题目」后将向当前所选文字模型发起线上请求，一次性生成完整题单（首版为先出题后逐题作答，非实时自适应追问）。</string>
+    <string name="mock_interview_local_asr_ready">本地麦克风转写：设备端已就绪（仅用于离线语音输入答案；出题与评分仍使用上方线上文字模型）。</string>
+    <string name="mock_interview_local_asr_missing">尚未安装本地语音模型。你仍可直接打字作答，或前往设置引导安装离线语音模型。</string>
+    <string name="mock_interview_action_generate">生成 %1$d 道面试题</string>
+    <string name="mock_interview_action_generating_busy">正在发起生成…</string>
+    <string name="mock_interview_generate_blocker_material">请先填写目标岗位、JD，或选择至少一份简历/项目资料。</string>
+
+    <!-- 生成与评估阶段 -->
+    <string name="mock_interview_generating_title">正在生成模拟面试题目</string>
+    <string name="mock_interview_generating_subtitle">正在通过当前文字模型为「%2$s」准备 %1$d 道定制题目。</string>
+    <string name="mock_interview_generating_default_role">本场模拟面试</string>
+    <string name="mock_interview_generating_hint">正在进行线上请求，可随时取消，当前设置不会丢失。</string>
+    <string name="mock_interview_evaluating_title">正在评估你的回答</string>
+    <string name="mock_interview_evaluating_subtitle">正在为已作答的 %1$d / %2$d 题打分并生成逐题反馈与建议答案。</string>
+    <string name="mock_interview_evaluating_hint">正在进行线上评估请求。即使取消或失败，所有作答草稿仍保存在本地。</string>
+    <string name="mock_interview_action_cancel_request">取消请求</string>
+
+    <!-- 逐题作答阶段 -->
+    <string name="mock_interview_progress_title">第 %1$d / %2$d 题</string>
+    <string name="mock_interview_progress_answered">已答 %1$d / %2$d 题</string>
+    <string name="mock_interview_question_selector_label">题目导航</string>
+    <string name="mock_interview_question_chip_cd">第 %1$d 题，%2$s</string>
+    <string name="mock_interview_question_state_confirmed">已确认</string>
+    <string name="mock_interview_question_state_draft">有草稿</string>
+    <string name="mock_interview_question_state_unanswered">未作答</string>
+    <string name="mock_interview_category_behavioral">行为面</string>
+    <string name="mock_interview_category_technical">技术面</string>
+    <string name="mock_interview_category_situational">场景题</string>
+    <string name="mock_interview_category_general">综合</string>
+
+    <string name="mock_interview_answer_section_title">你的回答</string>
+    <string name="mock_interview_answer_section_subtitle">可直接打字或使用本地麦克风转写，自由编辑确认后再继续下一题。</string>
+    <string name="mock_interview_label_answer_input">回答草稿</string>
+    <string name="mock_interview_placeholder_answer_input">描述背景情境、关键行动、技术权衡与量化结果…</string>
+    <string name="mock_interview_char_count">%1$d 字</string>
+    <string name="mock_interview_badge_confirmed">已确认</string>
+    <string name="mock_interview_badge_draft">草稿已保存</string>
+
+    <string name="mock_interview_voice_section_title">本地语音输入（设备端）</string>
+    <string name="mock_interview_voice_status_idle">可开始本地麦克风转写</string>
+    <string name="mock_interview_voice_status_starting">正在启动麦克风…</string>
+    <string name="mock_interview_voice_status_recording">正在录音 · %1$s</string>
+    <string name="mock_interview_voice_status_stopping">正在整理转写结果…</string>
+    <string name="mock_interview_voice_status_permission_denied">未授予麦克风权限。请授权后重试，或直接打字输入。</string>
+    <string name="mock_interview_voice_status_model_missing">本地离线语音模型未安装。请前往设置安装，或直接打字输入。</string>
+    <string name="mock_interview_voice_status_meeting_busy">正式会议收音正在运行。模拟面试麦克风与其互斥，请先停止会议收音。</string>
+    <string name="mock_interview_voice_status_error">麦克风转写暂不可用。可重试或继续使用键盘编辑。</string>
+    <string name="mock_interview_action_start_recording">开始语音作答</string>
+    <string name="mock_interview_action_stop_recording">停止录音</string>
+    <string name="mock_interview_partial_transcript_label">本地实时转写预览</string>
+    <string name="mock_interview_action_insert_transcript">填入回答草稿</string>
+    <string name="mock_interview_action_clear_transcript">清空预览</string>
+
+    <string name="mock_interview_action_prev_question">上一题</string>
+    <string name="mock_interview_action_next_question">下一题</string>
+    <string name="mock_interview_action_confirm_and_next">确认并下一题</string>
+    <string name="mock_interview_action_confirm_answer">确认本题回答</string>
+    <string name="mock_interview_action_back_to_setup">返回设置</string>
+
+    <string name="mock_interview_evaluate_card_title">结束并评估</string>
+    <string name="mock_interview_online_evaluate_disclosure">点击「结束并评估」将把本场题目与回答草稿发送至「%1$s」进行线上评分与复盘。</string>
+    <string name="mock_interview_online_evaluate_provider_fallback">当前文字模型</string>
+    <string name="mock_interview_action_finish_evaluate">结束并生成报告</string>
+    <string name="mock_interview_evaluate_stop_mic_hint">请先停止麦克风录音，再提交评估。</string>
+    <string name="mock_interview_evaluate_empty_hint">请至少填写或录入一道题的回答后再提交评估。</string>
+    <string name="mock_interview_dialog_evaluate_title">确认提交线上评估？</string>
+    <string name="mock_interview_dialog_evaluate_partial_body">当前已作答 %1$d / %2$d 题（还有 %3$d 题未填写）。提交后将向当前文字模型发起线上评估请求，本地草稿均会保留。</string>
+    <string name="mock_interview_dialog_evaluate_all_body">全部 %1$d 题均已有回答草稿。提交后将向当前文字模型发起线上评估请求并生成总评与逐题反馈。</string>
+    <string name="mock_interview_action_confirm_evaluate">确认评估</string>
+
+    <!-- 复盘报告阶段 -->
+    <string name="mock_interview_report_score_label">综合评分</string>
+    <string name="mock_interview_report_score_out_of">/ 100</string>
+    <string name="mock_interview_report_summary_title">综合总评</string>
+    <string name="mock_interview_report_strengths_title">亮点表现</string>
+    <string name="mock_interview_report_improvements_title">改进建议</string>
+    <string name="mock_interview_report_questions_title">逐题复盘</string>
+    <string name="mock_interview_report_your_answer">你的回答</string>
+    <string name="mock_interview_report_no_answer_recorded">本题未记录回答内容。</string>
+    <string name="mock_interview_report_feedback">逐题反馈</string>
+    <string name="mock_interview_report_suggested_answer">参考建议答案</string>
+    <string name="mock_interview_report_suggested_disclaimer">仅供参考答题结构，请结合自身真实经历调整，切勿编造经历。</string>
+    <string name="mock_interview_action_expand_detail">展开详情</string>
+    <string name="mock_interview_action_collapse_detail">收起详情</string>
+    <string name="mock_interview_action_copy_suggested">复制建议答案</string>
+    <string name="mock_interview_action_back_to_answers">返回查看回答</string>
+    <string name="mock_interview_action_re_evaluate">重新评估</string>
+    <string name="mock_interview_report_missing_title">暂无有效评估报告</string>
+    <string name="mock_interview_report_missing_body">本次评估未返回有效结构化报告。界面不会捏造默认分数，你的全部回答草稿均已保留。</string>
+
+    <!-- 历史阶段 -->
+    <string name="mock_interview_history_title">历史模拟场次</string>
+    <string name="mock_interview_history_subtitle">恢复未完成的练习场次或重新查看复盘报告；与正式会议记录完全隔离存储。</string>
+    <string name="mock_interview_history_empty_title">暂无保存的模拟面试</string>
+    <string name="mock_interview_history_empty_body">在「练习」标签页开始模拟面试后，草稿进度与复盘报告会自动保存于此。</string>
+    <string name="mock_interview_history_role_fallback">未命名模拟面试</string>
+    <string name="mock_interview_history_meta">%1$s · 已答 %2$d/%3$d 题</string>
+    <string name="mock_interview_history_score_badge">%1$d 分</string>
+    <string name="mock_interview_history_unscored_badge">进行中</string>
+    <string name="mock_interview_action_resume_session">继续作答</string>
+    <string name="mock_interview_action_view_report">查看报告</string>
+    <string name="mock_interview_action_delete_session">删除</string>
+    <string name="mock_interview_dialog_delete_title">删除这场模拟面试？</string>
+    <string name="mock_interview_dialog_delete_body">将从模拟面试历史中移除该场次及草稿，不会影响你的原简历、项目资料与正式会议历史。</string>
+    <string name="mock_interview_action_cancel">取消</string>
+    <string name="mock_interview_action_confirm_delete">确认删除</string>
+
+    <!-- 无障碍描述 -->
+    <string name="mock_interview_cd_audio_level">麦克风输入音量百分之 %1$d</string>
+    <string name="mock_interview_cd_progress">面试作答进度：已答 %1$d 题，共 %2$d 题</string>
+</resources>
