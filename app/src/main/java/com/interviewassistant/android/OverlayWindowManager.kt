@@ -28,12 +28,16 @@ import androidx.core.view.marginBottom
 import androidx.core.view.marginTop
 
 @SuppressLint("ClickableViewAccessibility")
-class OverlayWindowManager(private val context: Context) {
+class OverlayWindowManager(
+    private var context: Context,
+    private val onLocaleChanged: () -> Unit,
+) {
     private val windowManager = context.getSystemService(WindowManager::class.java)
     private var overlayView: View? = null
     private var params: WindowManager.LayoutParams? = null
     private var isVisible = false
     private var isCollapsed = false
+    private var localeTags = context.resources.configuration.locales.toLanguageTags()
     private val preferences = context.getSharedPreferences("overlay_customization", Context.MODE_PRIVATE)
     private var panelWidth = preferences.getInt("width", dp(380))
     private var panelHeight = preferences.getInt("height", dp(560))
@@ -131,7 +135,7 @@ class OverlayWindowManager(private val context: Context) {
     private fun createCompactLauncher() = FrameLayout(context).apply {
         layoutParams = FrameLayout.LayoutParams(dp(64), dp(52))
         background = roundedBackground(if (isNightMode) 0xF2222934.toInt() else 0xF2FFFFFF.toInt())
-        val expandButton = control("展开", 56) { updateCollapseState(false) }
+        val expandButton = control(context.getString(R.string.overlay_action_expand), 56) { updateCollapseState(false) }
         addView(expandButton, FrameLayout.LayoutParams(-1, -1))
     }
 
@@ -159,7 +163,7 @@ class OverlayWindowManager(private val context: Context) {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 addView(TextView(context).apply {
-                    text = "建议回答"
+                    text = context.getString(R.string.overlay_header_title)
                     textSize = 15f
                     setTextColor(primaryText)
                     setTypeface(typeface, Typeface.BOLD)
@@ -167,10 +171,10 @@ class OverlayWindowManager(private val context: Context) {
                     ellipsize = TextUtils.TruncateAt.END
                     layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
                 })
-                addView(control("暂停", 48) { notifyPause() })
-                addView(control("调整", 48) { toggleAdjustments() })
-                addView(control("收起", 48) { updateCollapseState(true) })
-                addView(control("关闭", 48) { onCloseCallback?.invoke() ?: hide() })
+                addView(control(context.getString(R.string.overlay_action_pause), 48) { notifyPause() })
+                addView(control(context.getString(R.string.overlay_action_adjust), 48) { toggleAdjustments() })
+                addView(control(context.getString(R.string.overlay_action_collapse), 48) { updateCollapseState(true) })
+                addView(control(context.getString(R.string.action_close), 48) { onCloseCallback?.invoke() ?: hide() })
             }
             addView(header)
 
@@ -179,26 +183,34 @@ class OverlayWindowManager(private val context: Context) {
                 background = roundedBackground(cardColor, borderColor)
                 setPadding(dp(10), dp(5), dp(10), dp(5))
                 isVisible = false
-                addView(sliderRow("宽度", panelWidth, bounds.first, ::resizeWidth))
+                val widthLabel = context.getString(R.string.overlay_label_width)
+                addView(sliderRow(widthLabel, panelWidth, bounds.first, ::resizeWidth) {
+                    "$widthLabel ${panelWidth / context.resources.displayMetrics.density.toInt().coerceAtLeast(1)} dp"
+                })
                 heightLabel = TextView(context).apply {
                     text = heightValueLabel()
                     textSize = 11f
                     setTextColor(secondaryText)
                     minWidth = dp(78)
                 }
-                val heightRow = sliderRow(heightTitle(), panelHeight, bounds.second, ::resizeHeight)
+                val heightRow = sliderRow(heightTitle(), panelHeight, bounds.second, ::resizeHeight) {
+                    heightValueLabel()
+                }
                 heightRow.removeViewAt(0)
                 heightRow.addView(heightLabel, 0)
                 addView(heightRow)
-                addView(sliderRow("背景透明度", (transparency * 100).toInt(), 75, ::setTransparency))
+                val transparencyLabel = context.getString(R.string.overlay_label_transparency)
+                addView(sliderRow(transparencyLabel, (transparency * 100).toInt(), 75, ::setTransparency) {
+                    "$transparencyLabel ${(transparency * 100).toInt()}%"
+                })
                 autoHeightControl = control(autoHeightLabel(), 112) { toggleAutomaticHeight() }
                 addView(autoHeightControl)
-                addView(control("恢复默认", 96) { resetCustomization() })
+                addView(control(context.getString(R.string.overlay_action_reset), 96) { resetCustomization() })
             }
             addView(adjustPanel)
 
             questionText = TextView(context).apply {
-                text = "等待问题…"
+                text = context.getString(R.string.overlay_waiting_question)
                 textSize = 14f
                 setTextColor(primaryText)
                 maxLines = 3
@@ -227,7 +239,7 @@ class OverlayWindowManager(private val context: Context) {
                 layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
             }
             val answerLabel = TextView(context).apply {
-                text = "回答"
+                text = context.getString(R.string.overlay_label_answer)
                 textSize = 11f
                 setTextColor(secondaryText)
                 setTypeface(typeface, Typeface.BOLD)
@@ -240,7 +252,7 @@ class OverlayWindowManager(private val context: Context) {
             }
             answerScrollView = scrollView
             answerText = TextView(context).apply {
-                text = "等待回答…"
+                text = context.getString(R.string.overlay_waiting_answer)
                 textSize = 15f
                 setTextColor(primaryText)
                 setLineSpacing(dp(3).toFloat(), 1.0f)
@@ -254,11 +266,11 @@ class OverlayWindowManager(private val context: Context) {
         }
     }
 
-    private fun sliderRow(label: String, value: Int, maximum: Int, onChange: (Int) -> Unit) =
+    private fun sliderRow(label: String, value: Int, maximum: Int, onChange: (Int) -> Unit, formatValue: () -> String) =
         LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             val valueText = TextView(context).apply {
-                text = "$label ${if (label == "背景透明度") "$value%" else "${value / context.resources.displayMetrics.density.toInt().coerceAtLeast(1)} dp"}"
+                text = formatValue()
                 textSize = 11f
                 setTextColor(if (isNightMode) 0xFFE2E8F0.toInt() else 0xFF344256.toInt())
                 minWidth = dp(78)
@@ -272,7 +284,7 @@ class OverlayWindowManager(private val context: Context) {
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                         onChange(progress)
-                        valueText.text = "$label ${if (label == "背景透明度") "${(transparency * 100).toInt()}%" else "${(if (label == "宽度") panelWidth else panelHeight) / context.resources.displayMetrics.density.toInt().coerceAtLeast(1)} dp"}"
+                        valueText.text = formatValue()
                     }
                     override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
                     override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
@@ -307,9 +319,9 @@ class OverlayWindowManager(private val context: Context) {
         resizeWindow()
     }
 
-    private fun autoHeightLabel() = "自动增高：${if (automaticHeight) "开" else "关"}"
+    private fun autoHeightLabel() = context.getString(if (automaticHeight) R.string.overlay_auto_height_on else R.string.overlay_auto_height_off)
 
-    private fun heightTitle() = if (automaticHeight) "最小高度" else "高度"
+    private fun heightTitle() = context.getString(if (automaticHeight) R.string.overlay_label_min_height else R.string.overlay_label_height)
 
     private fun heightValueLabel() = "${heightTitle()} ${panelHeight / context.resources.displayMetrics.density.toInt().coerceAtLeast(1)} dp"
 
@@ -417,15 +429,42 @@ class OverlayWindowManager(private val context: Context) {
         }
     }
 
-    fun updateContent(question: String, answer: String, generating: Boolean, status: String) {
-        val questionChanged = questionText?.text != if (question.isNotBlank()) "问题：$question" else "等待问题…"
-        questionText?.text = if (question.isNotBlank()) "问题：$question" else "等待问题…"
+    fun updateContent(question: String, answer: String, generating: Boolean, status: String, offlinePreview: Boolean = false) {
+        val questionLabel = if (offlinePreview) context.getString(R.string.offline_preview_question) else question
+        val displayQuestion = if (questionLabel.isNotBlank()) context.getString(R.string.overlay_question_prefix, questionLabel)
+            else context.getString(R.string.overlay_waiting_question)
+        val questionChanged = questionText?.text != displayQuestion
+        questionText?.text = displayQuestion
         if (questionChanged) answerScrollView?.scrollTo(0, 0)
         answerText?.text = styledAnswer(answer.ifBlank {
-            if (generating) "正在生成回答…" else "等待回答…"
+            context.getString(if (generating) R.string.overlay_generating_answer else R.string.overlay_waiting_answer)
         })
-        statusText?.text = status
+        statusText?.text = UiMessageLocalizer.render(context, status)
         statusText?.isVisible = status.isNotBlank()
+    }
+
+    fun refreshLocale(newContext: Context, question: String, answer: String, generating: Boolean, status: String, offlinePreview: Boolean) {
+        if (!isVisible) {
+            context = newContext
+            localeTags = newContext.resources.configuration.locales.toLanguageTags()
+            return
+        }
+
+        val oldParams = params
+        val wasCollapsed = isCollapsed
+        hide()
+        context = newContext
+        localeTags = newContext.resources.configuration.locales.toLanguageTags()
+        show()
+        if (oldParams != null) {
+            params?.let { current ->
+                current.x = oldParams.x
+                current.y = oldParams.y
+                overlayView?.let { windowManager.updateViewLayout(it, current) }
+            }
+        }
+        updateCollapseState(wasCollapsed)
+        updateContent(question, answer, generating, status, offlinePreview)
     }
 
     private fun scheduleAnswerHeightUpdate() {
@@ -470,6 +509,11 @@ class OverlayWindowManager(private val context: Context) {
 
     private val configurationCallbacks = object : android.content.ComponentCallbacks {
         override fun onConfigurationChanged(newConfig: Configuration) {
+            val newLocaleTags = newConfig.locales.toLanguageTags()
+            if (newLocaleTags != localeTags) {
+                localeTags = newLocaleTags
+                onLocaleChanged()
+            }
             val bounds = availableBounds()
             panelWidth = normalizedWidth(preferences.getInt("width", panelWidth), bounds.first)
             panelHeight = normalizedHeight(preferences.getInt("height", panelHeight), bounds.second)

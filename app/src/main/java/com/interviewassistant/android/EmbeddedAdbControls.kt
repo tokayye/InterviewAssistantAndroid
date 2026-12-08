@@ -1,6 +1,7 @@
 package com.interviewassistant.android
 
 import android.annotation.SuppressLint
+import androidx.annotation.StringRes
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -24,7 +25,13 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 
 internal object EmbeddedAdbControls {
-    val message = MutableStateFlow("")
+    data class Message(@StringRes val resource: Int, val diagnostic: String? = null) {
+        fun render(context: Context): String = appendDiagnostic(context.getString(resource))
+
+        fun appendDiagnostic(text: String): String = diagnostic?.let { "$text ($it)" } ?: text
+    }
+
+    val message = MutableStateFlow<Message?>(null)
     val busy = MutableStateFlow(false)
     val pairingDeadline = MutableStateFlow(0L)
     val needsAttention = MutableStateFlow(false)
@@ -41,16 +48,18 @@ internal object EmbeddedAdbControls {
     const val CODE = "wireless_pair_code"
 
     fun notificationsAvailable(context: Context): Boolean {
+        val localized = AppLocale.wrap(context)
         val manager = context.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "无线调试配对", NotificationManager.IMPORTANCE_HIGH))
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, localized.getString(R.string.adb_channel_name), NotificationManager.IMPORTANCE_HIGH))
         return manager.areNotificationsEnabled() &&
             manager.getNotificationChannel(CHANNEL).importance != NotificationManager.IMPORTANCE_NONE
     }
 
     @SuppressLint("MissingPermission") // Checked by notificationsAvailable after requesting permission.
     fun showPairing(context: Context, port: Int?): Boolean {
+        val localized = AppLocale.wrap(context)
         if (!notificationsAvailable(context)) {
-            message.value = "配对通知被关闭。请允许应用通知及「无线调试配对」类别后重试。"
+            message.value = Message(R.string.adb_notifications_disabled)
             needsAttention.value = true
             return false
         }
@@ -63,27 +72,27 @@ internal object EmbeddedAdbControls {
         pairing = PairingRequest(token, port, reply, expiresAt)
         pairingDeadline.value = expiresAt
         val notifications = context.getSystemService(NotificationManager::class.java)
-        val action = Notification.Action.Builder(null, "输入配对码", reply)
-            .addRemoteInput(RemoteInput.Builder(CODE).setLabel("六位码，或：端口 六位码").build())
+        val action = Notification.Action.Builder(null, localized.getString(R.string.adb_action_enter_code), reply)
+            .addRemoteInput(RemoteInput.Builder(CODE).setLabel(localized.getString(R.string.adb_remote_input_label)).build())
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) action.setAuthenticationRequired(true)
         notifications.notify(NOTIFICATION, Notification.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_lock)
-            .setContentTitle("内置无线 ADB 配对")
-            .setContentText("保持系统配对弹窗打开，从通知输入六位码")
+            .setContentTitle(localized.getString(R.string.adb_notif_title))
+            .setContentText(localized.getString(R.string.adb_notif_text))
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setPublicVersion(Notification.Builder(context, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_lock_lock)
-                .setContentTitle("面试助手")
-                .setContentText("解锁后查看通知")
+                .setContentTitle(localized.getString(R.string.app_name))
+                .setContentText(localized.getString(R.string.adb_notif_public_text))
                 .build())
             .setTimeoutAfter(PAIRING_WINDOW_MS)
             .addAction(action.build()).build())
         busy.value = true
-        message.value = "等待配对码：在开发者选项 → 无线调试打开配对弹窗，再下拉通知栏输入。MIUI 上请先展开「不重要通知」。若仍找不到，请检查「无线调试配对」类别的通知权限；仍不可用可切换 Shizuku。"
+        message.value = Message(R.string.adb_waiting_for_code)
         main.postDelayed({
             if (pairing?.token == token) {
                 cancel(context)
-                message.value = "配对通知已过期，请重新开始。"
+                message.value = Message(R.string.adb_pairing_expired)
                 needsAttention.value = true
             }
         }, PAIRING_WINDOW_MS)
@@ -95,7 +104,7 @@ internal object EmbeddedAdbControls {
         if (request == null || token != request.token) return finishReceiver()
         if (SystemClock.elapsedRealtime() >= request.expiresAt) {
             cancel(context)
-            message.value = "配对通知已过期，请重新开始并使用系统新显示的配对码。"
+            message.value = Message(R.string.adb_pairing_expired_new_code)
             needsAttention.value = true
             return finishReceiver()
         }
@@ -105,19 +114,18 @@ internal object EmbeddedAdbControls {
         val overridePort = input.firstOrNull()?.takeIf { input.size == 2 && PairingInput.isValidPort(it) }?.toInt()
         if (code == null || !PairingInput.isValidCode(code) || (input.size != 1 && overridePort == null)) {
             busy.value = false
-            message.value = "配对码必须为六位数字，请重新开始。"
+            message.value = Message(R.string.adb_invalid_code)
             needsAttention.value = true
             return finishReceiver()
         }
-        val missingPort = "找不到本机配对端口。保持系统配对弹窗打开，或使用高级选项手动填写配对端口。"
-        launch(context, "正在配对…", "配对失败：重新打开系统配对弹窗，使用当前六位码后重试。",
+        launch(context, R.string.adb_pairing_in_progress, R.string.adb_pairing_failed,
             receiver = finishReceiver, whenSuccessful = { receiver ->
                 connect(context, "", pairedNow = true, receiver = receiver)
             }) { adb, call ->
             val port = overridePort ?: request.port ?: adb.discoverPairingPort()
-                ?: return@launch missingPort
+                ?: return@launch Message(R.string.adb_missing_pairing_port)
             check(adb.pair(call, port, code))
-            ""
+            null
         }
     }
 
@@ -126,17 +134,17 @@ internal object EmbeddedAdbControls {
         val port = try {
             PairingInput.parseOptionalPort(portInput)
         } catch (_: IllegalArgumentException) {
-            message.value = "请输入系统无线调试主页面的有效连接端口。"
+            message.value = Message(R.string.blocker_embedded_adb_invalid_port)
             needsAttention.value = true
             complete(false)
             receiver?.invoke()
             return
         }
-        val status = if (pairedNow) "配对成功，正在自动连接本机无线调试…" else "正在连接本机无线调试…"
-        launch(context, status, "连接失败：确认无线调试已开启且仍连接 Wi-Fi，使用主页面连接端口。", complete,
+        val status = if (pairedNow) R.string.adb_paired_connecting else R.string.adb_connecting
+        launch(context, status, R.string.adb_connect_failed, complete,
             diagnoseConnect = true, receiver = receiver) { adb, call ->
             adb.connect(call, port)
-            ""
+            null
         }
     }
 
@@ -145,11 +153,11 @@ internal object EmbeddedAdbControls {
         val adb = EmbeddedAdbRuntime.session(context)
         val connection = adb.detachConnection()
         if (connection != null) worker.execute { runCatching { connection.close() } }
-        if (forget) launch(context, "正在删除本地身份…", "无法删除本地身份，请重试。") { _, _ ->
+        if (forget) launch(context, R.string.adb_forgetting_identity, R.string.adb_forget_failed) { _, _ ->
             adb.forgetIdentity()
-            "已忘记本地身份。也可在系统无线调试删除配对记录。"
+            Message(R.string.adb_identity_forgotten)
         } else {
-            message.value = "已断开无线 ADB。"
+            message.value = Message(R.string.adb_disconnected)
         }
     }
 
@@ -173,41 +181,41 @@ internal object EmbeddedAdbControls {
     }
 
     private fun launch(
-        context: Context, status: String, failure: String, complete: (Boolean) -> Unit = {},
+        context: Context, @StringRes status: Int, @StringRes failure: Int, complete: (Boolean) -> Unit = {},
         diagnoseConnect: Boolean = false,
         receiver: (() -> Unit)? = null,
         whenSuccessful: (((() -> Unit)?) -> Unit)? = null,
-        block: (EmbeddedAdbSession, CancellableAdbCall) -> String,
+        block: (EmbeddedAdbSession, CancellableAdbCall) -> Message?,
     ) {
         cancel(context)
         val token = generations.begin()
         val adb = EmbeddedAdbRuntime.session(context)
         val call = adb.beginCall()
         releaseReceiver = receiver
-        fun reportFailure(text: String, error: Throwable): String {
-            if (!diagnoseConnect) return text
+        fun reportFailure(@StringRes resource: Int, error: Throwable): Message {
+            if (!diagnoseConnect) return Message(resource)
             val wirelessDisabled = runCatching {
                 Settings.Global.getInt(context.contentResolver, "adb_wifi_enabled", -1) == 0
             }.getOrDefault(false)
-            if (wirelessDisabled) return "系统无线调试已关闭。请在开发者选项重新开启，再尝试连接。原有配对身份已保留。"
+            if (wirelessDisabled) return Message(R.string.adb_wireless_disabled)
             val stage = call.connectStage
             val diagnostic = connectDiagnostic(stage, error)
-            val guidance = connectFailureGuidance(stage, error).ifBlank { text }
-            return "$guidance ($diagnostic)"
+            val guidance = connectFailureGuidance(stage, error) ?: resource
+            return Message(guidance, diagnostic)
         }
         busy.value = true
-        message.value = status
+        message.value = Message(status)
         operation = worker.submit {
             val result = try {
                 block(adb, call)
             } catch (error: AdbPairingRequiredException) {
-                reportFailure("系统未接受此身份。请重新配对。", error)
+                reportFailure(R.string.adb_identity_rejected, error)
             } catch (error: AdbAuthenticationFailedException) {
-                reportFailure("系统未接受此身份。请确认连接端口或重新配对。", error)
+                reportFailure(R.string.adb_identity_auth_failed, error)
             } catch (error: Exception) {
                 reportFailure(failure, error)
             } catch (error: LinkageError) {
-                reportFailure("无线 ADB 原生组件初始化失败。请使用 Shizuku 备用。", error)
+                reportFailure(R.string.adb_native_init_failed, error)
             }
             main.post {
                 if (generations.finish(token)) {
@@ -218,13 +226,13 @@ internal object EmbeddedAdbControls {
                         finishReceiver?.invoke()
                         return@post
                     }
-                    if (result.isEmpty() && whenSuccessful != null) {
+                    if (result == null && whenSuccessful != null) {
                         whenSuccessful(finishReceiver)
                         return@post
                     }
                     val isConnected = adb.isConnected()
-                    message.value = if (diagnoseConnect && result.isEmpty() && !isConnected) "无线 ADB 连接已断开。" else result
-                    needsAttention.value = message.value.isNotEmpty() && !isConnected
+                    message.value = if (diagnoseConnect && result == null && !isConnected) Message(R.string.adb_connection_lost) else result
+                    needsAttention.value = message.value != null && !isConnected
                     busy.value = false
                     finishReceiver?.invoke()
                     complete(isConnected)
@@ -234,7 +242,7 @@ internal object EmbeddedAdbControls {
         main.postDelayed({
             if (generations.finish(token)) {
                 cancel(context)
-                message.value = reportFailure("无线 ADB 操作超时，请重试。", SocketTimeoutException())
+                message.value = reportFailure(R.string.adb_operation_timeout, SocketTimeoutException())
                 needsAttention.value = true
                 complete(false)
             }
