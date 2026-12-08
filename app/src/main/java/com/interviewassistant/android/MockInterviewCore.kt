@@ -64,7 +64,7 @@ internal fun parseMockInterviewQuestions(body: String, expectedCount: Int): List
     }
     require(questions.all {
         it.id.matches(Regex("[A-Za-z0-9_-]{1,40}")) && it.text.isNotBlank() &&
-            it.category in setOf("behavioral", "technical", "situational")
+            it.category in setOf("behavioral", "technical", "situational", "general")
     }) { "题目内容或分类无效" }
     require(questions.map { it.id }.distinct().size == questions.size) { "题目 ID 重复" }
     return questions

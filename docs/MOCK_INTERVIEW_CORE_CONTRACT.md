@@ -6,7 +6,7 @@ This contract describes the business layer while the separate screen implementat
 
 - `MockInterviewSettings`: role, 5/10/20 question count, `zh-CN`/`en` interview language, job description, and selected resume/project IDs.
 - `MockInterviewSession`: independent session ID, `SETUP`/`GENERATING`/`ANSWERING`/`EVALUATING`/`REPORT` stage, generated questions, per-question answer drafts, optional validated report, and update time.
-- `MockInterviewQuestion`, `MockInterviewAnswerReport`, and `MockInterviewReport`: UI-safe DTOs. No credential or source-document body is included in session history.
+- `MockInterviewQuestion`, `MockInterviewAnswerReport`, and `MockInterviewReport`: UI-safe DTOs. Question categories use `behavioral`, `technical`, `situational`, or `general`, matching the UI category contract. No credential or source-document body is included in session history.
 - `MockInterviewSessionStore` uses the app-private `mock_interview_sessions_v1` preference and schema version 1; it does not access meeting transcript history. A saved session retains its role/JD settings and answer drafts, plus selected resume/project IDs, but does not copy resume/project bodies or credentials into session history.
 
 ## Operations for a screen or view model

@@ -45,6 +45,12 @@ class MockInterviewCoreTest {
             parseMockInterviewQuestions(JSONObject().put("questions", JSONArray().put(invalidCategory)).toString(), 1)
         }
         assertThrows(IllegalArgumentException::class.java) { parseMockInterviewQuestions(valid.toString(), 5) }
+
+        val general = JSONObject(valid.toString()).getJSONArray("questions").getJSONObject(0)
+            .put("category", "general")
+        assertEquals("general", parseMockInterviewQuestions(
+            JSONObject().put("questions", JSONArray().put(general)).toString(), 1,
+        ).single().category)
     }
 
     @Test
