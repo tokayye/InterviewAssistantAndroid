@@ -200,6 +200,7 @@ internal data class MockInterviewUiState(
     val error: MockInterviewUiError? = null,
     val notice: String? = null,
     val isSubmitting: Boolean = false,
+    val isPreparingQuestionBank: Boolean = false,
     val isMeetingCaptureActive: Boolean = false,
     val progressStatusText: String? = null,
     val isOfflineSyntheticPreview: Boolean = false,
@@ -268,6 +269,8 @@ internal sealed interface MockInterviewAction {
     data object RequestImportProject : MockInterviewAction
     data object RequestImportJdFromScreenshots : MockInterviewAction
     data object RequestGenerateQuestions : MockInterviewAction
+    data object PrepareQuestionBank : MockInterviewAction
+    data object CancelQuestionBankPreparation : MockInterviewAction
 
     // Generating / Evaluating cancellation
     data object CancelActiveRequest : MockInterviewAction

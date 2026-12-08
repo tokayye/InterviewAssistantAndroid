@@ -12,12 +12,22 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONObject
 import java.io.IOException
+import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlin.coroutines.resume
 
 internal data class RemoteQuestionSource(val title: String, val path: String)
-internal data class RemoteQuestionResult(val context: String?, val sources: List<RemoteQuestionSource>, val failed: Boolean = false)
+internal enum class RemoteQuestionFailure { CONNECTIVITY, HTTP_STATUS, MALFORMED_RESPONSE, TIMEOUT }
+internal data class RemoteQuestionResult(
+    val context: String?,
+    val sources: List<RemoteQuestionSource>,
+    val failure: RemoteQuestionFailure? = null,
+    val httpStatus: Int? = null,
+    val elapsedMillis: Long = 0,
+) {
+    val failed: Boolean get() = failure != null
+}
 internal data class RemoteQuestionEndpoints(val ask: HttpUrl, val health: HttpUrl)
 
 internal object RemoteQuestionLibrary {
@@ -44,6 +54,14 @@ internal object RemoteQuestionLibrary {
         .callTimeout(INTERACTIVE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
         .build()
 
+    private val preparationClient = InterviewNetwork.client.newBuilder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(PREPARATION_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
+        .callTimeout(PREPARATION_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
+        .build()
+
+    const val PREPARATION_TIMEOUT_MILLIS = 120_000L
+
     internal fun endpoints(baseUrl: String?): RemoteQuestionEndpoints? {
         val parsed = baseUrl?.trim()?.trimEnd('/')?.toHttpUrlOrNull() ?: return null
         if (parsed.scheme !in setOf("http", "https") || parsed.username.isNotEmpty() || parsed.password.isNotEmpty() ||
@@ -67,10 +85,14 @@ internal object RemoteQuestionLibrary {
         .build()
 
     fun parseResponse(statusCode: Int, body: String): RemoteQuestionResult {
-        if (statusCode !in 200..299) return RemoteQuestionResult(null, emptyList(), failed = true)
+        if (statusCode !in 200..299) return RemoteQuestionResult(
+            null, emptyList(), RemoteQuestionFailure.HTTP_STATUS, statusCode.takeIf { it > 0 })
         return runCatching {
             val json = JSONObject(body)
+            require(json.has("answer") && json.opt("answer") is String)
+            require(!json.has("sources") || json.opt("sources") == null || json.opt("sources") is org.json.JSONArray)
             val answer = json.optString("answer").trim()
+            require(answer.isNotBlank())
             val context = (if (json.optBoolean("key_set")) answer else answer.substringAfter("Retrieved content:", "").trim())
                 .takeIf(String::isNotBlank)?.takeUnless { it.startsWith("No relevant content found", ignoreCase = true) }
             val sources = json.optJSONArray("sources")?.let { array ->
@@ -82,8 +104,11 @@ internal object RemoteQuestionLibrary {
                 }
             }.orEmpty()
             RemoteQuestionResult(context, if (context == null) emptyList() else sources)
-        }.getOrElse { RemoteQuestionResult(null, emptyList(), failed = true) }
+        }.getOrElse { RemoteQuestionResult(null, emptyList(), RemoteQuestionFailure.MALFORMED_RESPONSE) }
     }
+
+    internal fun classifyTransportFailure(error: IOException): RemoteQuestionFailure =
+        if (error is SocketTimeoutException) RemoteQuestionFailure.TIMEOUT else RemoteQuestionFailure.CONNECTIVITY
 
     suspend fun retrieve(question: String, baseUrl: String): RemoteQuestionResult =
         execute(request(question, baseUrl), ::parseResponse)
@@ -99,13 +124,45 @@ internal object RemoteQuestionLibrary {
         retrieve: (suspend (String) -> RemoteQuestionResult)? = null,
     ): RemoteQuestionResult? {
         if (retrieve == null && endpoints(baseUrl) == null) return null
-        return withTimeoutOrNull(effectiveTimeoutMillis(timeoutMillis)) {
+        return retrieveBounded(timeoutMillis, INTERACTIVE_TIMEOUT_MILLIS, question, baseUrl, callFactory, retrieve)
+    }
+
+    suspend fun retrievePreparedWithin(
+        question: String,
+        timeoutMillis: Long = PREPARATION_TIMEOUT_MILLIS,
+        baseUrl: String? = configuredBaseUrl,
+        retrieve: (suspend (String) -> RemoteQuestionResult)? = null,
+    ): RemoteQuestionResult? {
+        if (retrieve == null && endpoints(baseUrl) == null) return null
+        return retrieveBounded(timeoutMillis, PREPARATION_TIMEOUT_MILLIS, question, baseUrl, preparationClient, retrieve)
+    }
+
+    internal fun effectivePreparationTimeoutMillis(requested: Long): Long =
+        requested.coerceAtMost(PREPARATION_TIMEOUT_MILLIS).coerceAtLeast(1L)
+
+    private suspend fun retrieveBounded(
+        requestedTimeoutMillis: Long,
+        maximumTimeoutMillis: Long,
+        question: String,
+        baseUrl: String?,
+        callFactory: Call.Factory,
+        retrieve: (suspend (String) -> RemoteQuestionResult)?,
+    ): RemoteQuestionResult? {
+        val timeoutMillis = requestedTimeoutMillis.coerceAtMost(maximumTimeoutMillis).coerceAtLeast(1L)
+        val startedAt = System.nanoTime()
+        return withTimeoutOrNull(timeoutMillis) {
             try {
-                retrieve?.invoke(question) ?: execute(request(question, requireNotNull(baseUrl)), ::parseResponse, callFactory)
+                val result = retrieve?.invoke(question) ?: execute(
+                    request(question, requireNotNull(baseUrl)), ::parseResponse,
+                    callFactory = callFactory,
+                    onFailure = { error -> RemoteQuestionResult(null, emptyList(), classifyTransportFailure(error)) },
+                )
+                result.copy(elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt))
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                null
+                RemoteQuestionResult(null, emptyList(), RemoteQuestionFailure.CONNECTIVITY,
+                    elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt))
             }
         }
     }
@@ -137,13 +194,18 @@ internal object RemoteQuestionLibrary {
         }
     }
 
-    private suspend fun <T> execute(request: Request, parse: (Int, String) -> T, callFactory: Call.Factory = client): T =
+    private suspend fun <T> execute(
+        request: Request,
+        parse: (Int, String) -> T,
+        callFactory: Call.Factory = client,
+        onFailure: (IOException) -> T = { parse(0, "") },
+    ): T =
         suspendCancellableCoroutine { continuation ->
             val call = callFactory.newCall(request)
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
-                    if (continuation.isActive) continuation.resume(parse(0, ""))
+                    if (continuation.isActive) continuation.resume(onFailure(e))
                 }
 
                 override fun onResponse(call: Call, response: Response) {

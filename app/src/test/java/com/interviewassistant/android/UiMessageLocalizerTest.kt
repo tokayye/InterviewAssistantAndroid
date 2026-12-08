@@ -18,6 +18,22 @@ class UiMessageLocalizerTest {
         assertEquals("Answer generation failed · 未知系统异常", render("回答生成失败 · 未知系统异常"))
     }
 
+    @Test fun localizesQuestionBankFailureCategoriesAndElapsedTime() {
+        val messages = listOf(
+            "题库连接失败（约0.2秒），继续出题，不使用题库内容。" to R.string.mock_interview_rag_connectivity,
+            "题库服务返回HTTP 503（约1.1秒），继续出题，不使用题库内容。" to R.string.mock_interview_rag_http,
+            "题库响应格式无效（约0.1秒），继续出题，不使用题库内容。" to R.string.mock_interview_rag_format,
+            "题库检索请求超时（约2.0秒），继续出题，不使用题库内容。" to R.string.mock_interview_rag_timeout,
+        )
+
+        messages.forEach { (message, expectedResource) ->
+            UiMessageLocalizer.render(message) { resource, _ ->
+                assertEquals(expectedResource, resource)
+                "localized"
+            }
+        }
+    }
+
     private fun render(message: String): String = UiMessageLocalizer.render(message) { resource, args ->
         when (resource) {
             R.string.runtime_capture_not_started -> "Capture has not started"

@@ -772,6 +772,20 @@ private fun MockInterviewSetupContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
+        OutlinedButton(
+            onClick = {
+                onAction(if (state.isPreparingQuestionBank) MockInterviewAction.CancelQuestionBankPreparation
+                    else MockInterviewAction.PrepareQuestionBank)
+            },
+            enabled = !state.isSubmitting,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        ) {
+            Text(stringResource(if (state.isPreparingQuestionBank) R.string.mock_interview_rag_cancel_prepare
+                else R.string.mock_interview_rag_prepare))
+        }
+        Text(stringResource(R.string.mock_interview_rag_prepare_hint),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
         if (!settings.hasAnyMaterialOrRole) {
             Text(
                 text = stringResource(R.string.mock_interview_generate_blocker_material),
@@ -2717,6 +2731,8 @@ internal fun MockInterviewInteractivePreview(
                         notice = "Synthetic preview: import picker callback dispatched without accessing files.",
                     )
                     MockInterviewAction.RequestGenerateQuestions -> applyPreset("answering")
+                    MockInterviewAction.PrepareQuestionBank -> state = state.copy(notice = "Synthetic preview: question bank preparation is explicit and sends no request.")
+                    MockInterviewAction.CancelQuestionBankPreparation -> state = state.copy(notice = "Synthetic preview: preparation cancelled.")
                     MockInterviewAction.CancelActiveRequest -> {
                         if (state.stage == MockInterviewUiStage.GENERATING) {
                             applyPreset("setup")

@@ -68,6 +68,25 @@ class MockInterviewRagTest {
     }
 
     @Test
+    fun explicitPreparationUsesTheLongBoundedBudgetAndOnlyTheSanitizedQuery() = runBlocking {
+        val settings = MockInterviewSettings(role = "Backend Engineer",
+            jobDescription = "Kotlin, Redis. Candidate email private@example.test")
+        var sentQuery = ""
+
+        val outcome = retrieveMockInterviewRag(settings, enabled = true, baseUrl = "https://rag.example.invalid",
+            timeoutMillis = 180_000, preparation = true, retrieve = { query, _, timeout ->
+                sentQuery = query
+                assertEquals(RemoteQuestionLibrary.PREPARATION_TIMEOUT_MILLIS, timeout)
+                RemoteQuestionResult("Redis reference", listOf(RemoteQuestionSource("Redis", "redis.md")))
+            })
+
+        assertTrue(outcome is MockInterviewRagOutcome.Hit)
+        assertTrue(sentQuery.contains("Backend Engineer"))
+        assertTrue(sentQuery.contains("Kotlin"))
+        assertFalse(sentQuery.contains("private@example.test"))
+    }
+
+    @Test
     fun emptyFailureAndTimeoutReturnDistinctFallbackOutcomes() = runBlocking {
         val settings = MockInterviewSettings(role = "Backend", jobDescription = "Kotlin, Redis")
         val empty = retrieveMockInterviewRag(settings, true, "https://rag.example.invalid",
@@ -78,8 +97,42 @@ class MockInterviewRagTest {
             retrieve = { _, _, _ -> awaitCancellation() })
 
         assertEquals(MockInterviewRagOutcome.NoResults, empty)
-        assertEquals(MockInterviewRagOutcome.Unavailable, failed)
-        assertEquals(MockInterviewRagOutcome.Unavailable, timedOut)
+        assertTrue(failed is MockInterviewRagOutcome.Unavailable)
+        assertTrue(timedOut is MockInterviewRagOutcome.Unavailable)
+        assertEquals(RemoteQuestionFailure.CONNECTIVITY, (failed as MockInterviewRagOutcome.Unavailable).failure)
+        assertEquals(RemoteQuestionFailure.TIMEOUT, (timedOut as MockInterviewRagOutcome.Unavailable).failure)
+    }
+
+    @Test
+    fun ragNoticeNamesActualFailureCategoryAndOnlyContainsSanitizedElapsedTime() {
+        val network = MockInterviewRagOutcome.Unavailable(RemoteQuestionFailure.CONNECTIVITY, 245)
+        val http = MockInterviewRagOutcome.Unavailable(RemoteQuestionFailure.HTTP_STATUS, 1_105, 503)
+        val format = MockInterviewRagOutcome.Unavailable(RemoteQuestionFailure.MALFORMED_RESPONSE, 82)
+        val timeout = MockInterviewRagOutcome.Unavailable(RemoteQuestionFailure.TIMEOUT, 2_000)
+
+        assertEquals("题库连接失败（约0.2秒），继续出题，不使用题库内容。", network.notice())
+        assertEquals("题库服务返回HTTP 503（约1.1秒），继续出题，不使用题库内容。", http.notice())
+        assertEquals("题库响应格式无效（约0.1秒），继续出题，不使用题库内容。", format.notice())
+        assertEquals("题库检索请求超时（约2.0秒），继续出题，不使用题库内容。", timeout.notice())
+        listOf(network, http, format, timeout).forEach {
+            assertFalse(it.notice().contains("secret"))
+        }
+    }
+
+    @Test
+    fun preparedRagCacheIsUsableOnlyForMatchingQueryAndBinding() {
+        val binding = mockInterviewRagBindingKey("session", MockInterviewSettings(role = "Backend",
+            jobDescription = "Kotlin Redis"), true, "https://rag.example.invalid", "provider", "model")
+        val cache = MockInterviewPreparedRagCache()
+        val hit = MockInterviewRagOutcome.Hit("Redis reference", listOf(RemoteQuestionSource("Redis", "redis.md")), 12)
+
+        cache.put(binding, "Backend Kotlin Redis", hit)
+
+        assertEquals(hit, cache.get(binding, "Backend Kotlin Redis"))
+        assertNull(cache.get(binding, "Backend Java"))
+        assertNull(cache.get("different-binding", "Backend Kotlin Redis"))
+        cache.clear()
+        assertNull(cache.get(binding, "Backend Kotlin Redis"))
     }
 
     @Test

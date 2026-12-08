@@ -2,14 +2,38 @@ package com.interviewassistant.android
 
 import kotlinx.coroutines.CancellationException
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 
 internal sealed interface MockInterviewRagOutcome {
     data object Disabled : MockInterviewRagOutcome
     data object NotConfigured : MockInterviewRagOutcome
     data object NoKeywords : MockInterviewRagOutcome
-    data object Unavailable : MockInterviewRagOutcome
+    data class Unavailable(
+        val failure: RemoteQuestionFailure,
+        val elapsedMillis: Long,
+        val httpStatus: Int? = null,
+        val preparation: Boolean = false,
+    ) : MockInterviewRagOutcome
     data object NoResults : MockInterviewRagOutcome
-    data class Hit(val context: String, val sources: List<RemoteQuestionSource>) : MockInterviewRagOutcome
+    data class Hit(val context: String, val sources: List<RemoteQuestionSource>, val elapsedMillis: Long = 0) : MockInterviewRagOutcome
+}
+
+internal class MockInterviewPreparedRagCache(private val capacity: Int = 4) {
+    private data class Entry(val binding: String, val query: String, val outcome: MockInterviewRagOutcome.Hit)
+    private val entries = LinkedHashMap<String, Entry>(capacity, 0.75f, true)
+
+    fun put(binding: String, query: String, outcome: MockInterviewRagOutcome) {
+        val hit = outcome as? MockInterviewRagOutcome.Hit ?: return
+        if (binding.isBlank() || query.isBlank() || hit.context.isBlank()) return
+        val key = "$binding\u001f$query"
+        entries[key] = Entry(binding, query, hit)
+        while (entries.size > capacity.coerceAtLeast(1)) entries.remove(entries.entries.first().key)
+    }
+
+    fun get(binding: String, query: String): MockInterviewRagOutcome.Hit? =
+        entries["$binding\u001f$query"]?.takeIf { it.binding == binding && it.query == query }?.outcome
+
+    fun clear() = entries.clear()
 }
 
 internal class MockInterviewRequestGate {
@@ -58,6 +82,7 @@ internal suspend fun retrieveMockInterviewRag(
     enabled: Boolean,
     baseUrl: String,
     timeoutMillis: Long = RemoteQuestionLibrary.INTERACTIVE_TIMEOUT_MILLIS,
+    preparation: Boolean = false,
     retrieve: (suspend (query: String, baseUrl: String, timeoutMillis: Long) -> RemoteQuestionResult)? = null,
 ): MockInterviewRagOutcome {
     if (!RemoteQuestionLibrary.isValidBaseUrl(baseUrl)) return MockInterviewRagOutcome.NotConfigured
@@ -65,22 +90,33 @@ internal suspend fun retrieveMockInterviewRag(
     val query = mockInterviewRagQuery(settings)
     if (query.isBlank()) return MockInterviewRagOutcome.NoKeywords
 
+    val startedAt = System.nanoTime()
+    val limit = if (preparation) RemoteQuestionLibrary.effectivePreparationTimeoutMillis(timeoutMillis)
+        else RemoteQuestionLibrary.effectiveTimeoutMillis(timeoutMillis)
     val result = try {
-        RemoteQuestionLibrary.retrieveWithin(
+        val fakeRetrieve: (suspend (String) -> RemoteQuestionResult)? = if (retrieve == null) null else {
+            boundedQuery -> retrieve.invoke(boundedQuery, baseUrl, limit)
+        }
+        if (preparation) RemoteQuestionLibrary.retrievePreparedWithin(
             question = query,
-            timeoutMillis = timeoutMillis,
+            timeoutMillis = limit,
             baseUrl = baseUrl,
-            retrieve = retrieve?.let { fake ->
-                { boundedQuery -> fake(boundedQuery, baseUrl, RemoteQuestionLibrary.effectiveTimeoutMillis(timeoutMillis)) }
-            },
+            retrieve = fakeRetrieve,
+        ) else RemoteQuestionLibrary.retrieveWithin(
+            question = query,
+            timeoutMillis = limit,
+            baseUrl = baseUrl,
+            retrieve = fakeRetrieve,
         )
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
         null
-    } ?: return MockInterviewRagOutcome.Unavailable
+    } ?: return MockInterviewRagOutcome.Unavailable(RemoteQuestionFailure.TIMEOUT,
+        TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt).coerceAtLeast(limit), preparation = preparation)
 
-    if (result.failed) return MockInterviewRagOutcome.Unavailable
+    if (result.failed) return MockInterviewRagOutcome.Unavailable(
+        result.failure ?: RemoteQuestionFailure.CONNECTIVITY, result.elapsedMillis, result.httpStatus, preparation)
     val context = result.context?.trim()?.take(MAX_RAG_REFERENCE_CHARS)?.takeIf(String::isNotBlank)
         ?: return MockInterviewRagOutcome.NoResults
     val sources = result.sources.take(5).mapNotNull { source ->
@@ -88,7 +124,7 @@ internal suspend fun retrieveMockInterviewRag(
         val path = source.path.trim().take(240)
         if (title.isBlank() || path.isBlank()) null else RemoteQuestionSource(title, path)
     }
-    return MockInterviewRagOutcome.Hit(context, sources)
+    return MockInterviewRagOutcome.Hit(context, sources, result.elapsedMillis)
 }
 
 internal fun mockInterviewRagBindingKey(
@@ -115,10 +151,20 @@ internal fun MockInterviewRagOutcome.notice(): String = when (this) {
     MockInterviewRagOutcome.Disabled -> "模拟面试题库已关闭，本次仅使用本场资料。"
     MockInterviewRagOutcome.NotConfigured -> "模拟面试题库未配置，本次仅使用本场资料。"
     MockInterviewRagOutcome.NoKeywords -> "没有可用于题库检索的岗位技术关键词，本次仅使用本场资料。"
-    MockInterviewRagOutcome.Unavailable -> "题库检索超时或失败，本次继续生成，不使用题库内容。"
+    is MockInterviewRagOutcome.Unavailable -> when (failure) {
+        RemoteQuestionFailure.CONNECTIVITY -> "题库连接失败（约${elapsedSeconds(elapsedMillis)}秒），继续出题，不使用题库内容。"
+        RemoteQuestionFailure.HTTP_STATUS -> "题库服务返回HTTP ${httpStatus ?: "错误"}（约${elapsedSeconds(elapsedMillis)}秒），继续出题，不使用题库内容。"
+        RemoteQuestionFailure.MALFORMED_RESPONSE -> "题库响应格式无效（约${elapsedSeconds(elapsedMillis)}秒），继续出题，不使用题库内容。"
+        RemoteQuestionFailure.TIMEOUT -> if (preparation) {
+            "题库准备请求超时（约${elapsedSeconds(elapsedMillis)}秒），可以重试或取消。"
+        } else "题库检索请求超时（约${elapsedSeconds(elapsedMillis)}秒），继续出题，不使用题库内容。"
+    }
     MockInterviewRagOutcome.NoResults -> "题库没有相关内容，本次继续生成，不使用题库内容。"
     is MockInterviewRagOutcome.Hit -> "已采用题库技术参考（${sources.size}个来源）。"
 }
+
+private fun elapsedSeconds(milliseconds: Long): String =
+    "%.1f".format(java.util.Locale.ROOT, milliseconds.coerceAtLeast(0) / 1_000.0)
 
 internal fun mockInterviewRagCacheNotice(session: MockInterviewSession, bindingKey: String): String =
     if (session.matchingRagReference(bindingKey) != null) {

@@ -55,14 +55,12 @@ internal data class MockInterviewSession(
         answers = answers + (questionId to draft), report = null, updatedAt = System.currentTimeMillis(),
     )
 
-    fun retryAt(nextStage: MockInterviewStage) = copy(stage = nextStage,
-        ragReference = if (nextStage == MockInterviewStage.SETUP) null else ragReference,
-        updatedAt = System.currentTimeMillis())
+    fun retryAt(nextStage: MockInterviewStage) = copy(stage = nextStage, updatedAt = System.currentTimeMillis())
 }
 
 internal fun mockInterviewSessionForGeneration(session: MockInterviewSession): MockInterviewSession =
     if (session.questions.isEmpty() && session.answers.isEmpty() && session.report == null) {
-        session.copy(stage = MockInterviewStage.GENERATING, ragReference = null)
+        session.copy(stage = MockInterviewStage.GENERATING)
     } else {
         MockInterviewSession(settings = session.settings, stage = MockInterviewStage.GENERATING)
     }

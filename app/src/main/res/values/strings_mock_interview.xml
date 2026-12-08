@@ -10,6 +10,17 @@
     <string name="mock_interview_rag_searching">Searching the question bank for this role’s technical topics…</string>
     <string name="mock_interview_rag_reused">Reusing this session’s matched question bank reference.</string>
     <string name="mock_interview_rag_no_cached_reference">No question bank reference is available for this session. Continuing with scoring.</string>
+    <string name="mock_interview_rag_prepare">Prepare / retry question bank</string>
+    <string name="mock_interview_rag_cancel_prepare">Cancel question bank preparation</string>
+    <string name="mock_interview_rag_prepare_hint">Optional. Sends only role and technical keywords from the job description. The first lookup can take up to 2 minutes; generating questions itself waits at most 2 seconds.</string>
+    <string name="mock_interview_rag_connectivity">Question bank connection failed (about %1$s s). Continuing without its content.</string>
+    <string name="mock_interview_rag_http">Question bank returned HTTP %1$s (about %2$s s). Continuing without its content.</string>
+    <string name="mock_interview_rag_format">Question bank response format is invalid (about %1$s s). Continuing without its content.</string>
+    <string name="mock_interview_rag_timeout">Question bank request timed out (about %1$s s). Continuing without its content.</string>
+    <string name="mock_interview_rag_prepare_timeout">Question bank preparation request timed out (about %1$s s). Retry or cancel.</string>
+    <string name="mock_interview_rag_preparing">Preparing the question bank. Only role and technical job description keywords are sent; this can take up to 2 minutes.</string>
+    <string name="mock_interview_rag_prepared">Question bank is ready. This session will reuse the matched result when generating.</string>
+    <string name="mock_interview_rag_cancelled">Question bank preparation cancelled. You can retry later.</string>
     <!-- Header & navigation -->
     <string name="mock_interview_title">Mock Interview</string>
     <string name="mock_interview_subtitle">Structured practice with upfront questions and detailed review.</string>

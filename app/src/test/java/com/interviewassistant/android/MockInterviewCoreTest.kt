@@ -90,7 +90,7 @@ class MockInterviewCoreTest {
         assertEquals("未提交的回答草稿", session.answers.getValue("q1"))
         assertEquals("编辑后的草稿", retried.answers.getValue("q1"))
         assertEquals(session.ragReference, retried.ragReference)
-        assertEquals(null, session.retryAt(MockInterviewStage.SETUP).ragReference)
+        assertEquals(session.ragReference, session.retryAt(MockInterviewStage.SETUP).ragReference)
 
         val legacyObject = JSONObject(encoded).also { it.remove("ragReference") }
         val legacy = legacyObject.toString()
@@ -118,6 +118,17 @@ class MockInterviewCoreTest {
         assertEquals(emptyMap<String, String>(), generating.answers)
         assertEquals(null, generating.report)
         assertEquals("candidate draft", saved.answers["q1"])
+    }
+
+    @Test
+    fun generatingFromPreparedSetupKeepsTheMatchingQuestionBankReference() {
+        val reference = MockInterviewRagReference("binding", "matched reference", emptyList())
+        val setup = MockInterviewSession(ragReference = reference)
+
+        val generating = mockInterviewSessionForGeneration(setup)
+
+        assertEquals(reference, generating.ragReference)
+        assertEquals(reference, sessionAfterGenerateCancelled(generating).ragReference)
     }
 
     @Test

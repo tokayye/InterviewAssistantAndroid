@@ -24,6 +24,11 @@ internal class MockInterviewViewModel(application: Application) : AndroidViewMod
     private val main = Handler(Looper.getMainLooper())
     private var request: Call? = null
     private var ragJob: Job? = null
+    private var preparationJob: Job? = null
+    private var preparationBindingKey: String? = null
+    private var preparationGeneration = 0L
+    private val preparedRagCache = MockInterviewPreparedRagCache()
+    private var lastRagBindingKey: String? = null
     private val requestGate = MockInterviewRequestGate()
     private var microphone: MockInterviewMicrophone? = null
     private var microphoneGeneration = 0L
@@ -53,6 +58,19 @@ internal class MockInterviewViewModel(application: Application) : AndroidViewMod
             save()
         }
         meetingActive = captureActive
+        val refreshedBindingKey = ragBindingKey(session.id, session.settings, materialState, textCredentials)
+        if (lastRagBindingKey != null && lastRagBindingKey != refreshedBindingKey) {
+            cancelQuestionBankPreparation()
+            preparedRagCache.clear()
+            if (session.ragReference != null) {
+                session = session.copy(ragReference = null)
+                save()
+            }
+        }
+        lastRagBindingKey = refreshedBindingKey
+        if (preparationJob != null && preparationBindingKey != refreshedBindingKey) {
+            cancelQuestionBankPreparation()
+        }
         localAsrReady = modelReady
         val provider = selectedTextProvider(textCredentials)
         providerReady = provider != null
@@ -78,6 +96,8 @@ internal class MockInterviewViewModel(application: Application) : AndroidViewMod
                 if (action.projectId in session.settings.projectIds) session.settings.projectIds - action.projectId
                 else session.settings.projectIds + action.projectId))
             MockInterviewAction.RequestGenerateQuestions, MockInterviewAction.RetryError(MockInterviewRetryAction.GENERATE_QUESTIONS) -> generate(interview)
+            MockInterviewAction.PrepareQuestionBank -> prepareQuestionBank(interview)
+            MockInterviewAction.CancelQuestionBankPreparation -> cancelQuestionBankPreparation(showNotice = true)
             MockInterviewAction.RequestEvaluateAnswers, MockInterviewAction.RequestReEvaluate,
             MockInterviewAction.RetryError(MockInterviewRetryAction.EVALUATE_ANSWERS) -> evaluate(interview)
             MockInterviewAction.CancelActiveRequest -> cancelRequest()
@@ -187,17 +207,22 @@ internal class MockInterviewViewModel(application: Application) : AndroidViewMod
         generationSourceSession = sourceSession.takeIf { previous.id != it.id }
         val settings = previous.settings
         val interviewConfig = interview.state.value
-        val credentials = interview.credentials()
-        val bindingKey = ragBindingKey(previous.id, settings, interviewConfig, credentials)
+            val credentials = interview.credentials()
+            val bindingKey = ragBindingKey(previous.id, settings, interviewConfig, credentials)
         session = previous
         publish(submitting = true, notice = mockInterviewRagProgressNotice(settings,
             interviewConfig.remoteQuestionEnabled, interviewConfig.remoteQuestionBaseUrl))
         ragJob = viewModelScope.launch {
-            val outcome = retrieveMockInterviewRag(settings, interviewConfig.remoteQuestionEnabled,
+            val query = mockInterviewRagQuery(settings)
+            val cached = previous.matchingRagReference(bindingKey)?.let {
+                MockInterviewRagOutcome.Hit(it.context, it.sources)
+            } ?: preparedRagCache.get(bindingKey, query)
+            val outcome = cached ?: retrieveMockInterviewRag(settings, interviewConfig.remoteQuestionEnabled,
                 interviewConfig.remoteQuestionBaseUrl)
             currentCoroutineContext().ensureActive()
             if (!requestGate.isCurrent(operationId) || session.id != previous.id) return@launch
             val reference = (outcome as? MockInterviewRagOutcome.Hit)?.let {
+                preparedRagCache.put(bindingKey, query, it)
                 MockInterviewRagReference(bindingKey, it.context, it.sources)
             }
             publish(notice = outcome.notice())
@@ -285,6 +310,7 @@ internal class MockInterviewViewModel(application: Application) : AndroidViewMod
     }
 
     private fun cancelRequest() {
+        cancelQuestionBankPreparation()
         requestGate.invalidate()
         ragJob?.cancel(); ragJob = null
         request?.cancel(); request = null
@@ -298,6 +324,7 @@ internal class MockInterviewViewModel(application: Application) : AndroidViewMod
     }
 
     private fun updateSettings(settings: MockInterviewSettings) {
+        if (settings != session.settings) cancelQuestionBankPreparation()
         val interruptedGenerationSource = generationSourceSession
         if (settings != session.settings && (ragJob != null || request != null ||
                 session.stage == MockInterviewStage.GENERATING || session.stage == MockInterviewStage.EVALUATING)) {
@@ -311,7 +338,68 @@ internal class MockInterviewViewModel(application: Application) : AndroidViewMod
             settings.resumeId != session.settings.resumeId || settings.projectIds != session.settings.projectIds ||
             settings.questionCount != session.settings.questionCount || settings.language != session.settings.language
         session = session.copy(settings = settings, ragReference = if (ragInputsChanged) null else session.ragReference)
+        if (ragInputsChanged) preparedRagCache.clear()
+        lastRagBindingKey = null
         save(); publish()
+    }
+
+    private fun prepareQuestionBank(interview: InterviewViewModel) {
+        if (preparationJob?.isActive == true || session.stage != MockInterviewStage.SETUP) return
+        val config = interview.state.value
+        val settings = session.settings
+        val query = mockInterviewRagQuery(settings)
+        if (!config.remoteQuestionEnabled || !RemoteQuestionLibrary.isValidBaseUrl(config.remoteQuestionBaseUrl) || query.isBlank()) {
+            val outcome = when {
+                !config.remoteQuestionEnabled -> MockInterviewRagOutcome.Disabled
+                !RemoteQuestionLibrary.isValidBaseUrl(config.remoteQuestionBaseUrl) -> MockInterviewRagOutcome.NotConfigured
+                else -> MockInterviewRagOutcome.NoKeywords
+            }
+            publish(notice = outcome.notice())
+            return
+        }
+        val credentials = interview.credentials()
+        val expectedSessionId = session.id
+        val bindingKey = ragBindingKey(expectedSessionId, settings, config, credentials)
+        val cached = session.matchingRagReference(bindingKey)?.let {
+            MockInterviewRagOutcome.Hit(it.context, it.sources)
+        } ?: preparedRagCache.get(bindingKey, query)
+        if (cached != null) {
+            publish(notice = "题库已准备就绪；出题时会复用本场命中结果。")
+            return
+        }
+
+        val generation = ++preparationGeneration
+        preparationBindingKey = bindingKey
+        publish(isPreparingQuestionBank = true, notice = "正在准备题库；本次只发送岗位与JD技术关键词（最长2分钟）。")
+        preparationJob = viewModelScope.launch {
+            val outcome = retrieveMockInterviewRag(settings, true, config.remoteQuestionBaseUrl,
+                timeoutMillis = RemoteQuestionLibrary.PREPARATION_TIMEOUT_MILLIS, preparation = true)
+            currentCoroutineContext().ensureActive()
+            val latestBinding = ragBindingKey(session.id, session.settings, interview.state.value, interview.credentials())
+            if (generation != preparationGeneration || session.id != expectedSessionId || latestBinding != bindingKey) return@launch
+            preparationJob = null
+            preparationBindingKey = null
+            if (outcome is MockInterviewRagOutcome.Hit) {
+                preparedRagCache.put(bindingKey, query, outcome)
+                session = session.copy(ragReference = MockInterviewRagReference(bindingKey, outcome.context, outcome.sources))
+                save()
+                publish(isPreparingQuestionBank = false, notice = "题库已准备就绪；出题时会复用本场命中结果。")
+            } else {
+                publish(isPreparingQuestionBank = false, notice = outcome.notice())
+            }
+        }
+    }
+
+    private fun cancelQuestionBankPreparation(showNotice: Boolean = false) {
+        preparationGeneration++
+        val wasPreparing = preparationJob != null
+        preparationJob?.cancel()
+        preparationJob = null
+        preparationBindingKey = null
+        if (wasPreparing || state.value.isPreparingQuestionBank) {
+            publish(isPreparingQuestionBank = false,
+                notice = if (showNotice) "题库准备已取消；可以稍后重试。" else null)
+        }
     }
 
     private fun ragBindingKey(
@@ -339,8 +427,9 @@ internal class MockInterviewViewModel(application: Application) : AndroidViewMod
 
     private fun publish(tab: MockInterviewTab = state.value.activeTab, questionIndex: Int = state.value.currentQuestionIndex,
                         confirmed: Set<String> = state.value.confirmedQuestionIds, recording: MockInterviewRecordingState = state.value.recording,
-                        submitting: Boolean = state.value.isSubmitting, error: MockInterviewUiError? = state.value.error,
-                        notice: String? = state.value.notice, history: List<MockInterviewSession> = runCatching { store.load() }.getOrDefault(emptyList())) {
+                         submitting: Boolean = state.value.isSubmitting, error: MockInterviewUiError? = state.value.error,
+                         notice: String? = state.value.notice, isPreparingQuestionBank: Boolean = state.value.isPreparingQuestionBank,
+                         history: List<MockInterviewSession> = runCatching { store.load() }.getOrDefault(emptyList())) {
         val options = MockInterviewUiSettings(role = session.settings.role, questionCount = session.settings.questionCount,
             language = session.settings.language, jobDescription = session.settings.jobDescription,
             selectedResumeId = session.settings.resumeId, selectedProjectIds = session.settings.projectIds,
@@ -354,8 +443,9 @@ internal class MockInterviewViewModel(application: Application) : AndroidViewMod
             session.report?.let { MockInterviewUiReport(it.overallScore, it.summary, it.strengths, it.improvements,
                 it.answers.map { answer -> MockInterviewUiAnswerReport(answer.questionId, answer.score, answer.feedback, answer.suggestedAnswer) }) },
             history.map { item -> MockInterviewHistorySummary(item.id, item.settings.role, item.settings.language,
-                MockInterviewUiStage.valueOf(item.stage.name), item.questions.size, item.answers.values.count(String::isNotBlank),
-                item.report?.overallScore, item.updatedAt) }, error, notice, submitting, meetingActive)
+                 MockInterviewUiStage.valueOf(item.stage.name), item.questions.size, item.answers.values.count(String::isNotBlank),
+                 item.report?.overallScore, item.updatedAt) }, error = error, notice = notice, isSubmitting = submitting,
+            isPreparingQuestionBank = isPreparingQuestionBank, isMeetingCaptureActive = meetingActive)
     }
 
     override fun onCleared() { cancelRequest(); stopRecording(); super.onCleared() }
