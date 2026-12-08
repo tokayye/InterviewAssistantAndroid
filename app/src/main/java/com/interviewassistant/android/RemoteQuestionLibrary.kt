@@ -17,7 +17,7 @@ import kotlinx.coroutines.CancellationException
 import kotlin.coroutines.resume
 
 internal data class RemoteQuestionSource(val title: String, val path: String)
-internal data class RemoteQuestionResult(val context: String?, val sources: List<RemoteQuestionSource>)
+internal data class RemoteQuestionResult(val context: String?, val sources: List<RemoteQuestionSource>, val failed: Boolean = false)
 internal data class RemoteQuestionEndpoints(val ask: HttpUrl, val health: HttpUrl)
 
 internal object RemoteQuestionLibrary {
@@ -67,13 +67,12 @@ internal object RemoteQuestionLibrary {
         .build()
 
     fun parseResponse(statusCode: Int, body: String): RemoteQuestionResult {
-        if (statusCode !in 200..299) return RemoteQuestionResult(null, emptyList())
+        if (statusCode !in 200..299) return RemoteQuestionResult(null, emptyList(), failed = true)
         return runCatching {
             val json = JSONObject(body)
             val answer = json.optString("answer").trim()
-            val context = if (json.optBoolean("key_set")) answer.takeIf(String::isNotBlank)
-            else answer.substringAfter("Retrieved content:", "").trim().takeIf(String::isNotBlank)
-                ?.takeUnless { it.startsWith("No relevant content found", ignoreCase = true) }
+            val context = (if (json.optBoolean("key_set")) answer else answer.substringAfter("Retrieved content:", "").trim())
+                .takeIf(String::isNotBlank)?.takeUnless { it.startsWith("No relevant content found", ignoreCase = true) }
             val sources = json.optJSONArray("sources")?.let { array ->
                 (0 until minOf(array.length(), 5)).mapNotNull { index ->
                     val item = array.optJSONObject(index) ?: return@mapNotNull null
@@ -83,7 +82,7 @@ internal object RemoteQuestionLibrary {
                 }
             }.orEmpty()
             RemoteQuestionResult(context, if (context == null) emptyList() else sources)
-        }.getOrElse { RemoteQuestionResult(null, emptyList()) }
+        }.getOrElse { RemoteQuestionResult(null, emptyList(), failed = true) }
     }
 
     suspend fun retrieve(question: String, baseUrl: String): RemoteQuestionResult =

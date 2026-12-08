@@ -29,6 +29,11 @@ internal data class MockInterviewAnswerReport(
     val feedback: String,
     val suggestedAnswer: String,
 )
+internal data class MockInterviewRagReference(
+    val bindingKey: String,
+    val context: String,
+    val sources: List<RemoteQuestionSource>,
+)
 internal data class MockInterviewReport(
     val overallScore: Int,
     val summary: String,
@@ -44,13 +49,30 @@ internal data class MockInterviewSession(
     val answers: Map<String, String> = emptyMap(),
     val report: MockInterviewReport? = null,
     val updatedAt: Long = System.currentTimeMillis(),
+    val ragReference: MockInterviewRagReference? = null,
 ) {
     fun withAnswerDraft(questionId: String, draft: String) = copy(
         answers = answers + (questionId to draft), report = null, updatedAt = System.currentTimeMillis(),
     )
 
-    fun retryAt(nextStage: MockInterviewStage) = copy(stage = nextStage, updatedAt = System.currentTimeMillis())
+    fun retryAt(nextStage: MockInterviewStage) = copy(stage = nextStage,
+        ragReference = if (nextStage == MockInterviewStage.SETUP) null else ragReference,
+        updatedAt = System.currentTimeMillis())
 }
+
+internal fun mockInterviewSessionForGeneration(session: MockInterviewSession): MockInterviewSession =
+    if (session.questions.isEmpty() && session.answers.isEmpty() && session.report == null) {
+        session.copy(stage = MockInterviewStage.GENERATING, ragReference = null)
+    } else {
+        MockInterviewSession(settings = session.settings, stage = MockInterviewStage.GENERATING)
+    }
+
+internal fun MockInterviewSession.matchingRagReference(bindingKey: String): MockInterviewRagReference? =
+    ragReference?.takeIf { bindingKey.isNotBlank() && it.bindingKey == bindingKey }
+
+internal fun sessionAfterGenerateCancelled(session: MockInterviewSession): MockInterviewSession =
+    if (session.stage == MockInterviewStage.GENERATING) session.retryAt(MockInterviewStage.SETUP)
+    else session
 
 internal fun parseMockInterviewQuestions(body: String, expectedCount: Int): List<MockInterviewQuestion> {
     val root = JSONObject(body)
@@ -119,6 +141,18 @@ private fun JSONArray.toStringList(): List<String> = (0 until length()).map { ge
 
 internal object MockInterviewSessionCodec {
     private const val SCHEMA_VERSION = 1
+    private const val MAX_RAG_BINDING_KEY_LENGTH = 64
+
+    internal fun cleanRagReference(reference: MockInterviewRagReference): MockInterviewRagReference =
+        reference.copy(
+            bindingKey = reference.bindingKey.take(MAX_RAG_BINDING_KEY_LENGTH),
+            context = reference.context.take(MAX_RAG_REFERENCE_CHARS),
+            sources = reference.sources.take(5).mapNotNull { source ->
+                val title = source.title.trim().take(160)
+                val path = source.path.trim().take(240)
+                if (title.isBlank() || path.isBlank()) null else RemoteQuestionSource(title, path)
+            },
+        )
 
     fun encode(session: MockInterviewSession): String = JSONObject()
         .put("schemaVersion", SCHEMA_VERSION)
@@ -133,6 +167,7 @@ internal object MockInterviewSessionCodec {
         } })
         .put("answers", JSONObject().also { objectValue -> session.answers.forEach(objectValue::put) })
         .put("report", session.report?.let(::encodeReport))
+        .put("ragReference", session.ragReference?.let(::cleanRagReference)?.let(::encodeRagReference))
         .put("updatedAt", session.updatedAt)
         .toString()
 
@@ -156,6 +191,7 @@ internal object MockInterviewSessionCodec {
                 questionArray.getJSONObject(index).requiredString("id")
             }.let { ids -> ids.map { MockInterviewQuestion(it, "", "") } }) },
             root.getLong("updatedAt"),
+            root.optJSONObject("ragReference")?.let(::decodeRagReference),
         )
     }
 
@@ -174,6 +210,23 @@ internal object MockInterviewSessionCodec {
             report.answers.forEach { item -> array.put(JSONObject().put("questionId", item.questionId)
                 .put("score", item.score).put("feedback", item.feedback).put("suggestedAnswer", item.suggestedAnswer)) }
         })
+
+    private fun encodeRagReference(reference: MockInterviewRagReference) = JSONObject()
+        .put("bindingKey", reference.bindingKey)
+        .put("context", reference.context)
+        .put("sources", JSONArray().also { array -> reference.sources.forEach { source ->
+            array.put(JSONObject().put("title", source.title).put("path", source.path))
+        } })
+
+    private fun decodeRagReference(value: JSONObject) = cleanRagReference(MockInterviewRagReference(
+        value.optString("bindingKey"), value.optString("context"),
+        value.optJSONArray("sources")?.let { sources -> (0 until sources.length()).mapNotNull { index ->
+            val source = sources.optJSONObject(index) ?: return@mapNotNull null
+            val title = source.optString("title").take(160)
+            val path = source.optString("path").take(240)
+            if (title.isBlank() || path.isBlank()) null else RemoteQuestionSource(title, path)
+        } }.orEmpty(),
+    ))
 
     private fun decodeReport(value: JSONObject, questions: List<MockInterviewQuestion>) =
         parseMockInterviewReport(value.toString(), questions)

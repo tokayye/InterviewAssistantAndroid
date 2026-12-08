@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MockInterviewCoreTest {
@@ -78,6 +79,7 @@ class MockInterviewCoreTest {
             stage = MockInterviewStage.ANSWERING,
             questions = listOf(MockInterviewQuestion("q1", "Question", "behavioral")),
             answers = mapOf("q1" to "未提交的回答草稿"),
+            ragReference = MockInterviewRagReference("binding", "技术参考", listOf(RemoteQuestionSource("来源", "guide.md"))),
         )
 
         val encoded = MockInterviewSessionCodec.encode(session)
@@ -87,6 +89,35 @@ class MockInterviewCoreTest {
         val retried = session.retryAt(MockInterviewStage.ANSWERING).withAnswerDraft("q1", "编辑后的草稿")
         assertEquals("未提交的回答草稿", session.answers.getValue("q1"))
         assertEquals("编辑后的草稿", retried.answers.getValue("q1"))
+        assertEquals(session.ragReference, retried.ragReference)
+        assertEquals(null, session.retryAt(MockInterviewStage.SETUP).ragReference)
+
+        val legacyObject = JSONObject(encoded).also { it.remove("ragReference") }
+        val legacy = legacyObject.toString()
+        assertEquals(null, MockInterviewSessionCodec.decode(legacy).ragReference)
+    }
+
+    @Test
+    fun generatingAgainStartsANewSessionInsteadOfReplacingSavedAnswers() {
+        val saved = MockInterviewSession(
+            id = "completed-session",
+            settings = MockInterviewSettings(role = "Backend", questionCount = 5),
+            stage = MockInterviewStage.REPORT,
+            questions = listOf(MockInterviewQuestion("q1", "Old question", "technical")),
+            answers = mapOf("q1" to "candidate draft"),
+            report = MockInterviewReport(70, "summary", listOf("strength"), listOf("improve"),
+                listOf(MockInterviewAnswerReport("q1", 70, "feedback", "suggestion"))),
+        )
+
+        val generating = mockInterviewSessionForGeneration(saved)
+
+        assertTrue(generating.id != saved.id)
+        assertEquals(MockInterviewStage.GENERATING, generating.stage)
+        assertEquals(saved.settings, generating.settings)
+        assertEquals(emptyList<MockInterviewQuestion>(), generating.questions)
+        assertEquals(emptyMap<String, String>(), generating.answers)
+        assertEquals(null, generating.report)
+        assertEquals("candidate draft", saved.answers["q1"])
     }
 
     @Test

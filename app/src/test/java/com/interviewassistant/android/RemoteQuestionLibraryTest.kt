@@ -29,6 +29,7 @@ class RemoteQuestionLibraryTest {
             "{\"answer\":\"No relevant content found in the indexed interview docs.\",\"sources\":[]}").context)
         assertNull(RemoteQuestionLibrary.parseResponse(200, "{}").context)
         assertNull(RemoteQuestionLibrary.parseResponse(503, "{\"detail\":\"index unavailable\"}").context)
+        assertTrue(RemoteQuestionLibrary.parseResponse(503, "{\"detail\":\"index unavailable\"}").failed)
     }
 
     @Test

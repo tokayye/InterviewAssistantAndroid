@@ -1,6 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="mock_interview_notice_copied">已复制建议答案。</string>
+    <string name="mock_interview_rag_off">题库已关闭，本场仅使用本场资料。</string>
+    <string name="mock_interview_rag_not_configured">题库未配置，本场仅使用本场资料。</string>
+    <string name="mock_interview_rag_no_keywords">没有可用于题库检索的岗位技术关键词，继续使用本场资料。</string>
+    <string name="mock_interview_rag_unavailable">题库检索超时或失败，继续出题但不使用题库内容。</string>
+    <string name="mock_interview_rag_no_results">题库没有相关内容，继续出题但不使用题库内容。</string>
+    <string name="mock_interview_rag_adopted">已采用题库技术参考（%1$s 个来源）。</string>
+    <string name="mock_interview_rag_searching">正在检索本场岗位技术题库…</string>
+    <string name="mock_interview_rag_reused">正在复用本场已命中的题库技术参考。</string>
+    <string name="mock_interview_rag_no_cached_reference">本场没有可复用的题库技术参考，继续评分。</string>
     <!-- 顶部与导航 -->
     <string name="mock_interview_title">模拟面试</string>
     <string name="mock_interview_subtitle">先出题、逐题作答，结束后生成总评与逐题复盘。</string>

@@ -1,6 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="mock_interview_notice_copied">Suggested answer copied.</string>
+    <string name="mock_interview_rag_off">Question bank is off. This session uses its materials only.</string>
+    <string name="mock_interview_rag_not_configured">Question bank is not configured. This session uses its materials only.</string>
+    <string name="mock_interview_rag_no_keywords">No role related technical keywords are available for question bank search. Continuing with this session’s materials.</string>
+    <string name="mock_interview_rag_unavailable">Question bank search timed out or failed. Continuing without question bank content.</string>
+    <string name="mock_interview_rag_no_results">The question bank returned no relevant content. Continuing without question bank content.</string>
+    <string name="mock_interview_rag_adopted">Question bank technical reference used (%1$s sources).</string>
+    <string name="mock_interview_rag_searching">Searching the question bank for this role’s technical topics…</string>
+    <string name="mock_interview_rag_reused">Reusing this session’s matched question bank reference.</string>
+    <string name="mock_interview_rag_no_cached_reference">No question bank reference is available for this session. Continuing with scoring.</string>
     <!-- Header & navigation -->
     <string name="mock_interview_title">Mock Interview</string>
     <string name="mock_interview_subtitle">Structured practice with upfront questions and detailed review.</string>

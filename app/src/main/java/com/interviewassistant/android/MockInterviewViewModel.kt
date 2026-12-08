@@ -7,6 +7,9 @@ import android.os.Handler
 import android.os.Looper
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -20,7 +23,8 @@ internal class MockInterviewViewModel(application: Application) : AndroidViewMod
     val state = mutable.asStateFlow()
     private val main = Handler(Looper.getMainLooper())
     private var request: Call? = null
-    private var requestGeneration = 0L
+    private var ragJob: Job? = null
+    private val requestGate = MockInterviewRequestGate()
     private var microphone: MockInterviewMicrophone? = null
     private var microphoneGeneration = 0L
     private var resumes: List<ResumeDocument> = emptyList()
@@ -30,6 +34,7 @@ internal class MockInterviewViewModel(application: Application) : AndroidViewMod
     private var localAsrReady = false
     private var meetingActive = false
     private var initializeMaterialDefaults = saved.isEmpty()
+    private var generationSourceSession: MockInterviewSession? = null
 
     init { publish(history = saved) }
 
@@ -92,7 +97,11 @@ internal class MockInterviewViewModel(application: Application) : AndroidViewMod
             MockInterviewAction.ReturnToSetup -> { cancelRequest(); session = session.copy(stage = MockInterviewStage.SETUP); save(); publish() }
             MockInterviewAction.ReturnToAnswering -> { session = session.copy(stage = MockInterviewStage.ANSWERING); save(); publish() }
             is MockInterviewAction.ResumeHistorySession -> {
-                savedSession(action.sessionId)?.let { session = it; publish(tab = MockInterviewTab.PRACTICE) }
+                savedSession(action.sessionId)?.let {
+                    cancelRequest()
+                    session = it
+                    publish(tab = MockInterviewTab.PRACTICE, notice = null, error = null)
+                }
             }
             is MockInterviewAction.DeleteHistorySession -> deleteSession(action.sessionId)
             is MockInterviewAction.RetryError -> when (action.retryAction) {
@@ -172,46 +181,102 @@ internal class MockInterviewViewModel(application: Application) : AndroidViewMod
 
     private fun generate(interview: InterviewViewModel) {
         cancelRequest()
-        val operationId = requestGeneration
-        val previous = session
-        session = session.copy(stage = MockInterviewStage.GENERATING); publish(submitting = true)
-        runCatching {
-            MockInterviewAi.generate(interview.credentials(), session.settings,
-                mockInterviewContext(session.settings, resumes, projects)) { result ->
-                main.post {
-                    if (operationId != requestGeneration) return@post
-                    result.onSuccess { questions ->
-                        session = previous.copy(stage = MockInterviewStage.ANSWERING, questions = questions, answers = emptyMap(), report = null)
-                        save(); publish(submitting = false, error = null)
-                    }.onFailure { session = previous; save(); publish(submitting = false,
-                        error = MockInterviewUiError(it.message ?: "题目生成失败", retryAction = MockInterviewRetryAction.GENERATE_QUESTIONS)) }
-                    request = null
+        val operationId = requestGate.begin()
+        val sourceSession = session
+        val previous = mockInterviewSessionForGeneration(sourceSession)
+        generationSourceSession = sourceSession.takeIf { previous.id != it.id }
+        val settings = previous.settings
+        val interviewConfig = interview.state.value
+        val credentials = interview.credentials()
+        val bindingKey = ragBindingKey(previous.id, settings, interviewConfig, credentials)
+        session = previous
+        publish(submitting = true, notice = mockInterviewRagProgressNotice(settings,
+            interviewConfig.remoteQuestionEnabled, interviewConfig.remoteQuestionBaseUrl))
+        ragJob = viewModelScope.launch {
+            val outcome = retrieveMockInterviewRag(settings, interviewConfig.remoteQuestionEnabled,
+                interviewConfig.remoteQuestionBaseUrl)
+            currentCoroutineContext().ensureActive()
+            if (!requestGate.isCurrent(operationId) || session.id != previous.id) return@launch
+            val reference = (outcome as? MockInterviewRagOutcome.Hit)?.let {
+                MockInterviewRagReference(bindingKey, it.context, it.sources)
+            }
+            publish(notice = outcome.notice())
+            val request = runCatching {
+                MockInterviewAi.generate(credentials, settings,
+                    mockInterviewContext(settings, resumes, projects, reference)) { result ->
+                    main.post {
+                        if (!requestGate.isCurrent(operationId) || session.id != previous.id) return@post
+                        result.onSuccess { questions ->
+                            generationSourceSession?.let(::saveSession)
+                            session = previous.copy(stage = MockInterviewStage.ANSWERING, questions = questions,
+                                answers = emptyMap(), report = null, ragReference = reference)
+                            generationSourceSession = null
+                            save(); publish(submitting = false, error = null, notice = outcome.notice())
+                        }.onFailure {
+                            session = generationSourceSession ?: sessionAfterGenerateCancelled(previous)
+                            generationSourceSession = null
+                            save()
+                            publish(submitting = false,
+                                error = MockInterviewUiError(it.message ?: "题目生成失败",
+                                    retryAction = MockInterviewRetryAction.GENERATE_QUESTIONS), notice = outcome.notice())
+                        }
+                        this@MockInterviewViewModel.request = null
+                    }
                 }
             }
-        }.onSuccess { request = it }.onFailure {
-            session = previous
-            publish(submitting = false, error = MockInterviewUiError(it.message ?: "题目生成失败",
-                retryAction = MockInterviewRetryAction.GENERATE_QUESTIONS))
+            if (!requestGate.isCurrent(operationId) || session.id != previous.id) {
+                request.getOrNull()?.cancel()
+                return@launch
+            }
+            ragJob = null
+            request.onSuccess { this@MockInterviewViewModel.request = it }
+                .onFailure {
+                    session = generationSourceSession ?: sessionAfterGenerateCancelled(session)
+                    generationSourceSession = null
+                    save()
+                    publish(submitting = false,
+                        error = MockInterviewUiError(it.message ?: "题目生成失败",
+                            retryAction = MockInterviewRetryAction.GENERATE_QUESTIONS), notice = outcome.notice())
+                }
         }
     }
 
     private fun evaluate(interview: InterviewViewModel) {
         if (session.questions.isEmpty()) return
         cancelRequest()
-        val operationId = requestGeneration
+        val operationId = requestGate.begin()
         val previous = session
-        session = session.copy(stage = MockInterviewStage.EVALUATING); publish(submitting = true)
+        val settings = previous.settings
+        val interviewConfig = interview.state.value
+        val credentials = interview.credentials()
+        val bindingKey = ragBindingKey(previous.id, settings, interviewConfig, credentials)
+        val cachedReference = previous.matchingRagReference(bindingKey)
+        session = session.copy(stage = MockInterviewStage.EVALUATING)
+        val notice = when {
+            !interviewConfig.remoteQuestionEnabled -> MockInterviewRagOutcome.Disabled.notice()
+            !RemoteQuestionLibrary.isValidBaseUrl(interviewConfig.remoteQuestionBaseUrl) -> MockInterviewRagOutcome.NotConfigured.notice()
+            else -> mockInterviewRagCacheNotice(previous, bindingKey)
+        }
+        publish(submitting = true, notice = notice, error = null)
         runCatching {
-            MockInterviewAi.evaluate(interview.credentials(), session.settings, session.questions, session.answers,
-                mockInterviewContext(session.settings, resumes, projects)) { result ->
-                main.post {
-                    if (operationId != requestGeneration) return@post
-                    result.onSuccess { report -> session = previous.copy(stage = MockInterviewStage.REPORT, report = report); save(); publish(submitting = false, error = null) }
-                        .onFailure { session = previous; save(); publish(submitting = false,
-                            error = MockInterviewUiError(it.message ?: "评估失败", retryAction = MockInterviewRetryAction.EVALUATE_ANSWERS)) }
-                    request = null
+                MockInterviewAi.evaluate(credentials, settings, previous.questions, previous.answers,
+                    mockInterviewContext(settings, resumes, projects, cachedReference)) { result ->
+                    main.post {
+                        if (!requestGate.isCurrent(operationId) || session.id != previous.id) return@post
+                        result.onSuccess { report ->
+                            session = session.copy(stage = MockInterviewStage.REPORT, report = report,
+                                ragReference = cachedReference)
+                            save(); publish(submitting = false, error = null)
+                        }.onFailure {
+                            session = previous.copy(stage = MockInterviewStage.ANSWERING, answers = session.answers)
+                            save()
+                            publish(submitting = false,
+                                error = MockInterviewUiError(it.message ?: "评估失败",
+                                    retryAction = MockInterviewRetryAction.EVALUATE_ANSWERS))
+                        }
+                        request = null
+                    }
                 }
-            }
         }.onSuccess { request = it }.onFailure {
             session = previous
             publish(submitting = false, error = MockInterviewUiError(it.message ?: "评估失败",
@@ -220,17 +285,57 @@ internal class MockInterviewViewModel(application: Application) : AndroidViewMod
     }
 
     private fun cancelRequest() {
-        requestGeneration++
+        requestGate.invalidate()
+        ragJob?.cancel(); ragJob = null
         request?.cancel(); request = null
-        if (session.stage == MockInterviewStage.GENERATING) session = session.copy(stage = MockInterviewStage.SETUP)
-        if (session.stage == MockInterviewStage.EVALUATING) session = session.copy(stage = MockInterviewStage.ANSWERING)
-        save(); publish(submitting = false)
+        generationSourceSession?.let { source ->
+            session = source
+            generationSourceSession = null
+        }
+        if (session.stage == MockInterviewStage.GENERATING) session = sessionAfterGenerateCancelled(session)
+        if (session.stage == MockInterviewStage.EVALUATING) session = session.retryAt(MockInterviewStage.ANSWERING)
+        save(); publish(submitting = false, notice = null)
     }
 
-    private fun updateSettings(settings: MockInterviewSettings) { session = session.copy(settings = settings); save(); publish() }
+    private fun updateSettings(settings: MockInterviewSettings) {
+        val interruptedGenerationSource = generationSourceSession
+        if (settings != session.settings && (ragJob != null || request != null ||
+                session.stage == MockInterviewStage.GENERATING || session.stage == MockInterviewStage.EVALUATING)) {
+            cancelRequest()
+        }
+        if (interruptedGenerationSource != null) {
+            session = MockInterviewSession(settings = interruptedGenerationSource.settings)
+        }
+        val ragInputsChanged = settings.role != session.settings.role ||
+            settings.jobDescription != session.settings.jobDescription ||
+            settings.resumeId != session.settings.resumeId || settings.projectIds != session.settings.projectIds ||
+            settings.questionCount != session.settings.questionCount || settings.language != session.settings.language
+        session = session.copy(settings = settings, ragReference = if (ragInputsChanged) null else session.ragReference)
+        save(); publish()
+    }
+
+    private fun ragBindingKey(
+        sessionId: String,
+        settings: MockInterviewSettings,
+        config: InterviewState,
+        credentials: Credentials,
+    ): String {
+        val provider = selectedTextProvider(credentials)
+        val providerId = if (credentials.activeProviderId == CUSTOM_PROVIDER_ID) {
+            credentials.activeCustomProviderId
+        } else credentials.activeProviderId
+        return mockInterviewRagBindingKey(sessionId, settings, config.remoteQuestionEnabled,
+            config.remoteQuestionBaseUrl, providerId, provider?.model, provider?.baseUrl, provider?.protocol)
+    }
     private fun savedSession(id: String) = runCatching { store.load().firstOrNull { it.id == id } }.getOrNull()
     private fun deleteSession(id: String) { runCatching { store.delete(id) }.onFailure { publish(error = MockInterviewUiError(it.message ?: "删除失败")) }; publish(history = runCatching { store.load() }.getOrDefault(emptyList())) }
     private fun save() { runCatching { store.save(session) }.onFailure { publish(error = MockInterviewUiError(it.message ?: "历史保存失败")) } }
+
+    private fun saveSession(value: MockInterviewSession) {
+        runCatching { store.save(value) }.onFailure {
+            publish(error = MockInterviewUiError(it.message ?: "历史保存失败"))
+        }
+    }
 
     private fun publish(tab: MockInterviewTab = state.value.activeTab, questionIndex: Int = state.value.currentQuestionIndex,
                         confirmed: Set<String> = state.value.confirmedQuestionIds, recording: MockInterviewRecordingState = state.value.recording,
