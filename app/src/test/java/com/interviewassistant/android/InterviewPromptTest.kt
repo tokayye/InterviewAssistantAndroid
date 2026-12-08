@@ -184,6 +184,38 @@ class InterviewPromptTest {
         assertEquals(90, AnswerPurpose.RESUME_SUMMARY.timeoutSeconds)
         assertEquals(90, AnswerPurpose.PROJECT_SUMMARY.timeoutSeconds)
         assertEquals(0, AnswerPurpose.INTERVIEW.timeoutSeconds)
+        assertEquals(8_000, AnswerPurpose.MOCK_INTERVIEW.maxTokens)
+        assertEquals(180, AnswerPurpose.MOCK_INTERVIEW.timeoutSeconds)
+    }
+
+    @Test
+    fun mockInterviewBudgetUsesEachConfiguredProviderProtocolOffline() {
+        val anthropic = ProviderProfile("anthropic-fixture", "Anthropic fixture", "https://api.example.test", "synthetic-key",
+            listOf("fixture-model"), "fixture-model", ProviderProtocol.ANTHROPIC_MESSAGES)
+        val gemini = ProviderProfile("gemini-fixture", "Gemini fixture", "https://generativelanguage.googleapis.com/v1beta",
+            "synthetic-key", listOf("fixture-model"), "fixture-model", ProviderProtocol.GEMINI_GENERATE_CONTENT)
+        val providers = listOf(
+            Credentials(deepSeekKey = "synthetic-key"),
+            Credentials(providers = listOf(anthropic), activeProviderId = CUSTOM_PROVIDER_ID,
+                activeCustomProviderId = anthropic.id),
+            Credentials(providers = listOf(gemini), activeProviderId = CUSTOM_PROVIDER_ID,
+                activeCustomProviderId = gemini.id),
+        )
+
+        providers.forEach { credentials ->
+            val request = InterviewNetwork.buildRequest(credentials, "Synthetic system", "Synthetic fixture",
+                AnswerPurpose.MOCK_INTERVIEW)
+            val buffer = okio.Buffer()
+            request.body!!.writeTo(buffer)
+            val body = JSONObject(buffer.readUtf8())
+            val budget = when (selectedTextProvider(credentials)!!.protocol) {
+                ProviderProtocol.OPENAI_COMPATIBLE, ProviderProtocol.ANTHROPIC_MESSAGES -> body.getInt("max_tokens")
+                ProviderProtocol.GEMINI_GENERATE_CONTENT -> body.getJSONObject("generationConfig").getInt("maxOutputTokens")
+                ProviderProtocol.UNKNOWN -> error("Unknown protocol fixture")
+            }
+            assertEquals(8_000, budget)
+            assertTrue(request.url.encodedPath.isNotBlank())
+        }
     }
 
     @Test

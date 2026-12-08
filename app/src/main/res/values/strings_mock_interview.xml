@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mock_interview_notice_copied">Suggested answer copied.</string>
+    <string name="mock_interview_rag_off">Question bank is off. This session uses its materials only.</string>
+    <string name="mock_interview_rag_not_configured">Question bank is not configured. This session uses its materials only.</string>
+    <string name="mock_interview_rag_no_keywords">No role related technical keywords are available for question bank search. Continuing with this session’s materials.</string>
+    <string name="mock_interview_rag_unavailable">Question bank search timed out or failed. Continuing without question bank content.</string>
+    <string name="mock_interview_rag_no_results">The question bank returned no relevant content. Continuing without question bank content.</string>
+    <string name="mock_interview_rag_adopted">Question bank technical reference used (%1$s sources).</string>
+    <string name="mock_interview_rag_searching">Searching the question bank for this role’s technical topics…</string>
+    <string name="mock_interview_rag_reused">Reusing this session’s matched question bank reference.</string>
+    <string name="mock_interview_rag_no_cached_reference">No question bank reference is available for this session. Continuing with scoring.</string>
+    <string name="mock_interview_rag_prepare">Prepare / retry question bank</string>
+    <string name="mock_interview_rag_cancel_prepare">Cancel question bank preparation</string>
+    <string name="mock_interview_rag_prepare_hint">Optional. Sends only role and technical keywords from the job description. The first lookup can take up to 2 minutes; generating questions itself waits at most 2 seconds.</string>
+    <string name="mock_interview_rag_connectivity">Question bank connection failed (about %1$s s). Continuing without its content.</string>
+    <string name="mock_interview_rag_http">Question bank returned HTTP %1$s (about %2$s s). Continuing without its content.</string>
+    <string name="mock_interview_rag_format">Question bank response format is invalid (about %1$s s). Continuing without its content.</string>
+    <string name="mock_interview_rag_timeout">Question bank request timed out (about %1$s s). Continuing without its content.</string>
+    <string name="mock_interview_rag_prepare_timeout">Question bank preparation request timed out (about %1$s s). Retry or cancel.</string>
+    <string name="mock_interview_rag_preparing">Preparing the question bank. Only role and technical job description keywords are sent; this can take up to 2 minutes.</string>
+    <string name="mock_interview_rag_prepared">Question bank is ready. This session will reuse the matched result when generating.</string>
+    <string name="mock_interview_rag_cancelled">Question bank preparation cancelled. You can retry later.</string>
+    <!-- Header & navigation -->
+    <string name="mock_interview_title">Mock Interview</string>
+    <string name="mock_interview_subtitle">Structured practice with upfront questions and detailed review.</string>
+    <string name="mock_interview_action_back">Back</string>
+    <string name="mock_interview_action_new_session">New session</string>
+    <string name="mock_interview_tab_practice">Practice</string>
+    <string name="mock_interview_tab_history">History</string>
+    <string name="mock_interview_tab_history_count">History (%1$d)</string>
+
+    <!-- Synthetic preview banner -->
+    <string name="mock_interview_preview_banner_title">Offline synthetic preview</string>
+    <string name="mock_interview_preview_banner_body">Interactive UI preview using synthetic data only. Not connected to live AI, microphone recording, or private materials.</string>
+    <string name="mock_interview_preview_stage_label">Preview state</string>
+
+    <!-- Stage labels -->
+    <string name="mock_interview_stage_setup">Setup</string>
+    <string name="mock_interview_stage_generating">Generating</string>
+    <string name="mock_interview_stage_answering">Answering</string>
+    <string name="mock_interview_stage_evaluating">Evaluating</string>
+    <string name="mock_interview_stage_report">Report</string>
+
+    <!-- Error & notice -->
+    <string name="mock_interview_error_title">Action could not be completed</string>
+    <string name="mock_interview_action_retry">Retry</string>
+    <string name="mock_interview_action_dismiss">Dismiss</string>
+    <string name="mock_interview_action_open_settings">Provider settings</string>
+    <string name="mock_interview_error_drafts_preserved">Your answer drafts and saved history remain intact.</string>
+
+    <!-- Setup stage -->
+    <string name="mock_interview_setup_role_section">Role &amp; session settings</string>
+    <string name="mock_interview_setup_role_subtitle">Configure your target role, question count, and interview language.</string>
+    <string name="mock_interview_label_role">Target role</string>
+    <string name="mock_interview_placeholder_role">e.g. Android Engineer, Backend Tech Lead</string>
+    <string name="mock_interview_label_question_count">Question count</string>
+    <string name="mock_interview_count_option">%1$d Qs</string>
+    <string name="mock_interview_label_language">Interview language</string>
+    <string name="mock_interview_language_zh">Mandarin (ZH)</string>
+    <string name="mock_interview_language_en">English</string>
+    <string name="mock_interview_language_hint">Independent from app display language and selected AI model.</string>
+
+    <string name="mock_interview_setup_materials_section">Materials &amp; job description</string>
+    <string name="mock_interview_setup_materials_subtitle">Select existing resumes or project files, or paste a JD. Original materials stay unchanged.</string>
+    <string name="mock_interview_label_resume_picker">Resume</string>
+    <string name="mock_interview_option_no_resume">None selected</string>
+    <string name="mock_interview_action_import_resume">Import resume</string>
+    <string name="mock_interview_label_projects_picker">Project materials (%1$d selected)</string>
+    <string name="mock_interview_hint_no_projects">No project materials imported yet.</string>
+    <string name="mock_interview_action_import_project">Import project material</string>
+    <string name="mock_interview_badge_summary_ready">Summary ready</string>
+    <string name="mock_interview_label_jd">Job description (JD)</string>
+    <string name="mock_interview_placeholder_jd">Paste responsibilities, tech stack, or role requirements…</string>
+    <string name="mock_interview_action_import_jd_screenshots">Recognize JD from screenshots</string>
+
+    <string name="mock_interview_setup_provider_section">Online generation &amp; local speech</string>
+    <string name="mock_interview_provider_active">Active text provider: %1$s</string>
+    <string name="mock_interview_provider_missing">No text provider configured. Set up a provider in Settings before generating questions.</string>
+    <string name="mock_interview_online_generate_disclosure">Tapping Generate sends an online request to your configured text provider to create all questions upfront (structured set, not real-time adaptive follow-up).</string>
+    <string name="mock_interview_local_asr_ready">Local microphone transcription: Ready on device (for dictating answers only; question generation and scoring use the online text model).</string>
+    <string name="mock_interview_local_asr_missing">Local speech model not installed. You can type answers directly or install the offline model in Setup.</string>
+    <string name="mock_interview_action_generate">Generate %1$d questions</string>
+    <string name="mock_interview_action_generating_busy">Starting generation…</string>
+    <string name="mock_interview_generate_blocker_material">Enter a target role, paste a JD, or select at least one resume or project material.</string>
+
+    <!-- Generating & evaluating stages -->
+    <string name="mock_interview_generating_title">Generating interview questions</string>
+    <string name="mock_interview_generating_subtitle">Preparing %1$d tailored questions for %2$s using your selected text provider.</string>
+    <string name="mock_interview_generating_default_role">this session</string>
+    <string name="mock_interview_generating_hint">Online request in progress. You can cancel anytime without losing your setup.</string>
+    <string name="mock_interview_evaluating_title">Evaluating your answers</string>
+    <string name="mock_interview_evaluating_subtitle">Scoring %1$d of %2$d answered questions and generating per-question feedback.</string>
+    <string name="mock_interview_evaluating_hint">Online request in progress. Your answer drafts stay saved locally if you cancel or retry.</string>
+    <string name="mock_interview_action_cancel_request">Cancel request</string>
+
+    <!-- Answering stage -->
+    <string name="mock_interview_progress_title">Question %1$d of %2$d</string>
+    <string name="mock_interview_progress_answered">%1$d / %2$d answered</string>
+    <string name="mock_interview_question_selector_label">Questions</string>
+    <string name="mock_interview_question_chip_cd">Question %1$d, %2$s</string>
+    <string name="mock_interview_question_state_confirmed">confirmed</string>
+    <string name="mock_interview_question_state_draft">draft saved</string>
+    <string name="mock_interview_question_state_unanswered">unanswered</string>
+    <string name="mock_interview_category_behavioral">Behavioral</string>
+    <string name="mock_interview_category_technical">Technical</string>
+    <string name="mock_interview_category_situational">Situational</string>
+    <string name="mock_interview_category_general">General</string>
+
+    <string name="mock_interview_answer_section_title">Your answer</string>
+    <string name="mock_interview_answer_section_subtitle">Type directly or dictate locally with your microphone, then edit before confirming.</string>
+    <string name="mock_interview_label_answer_input">Answer draft</string>
+    <string name="mock_interview_placeholder_answer_input">Describe context, key actions, trade-offs, and measurable outcomes…</string>
+    <string name="mock_interview_char_count">%1$d characters</string>
+    <string name="mock_interview_badge_confirmed">Confirmed</string>
+    <string name="mock_interview_badge_draft">Draft saved</string>
+
+    <string name="mock_interview_voice_section_title">Voice dictation (on-device)</string>
+    <string name="mock_interview_voice_status_idle">Ready for local microphone transcription</string>
+    <string name="mock_interview_voice_status_starting">Starting microphone…</string>
+    <string name="mock_interview_voice_status_recording">Recording · %1$s</string>
+    <string name="mock_interview_voice_status_stopping">Finalizing transcript…</string>
+    <string name="mock_interview_voice_status_permission_denied">Microphone permission was denied. Grant access or type your answer.</string>
+    <string name="mock_interview_voice_status_model_missing">Offline speech model is not installed. Install it in Setup or type your answer.</string>
+    <string name="mock_interview_voice_status_meeting_busy">Formal meeting capture is active. Stop meeting capture before recording a mock answer.</string>
+    <string name="mock_interview_voice_status_error">Microphone transcription is unavailable. Retry or continue editing with the keyboard.</string>
+    <string name="mock_interview_action_start_recording">Start voice answer</string>
+    <string name="mock_interview_action_stop_recording">Stop recording</string>
+    <string name="mock_interview_partial_transcript_label">Local transcript preview</string>
+    <string name="mock_interview_action_insert_transcript">Insert into draft</string>
+    <string name="mock_interview_action_clear_transcript">Clear preview</string>
+
+    <string name="mock_interview_action_prev_question">Previous</string>
+    <string name="mock_interview_action_next_question">Next</string>
+    <string name="mock_interview_action_confirm_and_next">Confirm &amp; next</string>
+    <string name="mock_interview_action_confirm_answer">Confirm answer</string>
+    <string name="mock_interview_action_back_to_setup">Back to setup</string>
+
+    <string name="mock_interview_evaluate_card_title">Finish &amp; evaluate</string>
+    <string name="mock_interview_online_evaluate_disclosure">Tapping Evaluate sends your questions and drafts online to %1$s for scoring and feedback.</string>
+    <string name="mock_interview_online_evaluate_provider_fallback">your configured text provider</string>
+    <string name="mock_interview_action_finish_evaluate">Finish &amp; evaluate</string>
+    <string name="mock_interview_evaluate_stop_mic_hint">Stop microphone recording before submitting for evaluation.</string>
+    <string name="mock_interview_evaluate_empty_hint">Write or dictate at least one answer before evaluating.</string>
+    <string name="mock_interview_dialog_evaluate_title">Submit for online evaluation?</string>
+    <string name="mock_interview_dialog_evaluate_partial_body">You have answered %1$d of %2$d questions (%3$d unanswered). Submitting sends an online request to your configured text provider. All drafts stay saved locally.</string>
+    <string name="mock_interview_dialog_evaluate_all_body">All %1$d questions have saved answers. Submitting sends an online request to your configured text provider for scoring and per-question feedback.</string>
+    <string name="mock_interview_action_confirm_evaluate">Evaluate now</string>
+
+    <!-- Report stage -->
+    <string name="mock_interview_report_score_label">Overall score</string>
+    <string name="mock_interview_report_score_out_of">/ 100</string>
+    <string name="mock_interview_report_summary_title">Summary</string>
+    <string name="mock_interview_report_strengths_title">Strengths</string>
+    <string name="mock_interview_report_improvements_title">Areas to improve</string>
+    <string name="mock_interview_report_questions_title">Question-by-question review</string>
+    <string name="mock_interview_report_your_answer">Your answer</string>
+    <string name="mock_interview_report_no_answer_recorded">No answer was provided for this question.</string>
+    <string name="mock_interview_report_feedback">Feedback</string>
+    <string name="mock_interview_report_suggested_answer">Suggested answer</string>
+    <string name="mock_interview_report_suggested_disclaimer">Reference structure only—adapt to match your real experience.</string>
+    <string name="mock_interview_action_expand_detail">Show details</string>
+    <string name="mock_interview_action_collapse_detail">Hide details</string>
+    <string name="mock_interview_action_copy_suggested">Copy suggested answer</string>
+    <string name="mock_interview_action_back_to_answers">Review answers</string>
+    <string name="mock_interview_action_re_evaluate">Re-evaluate</string>
+    <string name="mock_interview_report_missing_title">Evaluation report unavailable</string>
+    <string name="mock_interview_report_missing_body">No valid structured report was produced. No placeholder score is shown, and all of your answer drafts remain preserved.</string>
+
+    <!-- History stage -->
+    <string name="mock_interview_history_title">Saved sessions</string>
+    <string name="mock_interview_history_subtitle">Resume unfinished practice or reopen past reports. Stored separately from meeting transcripts.</string>
+    <string name="mock_interview_history_empty_title">No saved mock interviews</string>
+    <string name="mock_interview_history_empty_body">Start a practice session to automatically save drafts and evaluation reports here.</string>
+    <string name="mock_interview_history_role_fallback">Untitled mock interview</string>
+    <string name="mock_interview_history_meta">%1$s · %2$d/%3$d answered</string>
+    <string name="mock_interview_history_score_badge">%1$d / 100</string>
+    <string name="mock_interview_history_unscored_badge">In progress</string>
+    <string name="mock_interview_action_resume_session">Resume</string>
+    <string name="mock_interview_action_view_report">View report</string>
+    <string name="mock_interview_action_delete_session">Delete</string>
+    <string name="mock_interview_dialog_delete_title">Delete this session?</string>
+    <string name="mock_interview_dialog_delete_body">This removes the saved session and drafts from mock interview history. Your resumes, projects, and meeting history stay untouched.</string>
+    <string name="mock_interview_action_cancel">Cancel</string>
+    <string name="mock_interview_action_confirm_delete">Delete</string>
+
+    <!-- Accessibility descriptions -->
+    <string name="mock_interview_cd_audio_level">Microphone input level %1$d percent</string>
+    <string name="mock_interview_cd_progress">Interview progress: %1$d of %2$d questions answered</string>
+</resources>

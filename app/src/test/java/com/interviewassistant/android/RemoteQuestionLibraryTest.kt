@@ -29,6 +29,32 @@ class RemoteQuestionLibraryTest {
             "{\"answer\":\"No relevant content found in the indexed interview docs.\",\"sources\":[]}").context)
         assertNull(RemoteQuestionLibrary.parseResponse(200, "{}").context)
         assertNull(RemoteQuestionLibrary.parseResponse(503, "{\"detail\":\"index unavailable\"}").context)
+        assertTrue(RemoteQuestionLibrary.parseResponse(503, "{\"detail\":\"index unavailable\"}").failed)
+    }
+
+    @Test
+    fun responseFailuresKeepHttpFormatAndEmptyResultsDistinct() {
+        val httpFailure = RemoteQuestionLibrary.parseResponse(503, "{\"detail\":\"private server detail\"}")
+        val malformed = RemoteQuestionLibrary.parseResponse(200, "not-json")
+        val missingAnswer = RemoteQuestionLibrary.parseResponse(200, "{\"sources\":[]}")
+        val noMatches = RemoteQuestionLibrary.parseResponse(200,
+            "{\"answer\":\"No relevant content found in the indexed interview docs.\",\"sources\":[]}")
+
+        assertEquals(RemoteQuestionFailure.HTTP_STATUS, httpFailure.failure)
+        assertEquals(503, httpFailure.httpStatus)
+        assertEquals(RemoteQuestionFailure.MALFORMED_RESPONSE, malformed.failure)
+        assertEquals(RemoteQuestionFailure.MALFORMED_RESPONSE, missingAnswer.failure)
+        assertNull(noMatches.failure)
+        assertNull(noMatches.context)
+    }
+
+    @Test
+    fun networkTimeoutAndConnectivityFailuresAreClassifiedWithoutExceptionText() {
+        val timeout = RemoteQuestionLibrary.classifyTransportFailure(java.net.SocketTimeoutException("secret host"))
+        val connection = RemoteQuestionLibrary.classifyTransportFailure(IOException("private URL and token"))
+
+        assertEquals(RemoteQuestionFailure.TIMEOUT, timeout)
+        assertEquals(RemoteQuestionFailure.CONNECTIVITY, connection)
     }
 
     @Test
@@ -89,6 +115,13 @@ class RemoteQuestionLibraryTest {
     }
 
     @Test
+    fun explicitPreparationAllowsLongerBoundedWaitWhileInteractiveBudgetStaysTwoSeconds() {
+        assertEquals(2_000L, RemoteQuestionLibrary.effectiveTimeoutMillis(180_000L))
+        assertEquals(120_000L, RemoteQuestionLibrary.effectivePreparationTimeoutMillis(180_000L))
+        assertEquals(45_000L, RemoteQuestionLibrary.effectivePreparationTimeoutMillis(45_000L))
+    }
+
+    @Test
     fun healthStatusIsIndependentFromAnswerCitationStatus() {
         val answerStatus = "题库引用 2 个来源"
         val healthStatus = "题库连接正常"
@@ -133,7 +166,7 @@ class RemoteQuestionLibraryTest {
         val failed = RemoteQuestionLibrary.retrieveWithin("question") { throw java.io.IOException("offline") }
 
         assertNull(timedOut)
-        assertNull(failed)
+        assertEquals(RemoteQuestionFailure.CONNECTIVITY, failed?.failure)
     }
 
     @Test

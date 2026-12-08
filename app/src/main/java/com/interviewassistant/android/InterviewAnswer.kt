@@ -19,6 +19,7 @@ internal data class InterviewTurn(val question: String, val answer: String)
 
 internal enum class AnswerPurpose(val maxTokens: Int, val timeoutSeconds: Long) {
     INTERVIEW(1_200, 0),
+    MOCK_INTERVIEW(8_000, 180),
     RESUME_SUMMARY(3_000, 90),
     PROJECT_SUMMARY(2_200, 90),
     JD_ORGANIZE(3_000, 90),

@@ -1,0 +1,30 @@
+# Mock interview business core contract
+
+This contract documents the business layer and the integrated screen host. It does not define screen layout.
+
+## Domain state
+
+- `MockInterviewSettings`: role, 5/10/20 question count, `zh-CN`/`en` interview language, job description, and selected resume/project IDs.
+- Question-bank retrieval receives only the role and a bounded allowlist of technical keywords extracted from the JD. Direct generation uses the saved enabled flag and URL and waits at most two seconds. Setup also offers an explicit, cancellable preparation action with a 120-second maximum for a cold retrieval; the app never issues a hidden warm-up request, and `/health` is status only. Successful results are reused only for the matching session, role/JD keyword query, question-bank URL/enabled flag, and text-model configuration. Network, HTTP, malformed-response, and timeout outcomes remain distinct, report sanitized elapsed time without exception text or request data, and allow generation to continue without RAG context.
+- `MockInterviewSession`: independent session ID, `SETUP`/`GENERATING`/`ANSWERING`/`EVALUATING`/`REPORT` stage, generated questions, per-question answer drafts, optional validated report, a bounded session-bound question-bank reference, and update time.
+- `MockInterviewQuestion`, `MockInterviewAnswerReport`, and `MockInterviewReport`: UI-safe DTOs. Question categories use `behavioral`, `technical`, `situational`, or `general`, matching the UI category contract. No credential or source-document body is included in session history.
+- `MockInterviewSessionStore` uses the app-private `mock_interview_sessions_v1` preference and schema version 1; it does not access meeting transcript history. A saved session retains its role/JD settings and answer drafts, plus selected resume/project IDs and, when retrieval hits, a bounded question-bank excerpt and source labels. It does not copy resume/project bodies or credentials into session history. Older schema-version-1 sessions decode with no question-bank reference.
+
+## Operations for a screen or view model
+
+1. Construct settings and session state; resolve the most recently imported resume, selected projects, and editable job description with `mockInterviewContext`.
+2. On an explicit Generate action, read the current saved question-bank enabled flag and base URL from `InterviewViewModel.state`. If enabled and valid, retrieve once using role and allowlisted JD technical keywords through `RemoteQuestionLibrary.retrieveWithin` (a 2,000 ms upper bound), then pass a successful bounded result to `MockInterviewAi.generate`. Disabled or unavailable retrieval is reported and generation continues without the result. It uses the currently selected configured text provider and returns a cancellable OkHttp `Call`. A missing provider produces a clear configuration error.
+3. Persist every answer draft with `withAnswerDraft` and save the session. For a transcription action, request microphone permission, ensure formal meeting capture is idle, then use `MockInterviewMicrophone`; microphone PCM is forwarded to the existing local SenseVoice decoder and its session-local transcript store.
+4. On an explicit Evaluate action, reuse a matching reference from the same session; retrieve once if the current saved RAG/model/context binding has changed. The reference is untrusted technical context only; evaluation judges candidate answers and must not treat reference text as candidate experience or copy it into suggested answers. Only a complete response matching the score schema is returned as a report. Keep the existing session and drafts when the call fails or is cancelled; retry explicitly.
+5. Save the validated report and move the session to `REPORT`. Restore sessions from `MockInterviewSessionStore.load` after process recreation.
+
+## Provider and data handling
+
+The AI client reuses the selected provider's existing OpenAI-compatible, Anthropic Messages, or Gemini protocol. Mock interview requests use a dedicated 8,000-token output budget and 180-second timeout. No model request is made until Generate or Evaluate is called. The optional question-bank preparation action is separately user initiated and sends only the role and allowlisted JD technical terms to `/api/ask`; it can be cancelled and waits at most 120 seconds. Ordinary question generation never waits more than two seconds for a new retrieval. Resume, project, JD, and retrieved question-bank content are bounded and labeled as untrusted reference. Its context consumes part of the existing 22,000-character material budget. No empty retrieval result is represented as connected question-bank context. A changed session, role/JD/material selection, provider/model, RAG enabled flag, or base URL invalidates the cached reference.
+
+## RAG acceptance checks
+
+- Offline tests cover enabled/disabled/unconfigured/empty/connectivity/HTTP/format/timeout/cancellation paths; saved URL forwarding, the 2,000 ms interactive ceiling and bounded explicit preparation; role/JD keyword-only query construction and private resume exclusion; context budgeting, source bounds, and prompt escaping; inclusion in generation and scoring prompts; session/config binding and cache reuse; legacy history decode; and protection of prior answer drafts when a new question set is generated.
+- Integration validation must use mocked retrieval and text-provider paths only. Do not test against a real question bank or a paid model endpoint.
+
+The integrated `MockInterviewViewModel` maps these DTOs and actions to the UI state, stores drafts/reports in the separate mock-interview history, and coordinates microphone lifetime with formal meeting capture. `MainActivity` exposes the practice entry from the Prepare tab and routes resume/project/JD imports and provider settings. Initial material defaults are reflected as explicit selected IDs; after that, only selected material is sent to the model.

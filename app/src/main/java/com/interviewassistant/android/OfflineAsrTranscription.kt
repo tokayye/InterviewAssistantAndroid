@@ -15,19 +15,32 @@ internal interface OfflineSpeechDecoder : Closeable {
     fun decode(pcm: ByteArray): String
 }
 
+internal interface OfflineAsrTranscriptPublisher {
+    fun begin(): Long
+    fun update(id: Long, transform: (TranscriptState) -> TranscriptState)
+}
+
+private val meetingTranscriptPublisher = object : OfflineAsrTranscriptPublisher {
+    override fun begin() = TranscriptStore.begin()
+    override fun update(id: Long, transform: (TranscriptState) -> TranscriptState) = TranscriptStore.update(id, transform)
+}
+
 /** One recognizer per session. Capture buffers speech while its worker loads the model. */
 internal class OfflineAsrTranscription(
     private val openDecoder: () -> OfflineSpeechDecoder,
     private val trace: (String) -> Unit,
+    private val transcriptPublisher: OfflineAsrTranscriptPublisher = meetingTranscriptPublisher,
 ) {
-    constructor(modelDirectory: File, language: String) : this(
+    constructor(modelDirectory: File, language: String,
+                transcriptPublisher: OfflineAsrTranscriptPublisher = meetingTranscriptPublisher) : this(
         { SenseVoiceDecoder(modelDirectory, language) },
         { if (BuildConfig.DEBUG) Log.d("InterviewOfflineAsr", it) },
+        transcriptPublisher,
     )
 
     private data class Pending(val segment: SpeechSegment, val enqueuedAt: Long)
 
-    private val generation = TranscriptStore.begin()
+    private val generation = transcriptPublisher.begin()
     private val lock = java.lang.Object()
     private val pending = ArrayDeque<Pending>()
     private var stopped = false
@@ -44,7 +57,7 @@ internal class OfflineAsrTranscription(
     }
 
     init {
-        TranscriptStore.update(generation) { it.copy(status = "正在加载本地离线模型，可开始说话") }
+        transcriptPublisher.update(generation) { it.copy(status = "正在加载本地离线模型，可开始说话") }
         Thread(::runRecognizer, "InterviewOfflineAsr").start()
     }
 
@@ -59,7 +72,7 @@ internal class OfflineAsrTranscription(
                 trace("model_init_ms=${elapsedMs(loadingAt)}")
                 synchronized(lock) {
                     if (stopped) return
-                    TranscriptStore.update(generation) { it.copy(status = "本地离线转写中，音频不会上传") }
+                    transcriptPublisher.update(generation) { it.copy(status = "本地离线转写中，音频不会上传") }
                 }
                 var utterance = ""
                 while (true) {
@@ -91,7 +104,7 @@ internal class OfflineAsrTranscription(
     }
 
     private fun publish(continuation: Boolean, utterance: String) {
-        TranscriptStore.update(generation) { current ->
+        transcriptPublisher.update(generation) { current ->
             when {
                 continuation -> current.copy(partial = utterance, status = "本地识别中，等待后续语音",
                     stage = AssistPipelineStage.SPEECH_SEGMENT_READY)
@@ -108,7 +121,7 @@ internal class OfflineAsrTranscription(
         if (stopped) return
         stopped = true
         pending.clear()
-        TranscriptStore.update(generation) { it.copy(active = false, partial = "", status = message,
+        transcriptPublisher.update(generation) { it.copy(active = false, partial = "", status = message,
             stage = AssistPipelineStage.ASR_ERROR) }
     }
 
@@ -117,7 +130,7 @@ internal class OfflineAsrTranscription(
         stopped = true
         pending.clear()
         lock.notifyAll()
-        TranscriptStore.update(generation) { it.copy(active = false, partial = "", status = "本地转写已暂停") }
+        transcriptPublisher.update(generation) { it.copy(active = false, partial = "", status = "本地转写已暂停") }
     }
 
     private companion object {
