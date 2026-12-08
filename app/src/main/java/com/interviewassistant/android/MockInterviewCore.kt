@@ -191,4 +191,12 @@ internal class MockInterviewSessionStore(context: Context) {
             "模拟面试历史保存失败"
         }
     }
+
+    @android.annotation.SuppressLint("UseKtx")
+    fun delete(sessionId: String) {
+        val updated = load().filterNot { it.id == sessionId }
+        check(preferences.edit().putString("sessions", MockInterviewSessionCodec.encodeAll(updated)).commit()) {
+            "模拟面试历史删除失败"
+        }
+    }
 }

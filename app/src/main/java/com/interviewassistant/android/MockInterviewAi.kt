@@ -16,9 +16,8 @@ internal fun mockInterviewContext(
     resumes: List<ResumeDocument>,
     projects: List<ProjectDocument>,
 ): MockInterviewContext {
-    val resume = resumes.firstOrNull { it.id == settings.resumeId } ?: resumes.lastOrNull()
+    val resume = resumes.firstOrNull { it.id == settings.resumeId }
     val selectedProjects = settings.projectIds.mapNotNull { id -> projects.firstOrNull { it.id == id } }
-        .ifEmpty { projects.takeLast(3).asReversed() }
     return MockInterviewContext(
         resume?.contextText.orEmpty().take(8_000),
         selectedProjects.joinToString("\n\n") { "${it.name}\n${it.aiSummary.ifBlank { it.text }}" }.take(8_000),

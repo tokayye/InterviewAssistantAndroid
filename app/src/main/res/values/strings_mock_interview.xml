@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="mock_interview_notice_copied">Suggested answer copied.</string>
     <!-- Header & navigation -->
     <string name="mock_interview_title">Mock Interview</string>
     <string name="mock_interview_subtitle">Structured practice with upfront questions and detailed review.</string>

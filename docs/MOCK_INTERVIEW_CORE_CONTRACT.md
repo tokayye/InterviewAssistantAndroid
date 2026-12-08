@@ -1,6 +1,6 @@
 # Mock interview business core contract
 
-This contract describes the business layer while the separate screen implementation is blocked. It does not define screen layout or write the UI worktree's contract files.
+This contract documents the business layer and the integrated screen host. It does not define screen layout.
 
 ## Domain state
 
@@ -21,4 +21,4 @@ This contract describes the business layer while the separate screen implementat
 
 The AI client reuses the selected provider's existing OpenAI-compatible, Anthropic Messages, or Gemini protocol. Mock interview requests use a dedicated 8,000-token output budget and 180-second timeout. No request is made until Generate or Evaluate is called. Resume, project, and JD content is bounded and labeled as untrusted reference. No empty retrieval result is represented as connected question-bank context.
 
-The screen integration still needs to map these DTOs/actions into its state and localized text, coordinate microphone lifetime with meeting-capture controls, and provide the entry point. The independent UI executor is blocked before implementation; no screen files are part of this branch yet.
+The integrated `MockInterviewViewModel` maps these DTOs and actions to the UI state, stores drafts/reports in the separate mock-interview history, and coordinates microphone lifetime with formal meeting capture. `MainActivity` exposes the practice entry from the Prepare tab and routes resume/project/JD imports and provider settings. Initial material defaults are reflected as explicit selected IDs; after that, only selected material is sent to the model.

@@ -1,6 +1,6 @@
 # Mock Interview UI Contract & Screen Architecture
 
-This document describes the pure UI layer implemented on branch `feature/mock-interview-ui` for cherry-pick integration with the business core on `feature/mock-interview`.
+This document describes the pure UI layer contributed on `feature/mock-interview-ui` and its host integration on `feature/mock-interview`.
 
 ## Scope & Files Added
 
@@ -70,4 +70,4 @@ All side effects are delegated through `MockInterviewAction`:
 
 ## Verification Status
 
-UI source files, resources, unit tests, and docs were authored and statically reviewed in this headless run. Local `git` commands and Gradle compilation/unit-test execution were **not** run in this session per tool restrictions and must be executed during management/OpenCode integration and audit.
+The UI contribution was source-transfer-only on its original branch. After exact cherry-pick, the integrated feature compiled and the offline `:app:testDebugUnitTest`, `:app:assembleDebug`, and `:app:lintDebug` tasks passed on the consumer branch. Device installation remains a separate management handoff step.

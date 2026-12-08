@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="mock_interview_notice_copied">已复制建议答案。</string>
     <!-- 顶部与导航 -->
     <string name="mock_interview_title">模拟面试</string>
     <string name="mock_interview_subtitle">先出题、逐题作答，结束后生成总评与逐题复盘。</string>

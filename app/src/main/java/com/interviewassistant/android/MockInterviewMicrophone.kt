@@ -52,6 +52,7 @@ internal class MockInterviewMicrophone(
     private val language: String,
     private val meetingCaptureActive: () -> Boolean,
     private val onTranscript: (TranscriptState) -> Unit,
+    private val onAudioLevel: (Float, Int) -> Unit = { _, _ -> },
 ) {
     val transcripts = MockInterviewTranscriptStore(onTranscript)
     private val appContext = context.applicationContext
@@ -111,10 +112,16 @@ internal class MockInterviewMicrophone(
 
     private fun readPcm(audioRecord: AudioRecord, asr: OfflineAsrTranscription) {
         val samples = ShortArray(CHUNK_SAMPLES)
+        val startedAt = android.os.SystemClock.elapsedRealtime()
         try {
             while (running.get()) {
                 val count = audioRecord.read(samples, 0, samples.size, AudioRecord.READ_BLOCKING)
-                if (count > 0 && running.get()) asr.sendAudio(samples, count)
+                if (count > 0 && running.get()) {
+                    asr.sendAudio(samples, count)
+                    val peak = (0 until count).maxOf { kotlin.math.abs(samples[it].toInt()) } / Short.MAX_VALUE.toFloat()
+                    val duration = ((android.os.SystemClock.elapsedRealtime() - startedAt) / 1_000L).toInt()
+                    onAudioLevel(peak, duration)
+                }
                 else if (count < 0) throw IllegalStateException("麦克风读取失败")
             }
         } catch (failure: Exception) {

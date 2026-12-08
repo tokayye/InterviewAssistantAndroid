@@ -54,17 +54,20 @@ class MockInterviewCoreTest {
     }
 
     @Test
-    fun contextDefaultsToNewestResumeAndProjectWhileRespectingExplicitSelection() {
+    fun contextUsesOnlyExplicitlySelectedMaterials() {
         val resumes = listOf(ResumeDocument("old", "Old", "旧简历事实"), ResumeDocument("new", "New", "新简历事实"))
         val projects = listOf(ProjectDocument("p1", "One", "旧项目事实"), ProjectDocument("p2", "Two", "新项目事实"))
 
-        val latest = mockInterviewContext(MockInterviewSettings(), resumes, projects)
-        assertEquals("新简历事实", latest.resume)
-        assertEquals("Two\n新项目事实\n\nOne\n旧项目事实", latest.projects)
+        val empty = mockInterviewContext(MockInterviewSettings(), resumes, projects)
+        assertEquals("", empty.resume)
+        assertEquals("", empty.projects)
 
-        val selected = mockInterviewContext(MockInterviewSettings(resumeId = "old", projectIds = listOf("p1")), resumes, projects)
-        assertEquals("旧简历事实", selected.resume)
-        assertEquals("One\n旧项目事实", selected.projects)
+        val selected = mockInterviewContext(MockInterviewSettings(resumeId = "new", projectIds = listOf("p2")), resumes, projects)
+        assertEquals("新简历事实", selected.resume)
+        assertEquals("Two\n新项目事实", selected.projects)
+        val alsoSelected = mockInterviewContext(MockInterviewSettings(resumeId = "old", projectIds = listOf("p1")), resumes, projects)
+        assertEquals("旧简历事实", alsoSelected.resume)
+        assertEquals("One\n旧项目事实", alsoSelected.projects)
     }
 
     @Test

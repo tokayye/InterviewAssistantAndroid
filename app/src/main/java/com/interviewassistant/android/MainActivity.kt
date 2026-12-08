@@ -97,6 +97,7 @@ class MainActivity : ComponentActivity() {
 
     private val interview get() = interviewSession
     private val projects by viewModels<ProjectLibraryViewModel>()
+    private val mockInterview by viewModels<MockInterviewViewModel>()
     private val updates by viewModels<AppUpdateViewModel>()
     private val updateSettings = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         updates.settingsReturned()
@@ -114,6 +115,8 @@ class MainActivity : ComponentActivity() {
     private var adbConnectPort by mutableStateOf("")
     private var pairingPort: Int? = null
     private var showSetup by mutableStateOf(false)
+    private var showMockInterview by mutableStateOf(false)
+    private var openMockProviderSettings by mutableStateOf(false)
     private var settingsRevision by mutableStateOf(0)
     private var localModeRevision by mutableStateOf(0)
     private val modelStore by lazy { OfflineAsrModelStore.get(this) }
@@ -138,8 +141,12 @@ class MainActivity : ComponentActivity() {
         uri?.let(interview::importResume)
     }
     private val jdImagePicker = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(8)) { uris ->
-        interview.prepareJdOcr(uris)
+        if (uris.isEmpty() && pendingMockJdBaseline != null) {
+            pendingMockJdBaseline = null
+            showMockInterview = true
+        } else interview.prepareJdOcr(uris)
     }
+    private var pendingMockJdBaseline: String? = null
 
     private fun discoverInstalledMeetingApps(): Set<MeetingPlatform> = MeetingPlatform.entries
         .filter { platform -> platform.packageName?.let { packageName ->
@@ -183,6 +190,10 @@ class MainActivity : ComponentActivity() {
         if (granted) requestNotificationThenProjection()
         else interview.notice(getString(R.string.notice_record_audio_required))
     }
+    private val mockMicrophonePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && showMockInterview) mockInterview.startRecording { PlaybackCaptureService.state.value.running }
+        else if (!granted) mockInterview.permissionDenied()
+    }
 
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
         requestProjection()
@@ -205,6 +216,8 @@ class MainActivity : ComponentActivity() {
             !setupPreferences.getBoolean("seen", false) && !PlaybackCaptureService.state.value.running &&
                 (!isCaptureSetupReady() || !modelStore.state.value.installed)
             )
+        showMockInterview = savedInstanceState?.getBoolean("show_mock_interview") ?: false
+        pendingMockJdBaseline = savedInstanceState?.getString("pending_mock_jd_baseline")
         modelStore.installBundled()
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
         if (savedInstanceState == null && intent.getBooleanExtra("audio_bridge", false)) {
@@ -225,6 +238,8 @@ class MainActivity : ComponentActivity() {
                     val transcript by TranscriptStore.state.collectAsState()
                     val overlayState by OverlayService.state.collectAsState()
                     val updateState by updates.state.collectAsState()
+                    val offlineModel by modelStore.state.collectAsState()
+                    val mockState by mockInterview.state.collectAsState()
                     var showUpdates by rememberSaveable { mutableStateOf(false) }
                     LaunchedEffect(Unit) {
                         delay(2_000)
@@ -251,7 +266,51 @@ class MainActivity : ComponentActivity() {
                              failPhoneCaptureStart(token, currentCapture.message)
                          }
                     }
-                     InterviewScreen(
+                     LaunchedEffect(session.jd, session.jdOcr, pendingMockJdBaseline) {
+                         val baseline = pendingMockJdBaseline
+                         if (baseline != null && session.jd != baseline && session.jdOcr == JdOcrState.Hidden) {
+                             mockInterview.dispatch(MockInterviewAction.UpdateJobDescription(session.jd), interview)
+                             pendingMockJdBaseline = null
+                             showMockInterview = true
+                         }
+                     }
+                     if (showMockInterview) {
+                         val mockProjectState by projects.state.collectAsState()
+                         LaunchedEffect(session.resumes, mockProjectState.documents, capture.running,
+                             offlineModel.installed, settingsRevision) {
+                             mockInterview.refresh(session, mockProjectState, capture.running,
+                                 offlineModel.installed, interview.credentials())
+                         }
+                         MockInterviewScreen(mockState, onAction = { action ->
+                             when (action) {
+                                 MockInterviewAction.NavigateBack -> showMockInterview = false
+                                 MockInterviewAction.OpenProviderSettings -> { showMockInterview = false; openMockProviderSettings = true }
+                                 MockInterviewAction.RequestImportResume -> resumePicker.launch(arrayOf("application/pdf",
+                                     "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/*", "application/octet-stream"))
+                                 MockInterviewAction.RequestImportProject -> projectPicker.launch(arrayOf("application/pdf",
+                                     "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/*", "application/octet-stream"))
+                                  MockInterviewAction.RequestImportJdFromScreenshots -> {
+                                      pendingMockJdBaseline = interview.state.value.jd
+                                      showMockInterview = false
+                                      jdImagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                  }
+                                 MockInterviewAction.StartRecording -> if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                     mockInterview.startRecording { PlaybackCaptureService.state.value.running }
+                                 } else mockMicrophonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                                 is MockInterviewAction.RetryError -> if (action.retryAction == MockInterviewRetryAction.START_RECORDING) {
+                                     if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                         mockInterview.startRecording { PlaybackCaptureService.state.value.running }
+                                     } else mockMicrophonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                                 } else mockInterview.dispatch(action, interview)
+                                 is MockInterviewAction.CopySuggestedAnswer -> {
+                                     val clipboard = getSystemService(android.content.ClipboardManager::class.java)
+                                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Suggested answer", action.text))
+                                     interview.notice(getString(R.string.mock_interview_notice_copied))
+                                 }
+                                 else -> mockInterview.dispatch(action, interview)
+                             }
+                         })
+                     } else InterviewScreen(
                         session, capture, transcript, interview,
                         projects = projectState,
                         installedMeetingApps = meetingApps,
@@ -276,8 +335,8 @@ class MainActivity : ComponentActivity() {
                          embeddedControls = { EmbeddedAdbPanel(capture, session.autoAssist || phoneCapturePending) },
                         openSetup = { showSetup = true },
                         openUpdates = { updates.hideReminder(); showUpdates = true },
-                        updateReminder = updateState.remind && !capture.running && !transcript.active &&
-                            !session.generating && !session.autoAssist && !phoneCapturePending && !showSetup,
+                         updateReminder = updateState.remind && !capture.running && !transcript.active &&
+                             !session.generating && !session.autoAssist && !phoneCapturePending && !showSetup && !showMockInterview,
                         shizukuStatus = ::shizukuStatus,
                         openShizuku = ::openShizuku,
                         openShizukuGuide = ::openShizukuGuide,
@@ -322,8 +381,11 @@ class MainActivity : ComponentActivity() {
                         toggleOverlay = ::toggleOverlay,
                         showOverlay = { setOverlayVisible(true) },
                         uiLanguage = AppLocale.load(this),
-                        changeUiLanguage = ::changeUiLanguage,
-                    )
+                         changeUiLanguage = ::changeUiLanguage,
+                         openMockInterview = { showMockInterview = true },
+                         openProviderSettingsRequest = openMockProviderSettings,
+                         clearProviderSettingsRequest = { openMockProviderSettings = false },
+                     )
                     if (showSetup) SetupDialog(capture, session.autoAssist || phoneCapturePending)
                     if (showUpdates) AppUpdateDialog(updates, updateState, openPage = { url ->
                         runCatching { startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
@@ -341,9 +403,12 @@ class MainActivity : ComponentActivity() {
 
     private fun updateInstallBlocker(): String? {
         val session = interview.state.value
+        val mock = mockInterview.state.value
         return when {
             PlaybackCaptureService.state.value.running || TranscriptStore.state.value.active ||
-                session.autoAssist || session.generating || assistStartReply != null || phoneCapturePending ->
+                session.autoAssist || session.generating || assistStartReply != null || phoneCapturePending ||
+                mock.recording.isActive || mock.isSubmitting ||
+                showMockInterview && mock.stage == MockInterviewUiStage.ANSWERING ->
                 getString(R.string.update_blocker_active_session)
             !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || isFinishing || isDestroyed ->
                 getString(R.string.update_blocker_return_to_dialog)
@@ -359,6 +424,8 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean("show_first_run_setup", showSetup)
+        outState.putBoolean("show_mock_interview", showMockInterview)
+        outState.putString("pending_mock_jd_baseline", pendingMockJdBaseline)
     }
 
     override fun onDestroy() {
@@ -376,6 +443,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         interview.cancelJdOcr()
+        mockInterview.stopRecording()
         super.onStop()
     }
 
@@ -858,6 +926,9 @@ private fun InterviewScreen(
     showOverlay: () -> Unit = {},
     uiLanguage: AppLanguage = AppLanguage.SYSTEM,
     changeUiLanguage: (AppLanguage) -> Unit = {},
+    openMockInterview: () -> Unit = {},
+    openProviderSettingsRequest: Boolean = false,
+    clearProviderSettingsRequest: () -> Unit = {},
 ) {
     var previewResumeId by rememberSaveable { mutableStateOf<String?>(null) }
     var removeResumeId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -893,6 +964,12 @@ private fun InterviewScreen(
             dismissButton = { TextButton(onClick = { removeResumeId = null }) { Text(stringResource(R.string.action_cancel)) } })
     }
     var showSettings by remember { mutableStateOf(false) }
+    LaunchedEffect(openProviderSettingsRequest) {
+        if (openProviderSettingsRequest) {
+            showSettings = true
+            clearProviderSettingsRequest()
+        }
+    }
     var page by rememberSaveable { mutableStateOf("prepare") }
     LaunchedEffect(page) {
         if (page != "prepare") interview.cancelJdOcr()
@@ -1146,6 +1223,9 @@ private fun InterviewScreen(
             page,
         ) { page = it }
         if (page == "prepare") {
+            OutlinedButton(onClick = openMockInterview, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.mock_interview_title))
+            }
             Text(audioStatus, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(onClick = { if (session.autoAssist) page = "live" else beginAssist() },
