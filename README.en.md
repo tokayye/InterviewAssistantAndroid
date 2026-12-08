@@ -49,7 +49,7 @@ No more scrambling to note down questions mid-interview: the phone captures meet
 - 📂 **Interview materials:** Import text-based PDF, DOCX, TXT, or Markdown resumes and project documents, enter the job description, and switch between Chinese and English answer languages. Project excerpts are retrieved locally before being supplied as context to an answer.
 - 🪟 **Floating answers:** Drag, collapse, and scroll the overlay; adjust its size and background opacity; and enable automatic height. Android overlay permission is required the first time.
 - 🧠 **Bring your own providers:** Doubao Ark, DeepSeek (defaults to `deepseek-flash`), Qwen, OpenAI, Claude, Gemini, or your own OpenAI-compatible providers. Transcription and text answers are configured separately; Android Keystore protects credentials stored on the device.
-- 📚 **Optional remote question library:** Off by default, with no endpoint in the default build. It can be enabled only after building with your own HTTPS service configuration. Each lookup sends up to 800 characters of the current question and times out after two seconds before continuing the regular answer flow.
+- 📚 **Optional remote question library:** Off by default, with no endpoint in the default build. It can be enabled only after building with your own HTTPS service configuration. Regular question generation waits at most two seconds; the Prepare page offers an explicit, cancellable question-bank preparation that can wait up to 120 seconds. Failures distinguish connectivity, HTTP, malformed-response, and timeout cases. Valid hits are reused only within the matching interview session and configuration.
 - 👀 **Offline preview:** Show a built-in sample answer without calling a cloud API, so you can learn the interface first.
 
 ## 📥 Download the APK
@@ -57,6 +57,8 @@ No more scrambling to note down questions mid-interview: the phone captures meet
 Download the APK and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/tokayye/InterviewAssistantAndroid/releases). Formal releases and prereleases both ship a Debug-signed APK (same stable signing key); an in-place update requires the same signing certificate as the installed app. If Android reports a signature mismatch, back up your data before deciding how to handle the existing installation. Production distribution requires a maintainer-managed release signing key.
 
 An upgrade also requires a higher `versionCode` than the installed build. Changing display-version numbering must not reset this counter. Check the version code and certificate before proceeding; do not uninstall or clear data to work around a lower version code.
+
+`v0.0.5` is the display version for this formal release, with `versionCode` 31. The previously accepted `0.0.7` was a test build (code 30). Android checks the increasing `versionCode` for in-place upgrades, so code 31 can upgrade code 30 even though the display version was renumbered.
 
 ## ⚙️ Configure a real interview session
 
