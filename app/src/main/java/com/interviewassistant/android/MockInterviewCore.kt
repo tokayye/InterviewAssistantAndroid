@@ -1,0 +1,193 @@
+package com.interviewassistant.android
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+internal enum class MockInterviewStage { SETUP, GENERATING, ANSWERING, EVALUATING, REPORT }
+
+internal data class MockInterviewSettings(
+    val role: String = "",
+    val questionCount: Int = 10,
+    val language: String = "zh-CN",
+    val jobDescription: String = "",
+    val resumeId: String? = null,
+    val projectIds: List<String> = emptyList(),
+) {
+    init {
+        require(questionCount in setOf(5, 10, 20)) { "题目数量只能是 5、10 或 20" }
+        require(language in setOf("zh-CN", "en")) { "面试语言只能是中文或英语" }
+    }
+}
+
+internal data class MockInterviewQuestion(val id: String, val text: String, val category: String)
+internal data class MockInterviewAnswer(val questionId: String, val draft: String, val transcript: String = "")
+internal data class MockInterviewAnswerReport(
+    val questionId: String,
+    val score: Int,
+    val feedback: String,
+    val suggestedAnswer: String,
+)
+internal data class MockInterviewReport(
+    val overallScore: Int,
+    val summary: String,
+    val strengths: List<String>,
+    val improvements: List<String>,
+    val answers: List<MockInterviewAnswerReport>,
+)
+internal data class MockInterviewSession(
+    val id: String = UUID.randomUUID().toString(),
+    val settings: MockInterviewSettings = MockInterviewSettings(),
+    val stage: MockInterviewStage = MockInterviewStage.SETUP,
+    val questions: List<MockInterviewQuestion> = emptyList(),
+    val answers: Map<String, String> = emptyMap(),
+    val report: MockInterviewReport? = null,
+    val updatedAt: Long = System.currentTimeMillis(),
+) {
+    fun withAnswerDraft(questionId: String, draft: String) = copy(
+        answers = answers + (questionId to draft), report = null, updatedAt = System.currentTimeMillis(),
+    )
+
+    fun retryAt(nextStage: MockInterviewStage) = copy(stage = nextStage, updatedAt = System.currentTimeMillis())
+}
+
+internal fun parseMockInterviewQuestions(body: String, expectedCount: Int): List<MockInterviewQuestion> {
+    val root = JSONObject(body)
+    require(root.length() == 1 && root.has("questions")) { "题目响应结构无效" }
+    val array = root.getJSONArray("questions")
+    require(array.length() == expectedCount) { "生成题目数量不符合设置" }
+    val questions = (0 until array.length()).map { index ->
+        val item = array.getJSONObject(index)
+        require(item.keys().asSequence().toSet() == setOf("id", "text", "category")) { "题目字段无效" }
+        MockInterviewQuestion(item.requiredString("id").trim(), item.requiredString("text").trim(), item.requiredString("category").trim())
+    }
+    require(questions.all {
+        it.id.matches(Regex("[A-Za-z0-9_-]{1,40}")) && it.text.isNotBlank() &&
+            it.category in setOf("behavioral", "technical", "situational")
+    }) { "题目内容或分类无效" }
+    require(questions.map { it.id }.distinct().size == questions.size) { "题目 ID 重复" }
+    return questions
+}
+
+internal fun parseMockInterviewReport(body: String, questions: List<MockInterviewQuestion>): MockInterviewReport {
+    val root = JSONObject(body)
+    require(root.keys().asSequence().toSet() == setOf("overallScore", "summary", "strengths", "improvements", "answers")) {
+        "评分报告字段无效"
+    }
+    val overall = root.requiredInt("overallScore").also { require(it in 0..100) { "总评分超出范围" } }
+    val summary = root.requiredString("summary").trim().also { require(it.isNotBlank()) { "总评不能为空" } }
+    fun strings(key: String) = root.getJSONArray(key).toStringListStrict().also {
+        require(it.isNotEmpty() && it.all(String::isNotBlank)) { "$key 内容无效" }
+    }
+    val reports = root.getJSONArray("answers").let { array ->
+        (0 until array.length()).map { index ->
+            val item = array.getJSONObject(index)
+            require(item.keys().asSequence().toSet() == setOf("questionId", "score", "feedback", "suggestedAnswer")) {
+                "逐题评分字段无效"
+            }
+            MockInterviewAnswerReport(item.requiredString("questionId"), item.requiredInt("score"),
+                item.requiredString("feedback").trim(), item.requiredString("suggestedAnswer").trim())
+        }
+    }
+    require(reports.size == questions.size && reports.map { it.questionId }.toSet() == questions.map { it.id }.toSet()) {
+        "逐题评分必须与题目一一对应"
+    }
+    require(reports.all { it.score in 0..100 && it.feedback.isNotBlank() && it.suggestedAnswer.isNotBlank() }) {
+        "逐题评分内容无效"
+    }
+    return MockInterviewReport(overall, summary, strings("strengths"), strings("improvements"), reports)
+}
+
+private fun JSONObject.requiredString(key: String): String = (opt(key) as? String)
+    ?: throw IllegalArgumentException("$key 必须是字符串")
+
+private fun JSONObject.requiredInt(key: String): Int {
+    val number = opt(key) as? Number ?: throw IllegalArgumentException("$key 必须是整数")
+    val value = number.toDouble()
+    require(value.isFinite() && value % 1.0 == 0.0 && value in Int.MIN_VALUE.toDouble()..Int.MAX_VALUE.toDouble()) {
+        "$key 必须是整数"
+    }
+    return value.toInt()
+}
+
+private fun JSONArray.toStringListStrict(): List<String> = (0 until length()).map { index ->
+    (opt(index) as? String)?.trim() ?: throw IllegalArgumentException("列表元素必须是字符串")
+}
+
+private fun JSONArray.toStringList(): List<String> = (0 until length()).map { getString(it).trim() }
+
+internal object MockInterviewSessionCodec {
+    private const val SCHEMA_VERSION = 1
+
+    fun encode(session: MockInterviewSession): String = JSONObject()
+        .put("schemaVersion", SCHEMA_VERSION)
+        .put("id", session.id)
+        .put("settings", JSONObject().put("role", session.settings.role)
+            .put("questionCount", session.settings.questionCount).put("language", session.settings.language)
+            .put("jobDescription", session.settings.jobDescription).put("resumeId", session.settings.resumeId)
+            .put("projectIds", JSONArray(session.settings.projectIds)))
+        .put("stage", session.stage.name)
+        .put("questions", JSONArray().also { array -> session.questions.forEach { question ->
+            array.put(JSONObject().put("id", question.id).put("text", question.text).put("category", question.category))
+        } })
+        .put("answers", JSONObject().also { objectValue -> session.answers.forEach(objectValue::put) })
+        .put("report", session.report?.let(::encodeReport))
+        .put("updatedAt", session.updatedAt)
+        .toString()
+
+    fun decode(value: String): MockInterviewSession {
+        val root = JSONObject(value)
+        require(root.getInt("schemaVersion") == SCHEMA_VERSION) { "不支持的模拟面试历史版本" }
+        val settings = root.getJSONObject("settings")
+        val questionArray = root.getJSONArray("questions")
+        val answers = root.getJSONObject("answers")
+        return MockInterviewSession(
+            root.getString("id"),
+            MockInterviewSettings(settings.optString("role"), settings.getInt("questionCount"),
+                settings.getString("language"), settings.optString("jobDescription"),
+                settings.optString("resumeId").takeIf(String::isNotBlank), settings.getJSONArray("projectIds").toStringList()),
+            MockInterviewStage.valueOf(root.getString("stage")),
+            (0 until questionArray.length()).map { index -> questionArray.getJSONObject(index).let {
+                MockInterviewQuestion(it.requiredString("id"), it.requiredString("text"), it.requiredString("category"))
+            } },
+            answers.keys().asSequence().associateWith(answers::getString),
+            root.optJSONObject("report")?.let { decodeReport(it, (0 until questionArray.length()).map { index ->
+                questionArray.getJSONObject(index).requiredString("id")
+            }.let { ids -> ids.map { MockInterviewQuestion(it, "", "") } }) },
+            root.getLong("updatedAt"),
+        )
+    }
+
+    fun encodeAll(sessions: List<MockInterviewSession>): String = JSONArray().also { array ->
+        sessions.take(100).forEach { array.put(JSONObject(encode(it))) }
+    }.toString()
+
+    fun decodeAll(value: String): List<MockInterviewSession> {
+        val array = JSONArray(value)
+        return (0 until minOf(array.length(), 100)).map { decode(array.getJSONObject(it).toString()) }
+    }
+
+    private fun encodeReport(report: MockInterviewReport) = JSONObject().put("overallScore", report.overallScore)
+        .put("summary", report.summary).put("strengths", JSONArray(report.strengths))
+        .put("improvements", JSONArray(report.improvements)).put("answers", JSONArray().also { array ->
+            report.answers.forEach { item -> array.put(JSONObject().put("questionId", item.questionId)
+                .put("score", item.score).put("feedback", item.feedback).put("suggestedAnswer", item.suggestedAnswer)) }
+        })
+
+    private fun decodeReport(value: JSONObject, questions: List<MockInterviewQuestion>) =
+        parseMockInterviewReport(value.toString(), questions)
+}
+
+internal class MockInterviewSessionStore(context: Context) {
+    private val preferences = context.getSharedPreferences("mock_interview_sessions_v1", Context.MODE_PRIVATE)
+
+    fun load(): List<MockInterviewSession> = MockInterviewSessionCodec.decodeAll(preferences.getString("sessions", "[]") ?: "[]")
+
+    fun save(session: MockInterviewSession) {
+        val updated = (load().filterNot { it.id == session.id } + session).sortedByDescending { it.updatedAt }.take(100)
+        check(preferences.edit().putString("sessions", MockInterviewSessionCodec.encodeAll(updated)).commit()) {
+            "模拟面试历史保存失败"
+        }
+    }
+}

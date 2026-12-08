@@ -1,0 +1,98 @@
+package com.interviewassistant.android
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class MockInterviewCoreTest {
+    @Test
+    fun settingsOnlyAcceptSupportedQuestionCountsAndLanguages() {
+        assertEquals(5, MockInterviewSettings(questionCount = 5).questionCount)
+        assertThrows(IllegalArgumentException::class.java) { MockInterviewSettings(questionCount = 7) }
+        assertThrows(IllegalArgumentException::class.java) { MockInterviewSettings(language = "fr") }
+    }
+
+    @Test
+    fun scoreParserRequiresCompleteSchemaAndValidRanges() {
+        val questions = listOf(MockInterviewQuestion("q1", "Question", "behavioral"))
+        val valid = JSONObject().put("overallScore", 82).put("summary", "有清晰的分析过程")
+            .put("strengths", JSONArray().put("说明了验证步骤"))
+            .put("improvements", JSONArray().put("补充结果指标"))
+            .put("answers", JSONArray().put(JSONObject().put("questionId", "q1")
+                .put("score", 82).put("feedback", "结构清楚")
+                .put("suggestedAnswer", "我会先定位瓶颈，再验证改动。")))
+        assertEquals(82, parseMockInterviewReport(valid.toString(), questions).overallScore)
+
+        val missing = JSONObject(valid.toString()).put("answers", JSONArray())
+        assertThrows(IllegalArgumentException::class.java) { parseMockInterviewReport(missing.toString(), questions) }
+        val outOfRange = JSONObject(valid.toString()).put("overallScore", 101)
+        assertThrows(IllegalArgumentException::class.java) { parseMockInterviewReport(outOfRange.toString(), questions) }
+        val stringScore = JSONObject(valid.toString()).put("overallScore", "82")
+        assertThrows(IllegalArgumentException::class.java) { parseMockInterviewReport(stringScore.toString(), questions) }
+    }
+
+    @Test
+    fun questionParserRequiresExactCountUniqueIdsAndKnownCategories() {
+        val valid = JSONObject().put("questions", JSONArray().put(JSONObject()
+            .put("id", "q1").put("text", "请说明一次技术决策。").put("category", "behavioral")))
+        assertEquals("q1", parseMockInterviewQuestions(valid.toString(), 1).single().id)
+
+        val invalidCategory = JSONObject(valid.toString()).getJSONArray("questions").getJSONObject(0)
+            .put("category", "unknown")
+        assertThrows(IllegalArgumentException::class.java) {
+            parseMockInterviewQuestions(JSONObject().put("questions", JSONArray().put(invalidCategory)).toString(), 1)
+        }
+        assertThrows(IllegalArgumentException::class.java) { parseMockInterviewQuestions(valid.toString(), 5) }
+    }
+
+    @Test
+    fun contextDefaultsToNewestResumeAndProjectWhileRespectingExplicitSelection() {
+        val resumes = listOf(ResumeDocument("old", "Old", "旧简历事实"), ResumeDocument("new", "New", "新简历事实"))
+        val projects = listOf(ProjectDocument("p1", "One", "旧项目事实"), ProjectDocument("p2", "Two", "新项目事实"))
+
+        val latest = mockInterviewContext(MockInterviewSettings(), resumes, projects)
+        assertEquals("新简历事实", latest.resume)
+        assertEquals("Two\n新项目事实\n\nOne\n旧项目事实", latest.projects)
+
+        val selected = mockInterviewContext(MockInterviewSettings(resumeId = "old", projectIds = listOf("p1")), resumes, projects)
+        assertEquals("旧简历事实", selected.resume)
+        assertEquals("One\n旧项目事实", selected.projects)
+    }
+
+    @Test
+    fun sessionCodecPreservesDraftAndUsesItsOwnSchema() {
+        val session = MockInterviewSession(
+            id = "session-1",
+            settings = MockInterviewSettings(questionCount = 5),
+            stage = MockInterviewStage.ANSWERING,
+            questions = listOf(MockInterviewQuestion("q1", "Question", "behavioral")),
+            answers = mapOf("q1" to "未提交的回答草稿"),
+        )
+
+        val encoded = MockInterviewSessionCodec.encode(session)
+        assertEquals(1, JSONObject(encoded).getInt("schemaVersion"))
+        assertEquals(session, MockInterviewSessionCodec.decode(encoded))
+        assertEquals(emptyList<MockInterviewSession>(), MockInterviewSessionCodec.decodeAll("[]"))
+        val retried = session.retryAt(MockInterviewStage.ANSWERING).withAnswerDraft("q1", "编辑后的草稿")
+        assertEquals("未提交的回答草稿", session.answers.getValue("q1"))
+        assertEquals("编辑后的草稿", retried.answers.getValue("q1"))
+    }
+
+    @Test
+    fun microphoneTranscriptStoreIsSessionLocalAndKeepsPartialTextOnStop() {
+        val emitted = mutableListOf<TranscriptState>()
+        val store = MockInterviewTranscriptStore(emitted::add)
+        val generation = store.begin()
+        store.update(generation) { it.copy(partial = "本地识别草稿") }
+
+        store.stop(store.state.value.partial)
+        store.update(generation) { it.copy(finalized = listOf("过期识别结果")) }
+
+        assertEquals("本地识别草稿", store.state.value.partial)
+        assertEquals(false, store.state.value.active)
+        assertEquals(emptyList<String>(), store.state.value.finalized)
+        assertEquals("本地识别草稿", emitted.last().partial)
+    }
+}
