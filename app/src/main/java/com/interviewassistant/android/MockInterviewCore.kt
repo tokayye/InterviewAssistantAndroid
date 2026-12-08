@@ -184,6 +184,7 @@ internal class MockInterviewSessionStore(context: Context) {
 
     fun load(): List<MockInterviewSession> = MockInterviewSessionCodec.decodeAll(preferences.getString("sessions", "[]") ?: "[]")
 
+    @android.annotation.SuppressLint("UseKtx") // Confirm the draft is durable before reporting a successful save.
     fun save(session: MockInterviewSession) {
         val updated = (load().filterNot { it.id == session.id } + session).sortedByDescending { it.updatedAt }.take(100)
         check(preferences.edit().putString("sessions", MockInterviewSessionCodec.encodeAll(updated)).commit()) {
