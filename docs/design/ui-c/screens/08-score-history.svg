@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+  <defs>
+    <clipPath id="screen-clip"><rect x="0" y="0" width="390" height="844" rx="0"/></clipPath>
+  </defs>
+  <g clip-path="url(#screen-clip)">
+    <rect x="0" y="0" width="390" height="844" rx="0" fill="#FFFFFF"/>
+    
+    <g id="status-bar">
+      <text x="24" y="29" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#0F172A" text-anchor="start">9:41</text>
+      <g transform="translate(304, 17)" fill="#0F172A">
+        <rect x="0" y="7" width="3" height="5" rx="1"/>
+        <rect x="5" y="5" width="3" height="7" rx="1"/>
+        <rect x="10" y="2.5" width="3" height="9.5" rx="1"/>
+        <rect x="15" y="0" width="3" height="12" rx="1"/>
+      </g>
+      <g transform="translate(329, 17)" fill="none" stroke="#0F172A" stroke-width="1.4">
+        <path d="M1 4.5 C4.5 1.2, 10.5 1.2, 14 4.5" stroke-linecap="round"/>
+        <path d="M3.5 7.5 C5.8 5.4, 9.2 5.4, 11.5 7.5" stroke-linecap="round"/>
+        <circle cx="7.5" cy="10.8" r="1.2" fill="#0F172A" stroke="none"/>
+      </g>
+      <g transform="translate(349, 18)">
+        <rect x="0" y="1" width="21" height="10" rx="2.5" fill="none" stroke="#0F172A" stroke-width="1.3"/>
+        <rect x="2" y="3" width="14" height="6" rx="1" fill="#0F172A"/>
+        <rect x="22" y="4" width="1.8" height="4" rx="0.8" fill="#0F172A"/>
+      </g>
+    </g>
+  
+    
+    <g id="top-nav">
+      <path d="M24 63 L18 69 L24 75" fill="none" stroke="#1D4ED8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="29" y="74" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#1D4ED8" text-anchor="start">返回</text>
+      <text x="195" y="74" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="19" font-weight="700" fill="#0F172A" text-anchor="middle" letter-spacing="-0.02em">评分与模拟历史</text>
+      <text x="370" y="74" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#5B6779" text-anchor="end">隔离存储</text>
+      <line x1="0" y1="96" x2="390" y2="96" stroke="#E2E7EE" stroke-width="1"/>
+    </g>
+  <text x="20" y="152" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="36" font-weight="700" fill="#1D4ED8" text-anchor="start">86</text><text x="68" y="150" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="400" fill="#5B6779" text-anchor="start">/ 100</text><text x="126" y="130" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="700" fill="#0F172A" text-anchor="start">Android 高级客户端 · 10 题</text><text x="126" y="152" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#0F6B4A" text-anchor="start">2026-12-09 · 普通话 · 已完成评分</text><line x1="20" y1="170" x2="370" y2="170" stroke="#E2E7EE" stroke-width="1"/><text x="20" y="198" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="400" fill="#0F172A" text-anchor="start">亮点：弱网指数退避与 Room 降级链路清晰完整。</text><text x="20" y="226" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="400" fill="#334155" text-anchor="start">改进：第 3 题并发去重缺少幂等 Key 与回滚细节。</text><line x1="20" y1="246" x2="370" y2="246" stroke="#E2E7EE" stroke-width="1"/><text x="20" y="276" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#1D4ED8" text-anchor="start">逐题作答依据与参考结构（10 题）</text><path d="M362 265 L367.5 270.5 L362 276" fill="none" stroke="#1D4ED8" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><text x="20" y="304" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#5B6779" text-anchor="start">免责提示：参考结构仅供表达训练，切勿编造真实经历。</text><rect x="0" y="322" width="390" height="8" rx="0" fill="#F4F6F8"/><text x="20" y="360" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">模拟历史记录</text><text x="370" y="359" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#5B6779" text-anchor="end">与正式会议隔离</text><rect x="20" y="376" width="350" height="178" rx="10" fill="#FEF2F2"/><rect x="20" y="376" width="3.5" height="178" rx="1.5" fill="#C62839"/><g><path d="M42 395 L48.5 407 L35.5 407 Z" fill="none" stroke="#C62839" stroke-width="1.7" stroke-linejoin="round"/><line x1="42" y1="399.5" x2="42" y2="403.5" stroke="#C62839" stroke-width="1.7" stroke-linecap="round"/><circle cx="42" cy="405.8" r="0.9" fill="#C62839"/></g><text x="56" y="406" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="700" fill="#C62839" text-anchor="start">跨端架构岗 · 5 题（评分格式异常）</text><text x="34" y="434" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#0F172A" text-anchor="start">结构化报告缺失或解析失败，绝不捏造默认分数。</text><text x="34" y="456" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#334155" text-anchor="start">全部 5 题作答草稿已完整保留，可重试或修改。</text>
+    <g>
+      <rect x="34" y="476" width="154" height="48" rx="12" fill="#1D4ED8"/>
+      
+      <text x="111" y="505.4" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="700" fill="#FFFFFF" text-anchor="middle">重新评估</text>
+    </g>
+  
+    <g>
+      <rect x="198" y="476" width="156" height="48" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+      
+      <text x="276" y="505.4" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="700" fill="#0F172A" text-anchor="middle">返回编辑草稿</text>
+    </g>
+  <line x1="20" y1="574" x2="370" y2="574" stroke="#E2E7EE" stroke-width="1"/><text x="20" y="604" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#0F172A" text-anchor="start">Android 资深架构岗 · 10 题</text><text x="20" y="626" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#5B6779" text-anchor="start">综合 82 分 · 2026-12-06 · 普通话</text><text x="370" y="614" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#C62839" text-anchor="end">删除</text><line x1="20" y1="642" x2="370" y2="642" stroke="#E2E7EE" stroke-width="1"/><rect x="20" y="658" width="350" height="82" rx="8" fill="#F7F9FC"/><text x="34" y="684" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#0F172A" text-anchor="start">删除安全确认机制</text><text x="34" y="706" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#5B6779" text-anchor="start">删除模拟场次前须二次确认，且仅移除本条练习记录，</text><text x="34" y="726" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#5B6779" text-anchor="start">不会影响原简历、项目资料与正式会议问答历史。</text>
+    <g id="bottom-tabs">
+      <rect x="0" y="762" width="390" height="82" rx="0" fill="#FFFFFF"/>
+      <line x1="0" y1="762" x2="390" y2="762" stroke="#E2E7EE" stroke-width="1"/>
+  <g fill="none" stroke="#5B6779" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M57 782.5 L65 775.5 L73 782.5"/><path d="M59.5 781 V790.5 H70.5 V781"/></g><text x="65" y="811" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#5B6779" text-anchor="middle">备考</text><g fill="none" stroke="#5B6779" stroke-width="1.8" stroke-linecap="round"><line x1="188" y1="780" x2="188" y2="786"/><line x1="192.5" y1="776" x2="192.5" y2="790"/><line x1="197.5" y1="778" x2="197.5" y2="788"/><line x1="202" y1="781" x2="202" y2="785"/></g><text x="195" y="811" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#5B6779" text-anchor="middle">实时</text><g fill="none" stroke="#1D4ED8" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><rect x="318" y="775.5" width="14" height="15" rx="2.5"/><line x1="321.5" y1="780.5" x2="328.5" y2="780.5"/><line x1="321.5" y1="784.5" x2="326.5" y2="784.5"/></g><text x="325" y="811" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#1D4ED8" text-anchor="middle">模拟</text><rect x="130" y="829" width="130" height="5" rx="2.5" fill="#0F172A" fill-opacity="0.22"/></g>
+  </g>
+</svg>

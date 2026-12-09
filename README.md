@@ -51,6 +51,11 @@
 - 图中的模型名称和个人/岗位/项目内容均为合成示例；接口地址为示例地址。后台行为与服务能力以未来真实实现及供应商配置为准。
 - [本次快照来源与 SHA-256 清单](docs/design/ui-b/SNAPSHOT-MANIFEST.json)。
 
+## 🎨 C 方案 UI 设计稿（仅设计，未实现）
+
+- [总览 PNG](docs/design/ui-c/scheme-c-board.png) · [设计说明、十张独立屏与 B 方案对比](docs/design/ui-c/DESIGN-SUMMARY-C.md) · [离线 HTML 预览](docs/design/ui-c/index.html)（下载 C 方案目录后用浏览器打开）。
+- 图稿中的模型、资料和评分均为合成示例。热词管理示意对应本地转写后纠错，详见设计说明中的能力边界。
+
 ## 🚀 功能亮点
 
 - 🎧 **手机端采集会议音频**：Android 11 及以上可通过内置无线 ADB 配对并在手机上启动采集，无需电脑 ADB 桥接或 Shizuku；Shizuku 可作为显式备用。Android 10 仍可使用应用的基础功能。
