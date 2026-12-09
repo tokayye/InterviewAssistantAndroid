@@ -26,4 +26,20 @@ class TechnicalTermNormalizerTest {
 
         assertEquals("你如何排查 MySQL 和 Redis 的问题？", queue.next())
     }
+
+    @Test fun correctsHighConfidenceMixedLanguageAsrHomophonesOnlyWithDomainAndSentenceEvidence() {
+        assertEquals(
+            "MySQL 和 Redis 的区别。Spring Boot 与 Spring 有什么不同。",
+            normalizeTechnicalTerms(
+                "my circlecle 和 Redis 的区别。spring bot 与 Spring 有什么不同。",
+                "MySQL Redis Spring Boot database",
+            ),
+        )
+    }
+
+    @Test fun keepsHomophonesAndOrdinaryEnglishUnchangedWithoutStrongDomainEvidence() {
+        val source = "I heard my circlecle, read this later, and spring bot outside."
+        assertEquals(source, normalizeTechnicalTerms(source, "Spring Boot MySQL Redis database"))
+        assertEquals("我知道 my sequel 的含义。", normalizeTechnicalTerms("我知道 my sequel 的含义。", "MySQL database"))
+    }
 }

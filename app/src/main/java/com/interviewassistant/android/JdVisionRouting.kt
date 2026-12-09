@@ -11,25 +11,38 @@ internal enum class JdImageVisionUnavailableReason {
     PROTOCOL_UNSUPPORTED,
 }
 
+internal fun selectedVisionModelLabel(credentials: Credentials): String? = selectedVisionProvider(credentials)?.let {
+    "${it.name} · ${it.model}"
+}
+
+internal fun jdImageVisionUnavailableReason(credentials: Credentials): JdImageVisionUnavailableReason? {
+    val providerId = credentials.visionProviderId.ifBlank { credentials.activeProviderId }
+    val customProviderId = credentials.visionCustomProviderId.ifBlank { credentials.activeCustomProviderId }
+    if (credentials.visionProviderId.isNotBlank() && credentials.visionModel.isBlank()) {
+        return JdImageVisionUnavailableReason.MODEL_IMAGE_INPUT_NOT_ENABLED
+    }
+    if (providerId == DEEPSEEK_PROVIDER_ID) {
+        if (credentials.deepSeekKey.isBlank()) return JdImageVisionUnavailableReason.PROVIDER_KEY_MISSING
+        val model = credentials.visionModel.ifBlank { credentials.model }
+        val confirmed = if (credentials.visionProviderId.isBlank()) credentials.deepSeekSupportsImages
+            else credentials.visionSupportsImages
+        return if (confirmed && supportsDeepSeekVision(model)) null
+        else JdImageVisionUnavailableReason.MODEL_IMAGE_INPUT_NOT_ENABLED
+    }
+    val profile = credentials.providers.firstOrNull { it.id == customProviderId }
+        ?: return JdImageVisionUnavailableReason.PROVIDER_KEY_MISSING
+    if (profile.apiKey.isBlank()) return JdImageVisionUnavailableReason.PROVIDER_KEY_MISSING
+    if (profile.protocol == ProviderProtocol.UNKNOWN) return JdImageVisionUnavailableReason.PROTOCOL_UNSUPPORTED
+    val confirmed = if (credentials.visionProviderId.isBlank()) profile.supportsImages
+        else credentials.visionSupportsImages
+    return if (confirmed) null else JdImageVisionUnavailableReason.MODEL_IMAGE_INPUT_NOT_ENABLED
+}
+
 internal fun selectedTextModelLabel(credentials: Credentials): String? = when (credentials.activeProviderId) {
     DEEPSEEK_PROVIDER_ID -> credentials.model.takeIf(String::isNotBlank)?.let { "DeepSeek · $it" }
     CUSTOM_PROVIDER_ID -> credentials.providers.firstOrNull { it.id == credentials.activeCustomProviderId }
         ?.let { "${it.name} · ${it.selectedModel}" }
     else -> null
-}
-
-internal fun jdImageVisionUnavailableReason(credentials: Credentials): JdImageVisionUnavailableReason? {
-    if (credentials.activeProviderId == DEEPSEEK_PROVIDER_ID) {
-        if (credentials.deepSeekKey.isBlank()) return JdImageVisionUnavailableReason.PROVIDER_KEY_MISSING
-        return if (selectedTextProvider(credentials)?.supportsImages == true) null
-        else JdImageVisionUnavailableReason.MODEL_IMAGE_INPUT_NOT_ENABLED
-    }
-
-    val profile = credentials.providers.firstOrNull { it.id == credentials.activeCustomProviderId }
-        ?: return JdImageVisionUnavailableReason.PROVIDER_KEY_MISSING
-    if (profile.apiKey.isBlank()) return JdImageVisionUnavailableReason.PROVIDER_KEY_MISSING
-    if (profile.protocol == ProviderProtocol.UNKNOWN) return JdImageVisionUnavailableReason.PROTOCOL_UNSUPPORTED
-    return if (profile.supportsImages) null else JdImageVisionUnavailableReason.MODEL_IMAGE_INPUT_NOT_ENABLED
 }
 
 internal fun jdImagePrimaryAction(credentials: Credentials): JdImagePrimaryAction {

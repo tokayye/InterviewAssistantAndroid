@@ -40,6 +40,30 @@ class JdImageRequestTest {
             content.getJSONObject(1).getJSONObject("image_url").getString("url"))
     }
 
+    @Test fun visionRequestUsesIndependentVisionProviderWithoutChangingTextProvider() {
+        val text = ProviderProfile(
+            id = "text-only", name = "Text", baseUrl = "https://text.example/v1", apiKey = "text-key",
+            models = listOf("text-model"), selectedModel = "text-model",
+        )
+        val vision = ProviderProfile(
+            id = "vision-only", name = "Vision", baseUrl = "https://vision.example/v1", apiKey = "vision-key",
+            models = listOf("vision-model"), selectedModel = "vision-model",
+        )
+        val credentials = Credentials(
+            providers = listOf(text, vision), activeProviderId = CUSTOM_PROVIDER_ID,
+            activeCustomProviderId = text.id, visionProviderId = CUSTOM_PROVIDER_ID,
+            visionCustomProviderId = vision.id, visionModel = "vision-model", visionSupportsImages = true,
+        )
+
+        val request = JdAiNetwork.buildVisionRequest(credentials, "Read the screenshot", listOf(image))
+        val body = JSONObject(okio.Buffer().also { request.body!!.writeTo(it) }.readUtf8())
+
+        assertEquals("https://vision.example/v1/chat/completions", request.url.toString())
+        assertEquals("Bearer vision-key", request.header("Authorization"))
+        assertEquals("vision-model", body.getString("model"))
+        assertEquals(text.selectedModel, selectedTextProvider(credentials)?.model)
+    }
+
     @Test fun deepSeekFlashVisionRequestDispatchesOnlyToItsOfficialHostInMockTransport() {
         val credentials = Credentials(
             deepSeekKey = "existing-deepseek-key",

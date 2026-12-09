@@ -194,7 +194,7 @@ internal fun InterviewScreen(
     var prepareSubPage by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(page) {
         if (page != "prepare") {
-            interview.cancelJdOcr()
+            interview.cancelJdOcr(preserveDraft = true)
             prepareSubPage = null
         }
     }
@@ -208,6 +208,7 @@ internal fun InterviewScreen(
     SchemeBJdOcrDialogs(
         session = session,
         interview = interview,
+        visible = page == "prepare",
         importJdImages = importJdImages,
         openVisionSettings = {
             settingsInitialTabName = ModelConfigDomainTab.VISION.name

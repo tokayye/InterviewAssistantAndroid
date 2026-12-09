@@ -39,6 +39,36 @@ internal class QuestionQueue {
     fun clear() { pending.clear(); background.clear() }
 }
 
+/** Shared transcript-to-answer seam used by the live collector and offline fake-answer tests. */
+internal class TranscriptQuestionDispatcher(private val questions: QuestionQueue) {
+    val size get() = questions.size
+
+    fun collect(
+        transcript: TranscriptState,
+        autoAssist: Boolean,
+        contextHints: String,
+        isGenerating: () -> Boolean,
+        canSubmit: () -> Boolean = { true },
+        submitAnswer: (String) -> Unit,
+    ) {
+        if (!autoAssist || !transcript.active) {
+            questions.baseline(transcript.finalizedCount)
+            return
+        }
+        questions.collectCorrected(transcript.finalized, transcript.finalizedCount, contextHints)
+        drain(isGenerating, canSubmit, submitAnswer)
+    }
+
+    fun drain(
+        isGenerating: () -> Boolean,
+        canSubmit: () -> Boolean = { true },
+        submitAnswer: (String) -> Unit,
+    ) {
+        if (isGenerating() || !canSubmit()) return
+        questions.next()?.let(submitAnswer)
+    }
+}
+
 private fun normalizedSpeech(text: String) = text.lowercase().trim().trimEnd('.', '!', '?', '。', '！', '？', ',', '，')
 private val chineseDiscussionPrompt = Regex("^(?:(?:那|那么|接下来|再|请|你|您)[，,\\s]*)*(?:聊一聊|聊聊|说一说|讲一讲|谈一谈|介绍一下)\\s*[^，,。！？!?\\s]")
 private val chineseDefinitionQuestion = Regex("^[\\p{IsHan}a-z0-9+#._-][\\p{IsHan}a-z0-9+#._ -]{0,39}\\s*(?:是什么|有什么区别|是什么意思)$")
@@ -54,6 +84,7 @@ internal fun isUsefulQuestion(text: String): Boolean {
     if (text.trimEnd().endsWith('?') || text.trimEnd().endsWith('？')) return true
     if (chineseDiscussionPrompt.containsMatchIn(value)) return true
     if (chineseDefinitionQuestion.matches(value) && !reportedSpeech.containsMatchIn(value)) return true
+    if (containsChineseComparisonQuestion(value)) return true
     if (Regex("^(?:(?:and|but|so|then|also|okay|ok)[, ]+)*(?:what|why|how|when|where|which|who|whose|whom)\\b").containsMatchIn(value)) return true
     if (Regex("^(?:(?:and|but|so|then|also)[, ]+)*(?:can|could|would|will|do|does|did|have|has|is|are|was|were|should)\\b").containsMatchIn(value)) return true
     if (Regex("^(?:please[, ]+)?(?:explain|describe|compare|discuss|design|implement|write|solve|show|tell|walk|give|elaborate|expand|clarify|justify|demonstrate|introduce)\\b").containsMatchIn(value)) return true
@@ -62,4 +93,25 @@ internal fun isUsefulQuestion(text: String): Boolean {
     if (Regex("^(?:那|那么|所以|再|你|您|请|能否|能不能|可以|可否|有没有|是否|为什么|为何|怎么|如何|什么|哪|谁|多少|几)").containsMatchIn(value) &&
         Regex("为什么|为何|怎么|如何|什么|哪[个些里种]|谁|多少|是否|能否|能不能|可否|有没有|[吗呢么]$|请.*(?:说|讲|谈|介绍|解释|比较|设计|实现|写|分析|举例|继续|展开)|^(?:说说|讲讲|谈谈|介绍|解释|比较|设计|实现|写出|分析|举例|继续|展开)").containsMatchIn(value)) return true
     return Regex("^(?:说说|讲讲|谈谈|介绍|解释|比较|设计|实现|写出|分析|举例|继续|展开)|[吗呢]$").containsMatchIn(value)
+}
+
+private val comparisonEntity = "[\\p{IsHan}A-Za-z0-9+#._-]+(?:\\s+[A-Za-z0-9+#._-]+){0,3}"
+private val comparisonReportedSpeech = Regex(
+    "^(?:我(?:知道|了解|明白|清楚)|刚才(?:已经)?(?:讨论|提到|说过|讲过|介绍|解释)|之前(?:已经)?(?:讨论|提到|说过|讲过)|我们刚才(?:讨论|提到)).*",
+)
+private val chineseComparisonQuestion = Regex(
+    "^($comparisonEntity)\\s*(?:和|与|跟|同|vs\\.?)\\s*($comparisonEntity)\\s*(?:(?:之间)?(?:有什么|有啥|有何|的)|(?:有什么|有啥|有何|的)?)\\s*(?:区别|差别|差异|不同|不一样|差在哪|怎么区分)$",
+)
+private val chineseComparisonRequest = Regex(
+    "^(?:请)?(?:比较|对比)(?:一下|一下子)?\\s*($comparisonEntity)\\s*(?:和|与|跟|同)\\s*($comparisonEntity)$",
+)
+
+private fun containsChineseComparisonQuestion(value: String): Boolean {
+    val clauses = value.split(Regex("[。.!！?？;；\\n]+"))
+    return clauses.any { clause ->
+        val candidate = clause.trim()
+        candidate.isNotEmpty() && !comparisonReportedSpeech.containsMatchIn(candidate) &&
+            (chineseComparisonQuestion.matches(candidate) || chineseComparisonRequest.matches(candidate) ||
+                Regex("^这(?:两|几)种.{1,12}(?:有什么|有啥|有何).*(?:区别|差别|差异|不同)$").matches(candidate))
+    }
 }

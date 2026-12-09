@@ -460,7 +460,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        interview.cancelJdOcr()
+        interview.cancelJdOcr(preserveDraft = true)
         mockInterview.stopRecording()
         super.onStop()
     }

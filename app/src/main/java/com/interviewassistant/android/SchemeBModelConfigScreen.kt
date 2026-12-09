@@ -122,6 +122,17 @@ internal fun SchemeBModelConfigScreen(
     } else {
         activeProfile?.supportsImages == true
     }
+    val visionProvider = selectedVisionProvider(credentials)
+    val visionProviderId = credentials.visionProviderId.ifBlank { credentials.activeProviderId }
+    val visionCustomProviderId = credentials.visionCustomProviderId.ifBlank { credentials.activeCustomProviderId }
+    val visionProfile = credentials.providers.firstOrNull { it.id == visionCustomProviderId }
+    val isDeepSeekVisionActive = visionProviderId == DEEPSEEK_PROVIDER_ID
+    val visionProviderName = visionProvider?.name ?: stringResource(R.string.settings_pick_model)
+    val visionModel = visionProvider?.model.orEmpty()
+    val visionBaseUrl = visionProvider?.baseUrl.orEmpty()
+    val visionConfigured = visionProvider != null
+    val visionSupportsImages = if (credentials.visionProviderId.isBlank()) activeSupportsImages
+        else credentials.visionSupportsImages
 
     fun refreshProviderGroup(providerId: String, profile: ProviderProfile?) {
         if (refreshJob != null) return
@@ -289,8 +300,7 @@ internal fun SchemeBModelConfigScreen(
                                     refreshStatus = context.getString(R.string.picker_refresh_cancelled)
                                 },
                                 onRefreshActive = {
-                                    val profile = if (isDeepSeekActive) null else activeProfile
-                                    refreshProviderGroup(activeProviderId, profile)
+                                    refreshProviderGroup(activeProviderId, if (isDeepSeekActive) null else activeProfile)
                                 },
                                 onRefreshProvider = { id, profile -> refreshProviderGroup(id, profile) },
                                 onEditProvider = { editingTextProfileId = it },
@@ -385,9 +395,10 @@ internal fun SchemeBModelConfigScreen(
                         SchemeBCard(title = stringResource(R.string.ui_b_model_vision_picker_title)) {
                             ModelDropdownCard(
                                 credentials = credentials,
-                                activeProviderName = activeProviderName,
-                                activeModel = activeModel,
-                                activeConfigured = activeConfigured,
+                                activeProviderName = visionProviderName,
+                                activeModel = visionModel,
+                                activeConfigured = visionConfigured,
+                                visionSelection = true,
                                 expanded = visionDropdownExpanded,
                                 onToggleExpand = { visionDropdownExpanded = !visionDropdownExpanded },
                                 searchQuery = searchQuery,
@@ -401,45 +412,38 @@ internal fun SchemeBModelConfigScreen(
                                     refreshStatus = context.getString(R.string.picker_refresh_cancelled)
                                 },
                                 onRefreshActive = {
-                                    val profile = if (isDeepSeekActive) null else activeProfile
-                                    refreshProviderGroup(activeProviderId, profile)
+                                    refreshProviderGroup(visionProviderId,
+                                        if (isDeepSeekVisionActive) null else visionProfile)
                                 },
                                 onRefreshProvider = { id, profile -> refreshProviderGroup(id, profile) },
                                 onEditProvider = { editingVisionProfileId = it },
                                 onAddCustom = { addCustomProvider = true },
                                 onSelectModel = { providerId, model ->
-                                    credentials = selectTextModel(credentials, providerId, model)
+                                    credentials = selectVisionModel(credentials, providerId, model)
                                     visionDropdownExpanded = false
                                     savedNotice = ""
                                 },
                             )
                             SchemeBNavigationRow(
                                 title = stringResource(R.string.ui_b_model_vision_edit_creds),
-                                subtitle = "$activeProviderName · ${activeBaseUrl.ifBlank { "—" }}",
+                                subtitle = "$visionProviderName · ${visionBaseUrl.ifBlank { "—" }}",
                                 onClick = {
-                                    editingVisionProfileId = if (isDeepSeekActive) DEEPSEEK_PROVIDER_ID
-                                    else credentials.activeCustomProviderId
+                                    editingVisionProfileId = if (isDeepSeekVisionActive) DEEPSEEK_PROVIDER_ID
+                                    else visionCustomProviderId
                                 },
                             )
                         }
 
                         SchemeBCard(title = stringResource(R.string.ui_b_model_vision_declare_title)) {
-                            val canToggleVision = if (isDeepSeekActive) supportsDeepSeekVision(credentials.model) else activeProfile != null
+                            val canToggleVision = if (isDeepSeekVisionActive) supportsDeepSeekVision(visionModel)
+                                else visionProfile != null && visionConfigured
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable(enabled = canToggleVision) {
-                                        if (isDeepSeekActive) {
-                                            credentials = credentials.copy(
-                                                deepSeekSupportsImages = !credentials.deepSeekSupportsImages && supportsDeepSeekVision(credentials.model),
-                                            )
-                                        } else if (activeProfile != null) {
-                                            credentials = putProvider(
-                                                credentials,
-                                                activeProfile.copy(supportsImages = !activeProfile.supportsImages),
-                                            )
-                                        }
+                                        credentials = selectVisionModel(credentials, visionProviderId,
+                                            visionModel).copy(visionSupportsImages = !visionSupportsImages)
                                     },
                                 shape = RoundedCornerShape(12.dp),
                                 color = palette.surfaceSubtle,
@@ -454,19 +458,12 @@ internal fun SchemeBModelConfigScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     Checkbox(
-                                        checked = activeSupportsImages,
+                                        checked = visionSupportsImages,
                                         enabled = canToggleVision,
                                         onCheckedChange = { checked ->
-                                            if (isDeepSeekActive) {
-                                                credentials = credentials.copy(
-                                                    deepSeekSupportsImages = checked && supportsDeepSeekVision(credentials.model),
-                                                )
-                                            } else if (activeProfile != null) {
-                                                credentials = putProvider(
-                                                    credentials,
-                                                    activeProfile.copy(supportsImages = checked),
-                                                )
-                                            }
+                                            credentials = selectVisionModel(credentials, visionProviderId,
+                                                visionModel).copy(visionSupportsImages = checked &&
+                                                (!isDeepSeekVisionActive || supportsDeepSeekVision(visionModel)))
                                         },
                                     )
                                     Column(
@@ -480,7 +477,7 @@ internal fun SchemeBModelConfigScreen(
                                             color = palette.inkPrimary,
                                         )
                                         Text(
-                                            text = if (isDeepSeekActive && !supportsDeepSeekVision(credentials.model)) {
+                                            text = if (isDeepSeekVisionActive && !supportsDeepSeekVision(visionModel)) {
                                                 stringResource(R.string.editor_deepseek_vision_unsupported)
                                             } else {
                                                 stringResource(R.string.ui_b_model_vision_declare_honest)
@@ -894,6 +891,7 @@ internal fun SchemeBModelConfigScreen(
             SchemeBDeepSeekEditorDialog(
                 credentials = credentials,
                 includeVisionDeclaration = false,
+                visionDomain = false,
                 onDismiss = { editingTextProfileId = null },
                 onSave = { updated ->
                     credentials = updated
@@ -921,6 +919,7 @@ internal fun SchemeBModelConfigScreen(
             SchemeBDeepSeekEditorDialog(
                 credentials = credentials,
                 includeVisionDeclaration = true,
+                visionDomain = true,
                 onDismiss = { editingVisionProfileId = null },
                 onSave = { updated ->
                     credentials = updated
@@ -934,7 +933,12 @@ internal fun SchemeBModelConfigScreen(
                     includeVisionDeclaration = true,
                     onDismiss = { editingVisionProfileId = null },
                     onSave = { updated ->
-                        credentials = putProvider(credentials, updated)
+                        credentials = putProvider(credentials, updated.copy(selectedModel = profile.selectedModel)).copy(
+                            visionProviderId = CUSTOM_PROVIDER_ID,
+                            visionCustomProviderId = profileId,
+                            visionModel = credentials.visionModel.ifBlank { profile.selectedModel },
+                            visionSupportsImages = updated.supportsImages,
+                        )
                         editingVisionProfileId = null
                     },
                 )
@@ -954,13 +958,22 @@ internal fun SchemeBModelConfigScreen(
                 models = listOf("model-name"),
                 selectedModel = "model-name",
             ),
-            includeVisionDeclaration = activeTab == ModelConfigDomainTab.VISION,
+            includeVisionDeclaration = false,
             onDismiss = { addCustomProvider = false },
             onSave = { profile ->
-                credentials = putProvider(credentials, profile).copy(
-                    activeProviderId = CUSTOM_PROVIDER_ID,
-                    activeCustomProviderId = profile.id,
-                )
+                credentials = if (activeTab == ModelConfigDomainTab.VISION) {
+                    putProvider(credentials, profile).copy(
+                        visionProviderId = CUSTOM_PROVIDER_ID,
+                        visionCustomProviderId = profile.id,
+                        visionModel = profile.selectedModel,
+                        visionSupportsImages = false,
+                    )
+                } else {
+                    putProvider(credentials, profile).copy(
+                        activeProviderId = CUSTOM_PROVIDER_ID,
+                        activeCustomProviderId = profile.id,
+                    )
+                }
                 addCustomProvider = false
             },
         )
@@ -984,6 +997,7 @@ private fun ModelDropdownCard(
     activeProviderName: String,
     activeModel: String,
     activeConfigured: Boolean,
+    visionSelection: Boolean = false,
     expanded: Boolean,
     onToggleExpand: () -> Unit,
     searchQuery: String,
@@ -1137,12 +1151,22 @@ private fun ModelDropdownCard(
                         }
 
                         group.forEach { option ->
+                            val selectedProviderId = if (visionSelection)
+                                credentials.visionProviderId.ifBlank { credentials.activeProviderId }
+                            else credentials.activeProviderId
+                            val selectedCustomProviderId = if (visionSelection)
+                                credentials.visionCustomProviderId.ifBlank { credentials.activeCustomProviderId }
+                            else credentials.activeCustomProviderId
+                            val selectedModel = if (visionSelection) credentials.visionModel
+                                .ifBlank { if (credentials.activeProviderId == DEEPSEEK_PROVIDER_ID) credentials.model
+                                    else credentials.providers.firstOrNull { it.id == credentials.activeCustomProviderId }?.selectedModel.orEmpty() }
+                            else if (credentials.activeProviderId == DEEPSEEK_PROVIDER_ID) credentials.model
+                                else credentials.providers.firstOrNull { it.id == credentials.activeCustomProviderId }?.selectedModel.orEmpty()
                             val selected = if (option.providerId == DEEPSEEK_PROVIDER_ID) {
-                                credentials.activeProviderId == DEEPSEEK_PROVIDER_ID && credentials.model == option.model
+                                selectedProviderId == DEEPSEEK_PROVIDER_ID && selectedModel == option.model
                             } else {
-                                credentials.activeProviderId == CUSTOM_PROVIDER_ID &&
-                                    credentials.activeCustomProviderId == option.providerId &&
-                                    credentials.providers.firstOrNull { it.id == option.providerId }?.selectedModel == option.model
+                                selectedProviderId == CUSTOM_PROVIDER_ID && selectedCustomProviderId == option.providerId &&
+                                    selectedModel == option.model
                             }
                             val sourceLabel = stringResource(
                                 when {
@@ -1367,14 +1391,17 @@ private fun SchemeBProviderEditorDialog(
 private fun SchemeBDeepSeekEditorDialog(
     credentials: Credentials,
     includeVisionDeclaration: Boolean,
+    visionDomain: Boolean,
     onDismiss: () -> Unit,
     onSave: (Credentials) -> Unit,
 ) {
     val palette = schemeBColors()
     var key by remember { mutableStateOf(credentials.deepSeekKey) }
-    var model by remember { mutableStateOf(credentials.model) }
+    val currentModel = if (visionDomain) credentials.visionModel.ifBlank { credentials.model } else credentials.model
+    var model by remember { mutableStateOf(currentModel) }
     var supportsImages by remember {
-        mutableStateOf(credentials.deepSeekSupportsImages && supportsDeepSeekVision(credentials.model))
+        mutableStateOf((if (visionDomain) credentials.visionSupportsImages else credentials.deepSeekSupportsImages) &&
+            supportsDeepSeekVision(currentModel))
     }
     var error by remember { mutableStateOf("") }
     val context = LocalContext.current
@@ -1428,16 +1455,20 @@ private fun SchemeBDeepSeekEditorDialog(
                 onClick = {
                     if (key.isBlank() || model.isBlank()) {
                         error = context.getString(R.string.error_deepseek_key_model_required)
-                    } else if (model.trim() != credentials.model && !isDirectoryModelId(model.trim())) {
+                    } else if (model.trim() != currentModel && !isDirectoryModelId(model.trim())) {
                         error = context.getString(R.string.error_invalid_model_id)
                     } else {
-                        onSave(
-                            credentials.copy(
-                                deepSeekKey = key.trim(),
-                                model = model.trim(),
-                                deepSeekSupportsImages = supportsImages && supportsDeepSeekVision(model),
-                            ),
-                        )
+                        onSave(if (visionDomain) credentials.copy(
+                            deepSeekKey = key.trim(),
+                            visionProviderId = DEEPSEEK_PROVIDER_ID,
+                            visionCustomProviderId = "",
+                            visionModel = model.trim(),
+                            visionSupportsImages = supportsImages && supportsDeepSeekVision(model),
+                        ) else credentials.copy(
+                            deepSeekKey = key.trim(),
+                            model = model.trim(),
+                            deepSeekSupportsImages = supportsImages && supportsDeepSeekVision(model),
+                        ))
                     }
                 },
             ) {

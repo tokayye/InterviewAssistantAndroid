@@ -51,6 +51,89 @@ class QuestionQueueTest {
         }
     }
 
+    @Test fun recognizesSpokenTechnicalComparisonsWithoutQuestionMarks() {
+        listOf(
+            "Spring Boot跟Spring的区别。",
+            "MySQL和Redis的区别。",
+            "Spring Boot与Spring有什么不同。",
+            "比较一下 MySQL 和 Redis。",
+            "这两种缓存方案有什么差异。",
+        ).forEach { phrase ->
+            assertTrue("Should recognize comparison prompt: $phrase", isUsefulQuestion(phrase))
+        }
+    }
+
+    @Test fun comparisonCueDoesNotTurnReportedStatementsIntoQuestions() {
+        listOf(
+            "我知道二者区别。",
+            "刚才讨论过区别。",
+            "我知道 Spring Boot 跟 Spring 的区别。",
+            "MySQL 和 Redis 都用过。",
+            "Spring Boot 用于构建服务。",
+        ).forEach { phrase ->
+            assertFalse("Should not auto-submit reported or declarative speech: $phrase", isUsefulQuestion(phrase))
+        }
+    }
+
+    @Test fun recognizesQuestionClauseAtEndOfMultiSentenceFinalWithoutSubmittingNarrationAlone() {
+        val queue = QuestionQueue()
+        queue.collectCorrected(listOf("我们之前讨论过缓存。Spring Boot跟Spring的区别。"), 1, "Spring Boot")
+        assertEquals(1, queue.size)
+        val submitted = queue.next().orEmpty()
+        assertEquals("我们之前讨论过缓存。Spring Boot跟Spring的区别。", submitted)
+
+        queue.collectCorrected(
+            listOf("我们之前讨论过缓存。Spring Boot跟Spring的区别。", "刚才讨论过区别。"),
+            2,
+            "Spring Boot",
+        )
+        assertNull(queue.next())
+    }
+
+    @Test fun transcriptStoreFinalDrainsThroughTheQueueIntoOneFakeAnswerCall() {
+        TranscriptStore.clear()
+        val initialCount = TranscriptStore.state.value.finalizedCount
+        val generation = TranscriptStore.begin()
+        val queue = QuestionQueue().apply { baseline(initialCount) }
+        val dispatcher = TranscriptQuestionDispatcher(queue)
+        var generating = false
+        val answerCalls = mutableListOf<String>()
+        val fakeAnswer: (String) -> Unit = { question -> answerCalls += question; generating = true }
+
+        TranscriptStore.update(generation) {
+            it.copy(active = true, finalized = listOf("Spring Boot跟Spring的区别。"), finalizedCount = initialCount + 1)
+        }
+        dispatcher.collect(TranscriptStore.state.value, true, "Spring Boot", { generating }, submitAnswer = fakeAnswer)
+
+        assertEquals(1, answerCalls.size)
+        assertTrue(answerCalls.single().contains("Spring Boot跟Spring的区别。"))
+
+        TranscriptStore.update(generation) { it.copy(partial = "Spring Boot跟Spring的区别。") }
+        dispatcher.collect(TranscriptStore.state.value, true, "Spring Boot", { generating }, submitAnswer = fakeAnswer)
+        assertEquals(1, answerCalls.size)
+
+        TranscriptStore.update(generation) { it.copy(partial = "", finalizedCount = initialCount + 1) }
+        dispatcher.collect(TranscriptStore.state.value, true, "Spring Boot", { generating }, submitAnswer = fakeAnswer)
+        assertEquals(0, queue.size)
+
+        TranscriptStore.update(generation) {
+            it.copy(finalized = it.finalized + "MySQL和Redis的区别。", finalizedCount = initialCount + 2)
+        }
+        dispatcher.collect(TranscriptStore.state.value, true, "MySQL Redis", { generating }, submitAnswer = fakeAnswer)
+        assertEquals(1, queue.size)
+        generating = false
+        dispatcher.drain({ generating }, submitAnswer = fakeAnswer)
+        assertEquals(2, answerCalls.size)
+        assertTrue(answerCalls.last().contains("MySQL和Redis的区别。"))
+
+        TranscriptStore.update(generation) {
+            it.copy(finalized = it.finalized + "Spring Boot跟Spring的区别。", finalizedCount = initialCount + 3)
+        }
+        dispatcher.collect(TranscriptStore.state.value, false, "Spring Boot", { generating }, submitAnswer = fakeAnswer)
+        assertEquals(2, answerCalls.size)
+        assertEquals(0, queue.size)
+    }
+
     @Test fun firstSpokenJucPromptSubmitsExactlyOnce() {
         val queue = QuestionQueue()
         val finals = listOf("聊一聊什么是 JUC。")

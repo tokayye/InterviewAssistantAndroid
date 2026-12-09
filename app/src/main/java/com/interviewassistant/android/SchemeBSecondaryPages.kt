@@ -773,10 +773,12 @@ internal fun SchemeBLanguageAndLinkSubPage(
 internal fun SchemeBJdOcrDialogs(
     session: InterviewState,
     interview: InterviewViewModel,
+    visible: Boolean = true,
     importJdImages: () -> Unit,
     openVisionSettings: () -> Unit,
 ) {
     val palette = schemeBColors()
+    if (!visible) return
     when (val ocr = session.jdOcr) {
         JdOcrState.Hidden -> Unit
         is JdOcrState.Selection -> AlertDialog(
@@ -831,7 +833,7 @@ internal fun SchemeBJdOcrDialogs(
                     Text(
                         text = stringResource(
                             R.string.jd_ocr_current_model,
-                            selectedTextModelLabel(credentials) ?: stringResource(R.string.jd_ocr_model_unselected),
+                            selectedVisionModelLabel(credentials) ?: stringResource(R.string.jd_ocr_model_unselected),
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.inkSecondary,

@@ -244,7 +244,14 @@ internal fun finishJdVisionResult(
     JdOcrState.Selection(processing.images, error ?: "AI 没有返回可预览的正文，请重试。")
 }
 
-internal fun cancelJdOcrState(current: JdOcrState): JdOcrState = when (current) {
+internal fun cancelJdOcrState(current: JdOcrState, preserveDraft: Boolean = false): JdOcrState = when (current) {
+    is JdOcrState.Processing -> if (preserveDraft) {
+        JdOcrState.Selection(current.images, "识图已暂停；原截图选择仍保留。")
+    } else JdOcrState.Hidden
     is JdOcrState.VisionProcessing -> JdOcrState.Selection(current.images, "已取消 AI 识图；原截图选择仍保留。")
+    is JdOcrState.Preview -> if (preserveDraft) {
+        if (current.aiProcessing) cancelJdAiPreview(current) else current
+    } else JdOcrState.Hidden
+    is JdOcrState.Selection -> if (preserveDraft) current else JdOcrState.Hidden
     else -> JdOcrState.Hidden
 }

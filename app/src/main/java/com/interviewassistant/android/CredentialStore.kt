@@ -59,6 +59,27 @@ internal fun selectedTextProvider(credentials: Credentials): TextProvider? {
         supportsImages = credentials.deepSeekSupportsImages && supportsDeepSeekVision(credentials.model))
 }
 
+internal fun selectedVisionProvider(credentials: Credentials): TextProvider? {
+    if (credentials.visionProviderId.isBlank()) return selectedTextProvider(credentials)
+    val model = credentials.visionModel.trim()
+    if (model.isBlank()) return null
+    if (credentials.visionProviderId == DEEPSEEK_PROVIDER_ID) {
+        if (credentials.deepSeekKey.isBlank()) return null
+        return TextProvider(
+            "DeepSeek", "https://api.deepseek.com/chat/completions", credentials.deepSeekKey, model,
+            ProviderProtocol.OPENAI_COMPATIBLE,
+            credentials.visionSupportsImages && supportsDeepSeekVision(model),
+        )
+    }
+    if (credentials.visionProviderId != CUSTOM_PROVIDER_ID) return null
+    val profile = credentials.providers.firstOrNull { it.id == credentials.visionCustomProviderId } ?: return null
+    if (profile.apiKey.isBlank() || profile.protocol == ProviderProtocol.UNKNOWN) return null
+    return TextProvider(
+        profile.name, profile.baseUrl, profile.apiKey, model, profile.protocol,
+        credentials.visionSupportsImages,
+    )
+}
+
 internal fun normalizeChatCompletionsUrl(baseUrl: String): String {
     val uri = runCatching { URI(baseUrl.trim()) }.getOrElse { throw IllegalArgumentException("Base URL 格式无效") }
     require(uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank()) { "Base URL 必须是有效的 HTTPS 地址" }
@@ -117,7 +138,15 @@ internal fun removeProvider(credentials: Credentials, profileId: String): Creden
     val removedActive = credentials.activeProviderId == CUSTOM_PROVIDER_ID && credentials.activeCustomProviderId == profileId
     return credentials.copy(providers = credentials.providers.filterNot { it.id == profileId },
         activeProviderId = if (removedActive) DEEPSEEK_PROVIDER_ID else credentials.activeProviderId,
-        activeCustomProviderId = if (removedActive) "" else credentials.activeCustomProviderId)
+        activeCustomProviderId = if (removedActive) "" else credentials.activeCustomProviderId,
+        visionProviderId = if (credentials.visionProviderId == CUSTOM_PROVIDER_ID &&
+            credentials.visionCustomProviderId == profileId) "" else credentials.visionProviderId,
+        visionCustomProviderId = if (credentials.visionProviderId == CUSTOM_PROVIDER_ID &&
+            credentials.visionCustomProviderId == profileId) "" else credentials.visionCustomProviderId,
+        visionModel = if (credentials.visionProviderId == CUSTOM_PROVIDER_ID &&
+            credentials.visionCustomProviderId == profileId) "" else credentials.visionModel,
+        visionSupportsImages = if (credentials.visionProviderId == CUSTOM_PROVIDER_ID &&
+            credentials.visionCustomProviderId == profileId) false else credentials.visionSupportsImages)
 }
 
 internal data class Credentials(
@@ -135,6 +164,10 @@ internal data class Credentials(
     val deepSeekDiscoveredModels: List<String> = emptyList(),
     val deepSeekDiscoveryCacheKey: String = "",
     val deepSeekSupportsImages: Boolean = false,
+    val visionProviderId: String = "",
+    val visionCustomProviderId: String = "",
+    val visionModel: String = "",
+    val visionSupportsImages: Boolean = false,
 ) {
     override fun toString() = "Credentials(deepSeekKey=[REDACTED], model=$model, doubaoAppId=[REDACTED], doubaoToken=[REDACTED], doubaoResource=$doubaoResource, providers=${providers.size}, activeProviderId=$activeProviderId)"
 }
@@ -164,6 +197,10 @@ internal fun credentialsFromJson(json: JSONObject): Credentials = Credentials(
     json.optJSONArray("deepSeekDiscoveredModels")?.let { models -> List(models.length()) { models.getString(it) } }.orEmpty(),
     json.optString("deepSeekDiscoveryCacheKey"),
     json.optBoolean("deepSeekSupportsImages", false),
+    json.optString("visionProviderId"),
+    json.optString("visionCustomProviderId"),
+    json.optString("visionModel"),
+    json.optBoolean("visionSupportsImages", false),
 )
 
 internal fun credentialsToJson(value: Credentials): JSONObject = JSONObject()
@@ -182,6 +219,11 @@ internal fun credentialsToJson(value: Credentials): JSONObject = JSONObject()
     .put("deepSeekDiscoveredModels", org.json.JSONArray(value.deepSeekDiscoveredModels))
     .put("deepSeekDiscoveryCacheKey", value.deepSeekDiscoveryCacheKey)
     .put("deepSeekSupportsImages", value.deepSeekSupportsImages && supportsDeepSeekVision(value.model))
+    .put("visionProviderId", value.visionProviderId)
+    .put("visionCustomProviderId", value.visionCustomProviderId)
+    .put("visionModel", value.visionModel)
+    .put("visionSupportsImages", value.visionSupportsImages &&
+        (value.visionProviderId != DEEPSEEK_PROVIDER_ID || supportsDeepSeekVision(value.visionModel)))
 
 internal class CredentialStore(context: Context) {
     private val prefs = context.getSharedPreferences("provider_credentials", Context.MODE_PRIVATE)
