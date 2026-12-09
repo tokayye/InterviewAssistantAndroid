@@ -78,7 +78,10 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
     private var resumeRequest: Call? = null
     private var resumeRequestId = 0L
     private val questions = QuestionQueue().apply { baseline(TranscriptStore.state.value.finalizedCount) }
-    private val transcriptQuestionDispatcher = TranscriptQuestionDispatcher(questions)
+    private val transcriptQuestionDispatcher = TranscriptQuestionDispatcher(questions, diagnostics = { event ->
+        // Debug-only, privacy-safe: enums, counters and timings only (no transcript/question/resume/key/audio).
+        if (BuildConfig.DEBUG) android.util.Log.d("InterviewAutoQuestion", event.toLogLine())
+    })
     private var observedTranscriptCount = TranscriptStore.state.value.finalizedCount
     private var jdOcrJob: kotlinx.coroutines.Job? = null
     private var jdOcrRequestId = 0L
@@ -96,7 +99,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                     val newFinalizedSpeech = transcript.finalizedCount > observedTranscriptCount
                     observedTranscriptCount = transcript.finalizedCount
-                    transcriptQuestionDispatcher.collect(
+                    val classifications = transcriptQuestionDispatcher.collect(
                         transcript,
                         autoAssist = true,
                         contextHints = normalizationHints(),
@@ -105,13 +108,20 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                         vocabularyEntries = technicalVocabulary().activeEntries(),
                         submitAnswer = ::startAnswer,
                     )
-                    mutable.value = mutable.value.copy(queuedQuestions = questions.size)
-                    if (newFinalizedSpeech) {
-                        mutable.value = mutable.value.copy(pipelineStage = if (questions.size > 0)
-                            AssistPipelineStage.ANSWER_PENDING else AssistPipelineStage.NOT_QUESTION)
-                    } else if (!mutable.value.generating && questions.size == 0) {
-                        mutable.value = mutable.value.copy(pipelineStage = transcript.stage)
-                    }
+                    val updated = mutable.value
+                    mutable.value = updated.copy(
+                        queuedQuestions = questions.size,
+                        pipelineStage = resolveAutoAssistPipelineStage(
+                            currentStage = updated.pipelineStage,
+                            transcriptStage = transcript.stage,
+                            newFinalizedSpeech = newFinalizedSpeech,
+                            generating = updated.generating,
+                            hasAnswerError = updated.answerError.isNotBlank(),
+                            queuedQuestions = questions.size,
+                            lastDecision = classifications.lastOrNull()?.decision,
+                            hasActiveQuestion = updated.activeQuestion.isNotBlank(),
+                        ),
+                    )
                     drain()
                 }
             }
@@ -601,9 +611,13 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             submitAnswer = ::startAnswer,
         )
     }
+    internal fun exportAutoQuestionDiagnostics(): String =
+        if (BuildConfig.DEBUG) transcriptQuestionDispatcher.exportDiagnostics() else ""
+
     internal fun retryAnswer() {
         val current = mutable.value
         if (current.generating || current.answerError.isBlank() || current.activeQuestion.isBlank() || !configured()) return
+        transcriptQuestionDispatcher.onAnswerRetry()
         startAnswer(current.activeQuestion, preservePartial = true)
     }
 
@@ -664,11 +678,13 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                                 question = if (completed.question == question) "" else completed.question)
                             drain()
                         } else {
+                            transcriptQuestionDispatcher.onAnswerFailed()
                             mutable.value = completed.withAnswerFailure(error)
                         }
                     }
                 } })
             }.getOrElse {
+            transcriptQuestionDispatcher.onAnswerFailed()
             mutable.value = mutable.value.withAnswerFailure("请求配置无效，请检查模型和凭证")
             null
             }
@@ -690,6 +706,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
     /** Stops the current answer request while keeping the live capture/assistant session running. */
     fun stopAnswerGeneration() {
         answerRequests.invalidate()
+        transcriptQuestionDispatcher.onAnswerStopped()
         retrievalJob?.cancel()
         retrievalJob = null
         healthCheckJob?.cancel()
