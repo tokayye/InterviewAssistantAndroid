@@ -371,8 +371,7 @@ class MainActivity : ComponentActivity() {
                              else pauseTranscription()
                          },
                          stopAnswer = {
-                             interview.cancel()
-                             if (TranscriptStore.state.value.active) pauseTranscription("answer_cancelled")
+                             interview.stopAnswerGeneration()
                          },
                         changeLanguage = {
                             if (assistStartReply == null) {

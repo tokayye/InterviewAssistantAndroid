@@ -665,6 +665,26 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             remoteQuestionSources = emptyList(), remoteQuestionStatus = "", notice = "已停止回答")
     }
 
+    /** Stops the current answer request while keeping the live capture/assistant session running. */
+    fun stopAnswerGeneration() {
+        answerRequests.invalidate()
+        retrievalJob?.cancel()
+        retrievalJob = null
+        healthCheckJob?.cancel()
+        healthCheckJob = null
+        request?.cancel()
+        request = null
+        val transcript = TranscriptStore.state.value
+        mutable.value = mutable.value.copy(
+            generating = false,
+            answerError = "",
+            pipelineStage = if (mutable.value.autoAssist) transcript.stage else AssistPipelineStage.WAITING_FOR_SPEECH,
+            remoteQuestionSources = emptyList(),
+            remoteQuestionStatus = "",
+            notice = "已停止回答",
+        )
+    }
+
     fun resetInterview() {
         cancel()
         TranscriptStore.clear()

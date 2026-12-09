@@ -454,6 +454,10 @@
     <string name="overlay_header_title">建议回答</string>
     <string name="offline_preview_question">离线示例</string>
     <string name="overlay_action_pause">暂停</string>
+    <string name="overlay_action_pause_answer_updates">暂停答案更新</string>
+    <string name="overlay_action_resume_answer_updates">恢复答案更新</string>
+    <string name="overlay_action_stop_generation">停止生成</string>
+    <string name="overlay_action_latest">有新内容 · 回到最新</string>
     <string name="overlay_action_adjust">调整</string>
     <string name="overlay_action_collapse">收起</string>
     <string name="overlay_label_width">宽度</string>

@@ -46,6 +46,8 @@ class OverlayWindowManager(
     private var transparency = OverlayCustomization.clampTransparency(
         preferences.getFloat("transparency", 0.18f)
     )
+    private var answerUpdatesPaused = false
+    private var hasNewAnswerContent = false
 
     private var questionText: TextView? = null
     private var answerText: TextView? = null
@@ -57,6 +59,8 @@ class OverlayWindowManager(
     private var heightLabel: TextView? = null
     private var autoHeightControl: TextView? = null
     private var answerScrollView: ScrollView? = null
+    private var answerLatestButton: TextView? = null
+    private var pauseAnswerUpdatesControl: TextView? = null
     private val resizeForAnswer = Runnable { updateHeightForAnswer() }
     private val answerLayoutListener = ViewTreeObserver.OnGlobalLayoutListener {
         scheduleAnswerHeightUpdate()
@@ -89,7 +93,7 @@ class OverlayWindowManager(
             val bounds = availableBounds()
             panelWidth = normalizedWidth(panelWidth, bounds.first)
             panelHeight = normalizedHeight(panelHeight, bounds.second)
-            renderedPanelHeight = panelHeight
+            renderedPanelHeight = initialRenderedHeight(bounds.second)
             width = panelWidth
             height = renderedPanelHeight
             x = dp(16)
@@ -171,12 +175,19 @@ class OverlayWindowManager(
                     ellipsize = TextUtils.TruncateAt.END
                     layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
                 })
-                addView(control(context.getString(R.string.overlay_action_pause), 48) { notifyPause() })
                 addView(control(context.getString(R.string.overlay_action_adjust), 48) { toggleAdjustments() })
                 addView(control(context.getString(R.string.overlay_action_collapse), 48) { updateCollapseState(true) })
                 addView(control(context.getString(R.string.action_close), 48) { onCloseCallback?.invoke() ?: hide() })
             }
             addView(header)
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                pauseAnswerUpdatesControl = control(answerUpdatesLabel(), 0) { onPauseCallback?.invoke() }
+                addView(pauseAnswerUpdatesControl, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(control(context.getString(R.string.overlay_action_stop_generation), 0) {
+                    onStopGenerationCallback?.invoke()
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+            })
 
             adjustPanel = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
@@ -249,6 +260,7 @@ class OverlayWindowManager(
             val scrollView = ScrollView(context).apply {
                 isFillViewport = false
                 layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+                setOnScrollChangeListener { _, _, _, _, _ -> refreshLatestButton() }
             }
             answerScrollView = scrollView
             answerText = TextView(context).apply {
@@ -260,7 +272,21 @@ class OverlayWindowManager(
                 layoutParams = LinearLayout.LayoutParams(-1, -2)
             }
             scrollView.addView(answerText)
-            answerCard.addView(scrollView)
+            val answerViewport = FrameLayout(context).apply {
+                layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+                addView(scrollView, FrameLayout.LayoutParams(-1, -1))
+                answerLatestButton = control(context.getString(R.string.overlay_action_latest), 150) {
+                    scrollToLatest()
+                }.apply {
+                    minHeight = dp(48)
+                    isVisible = false
+                }
+                addView(answerLatestButton, FrameLayout.LayoutParams(-2, dp(48), Gravity.BOTTOM or Gravity.END).apply {
+                    rightMargin = dp(4)
+                    bottomMargin = dp(4)
+                })
+            }
+            answerCard.addView(answerViewport)
             addView(answerCard)
 
         }
@@ -304,7 +330,7 @@ class OverlayWindowManager(
 
     private fun resizeHeight(progress: Int) {
         panelHeight = normalizedHeight(progress, availableBounds().second)
-        renderedPanelHeight = panelHeight
+        renderedPanelHeight = initialRenderedHeight(availableBounds().second)
         heightLabel?.text = heightValueLabel()
         persistCustomization()
         resizeWindow()
@@ -315,7 +341,7 @@ class OverlayWindowManager(
         preferences.edit().putBoolean("automatic_height", automaticHeight).apply()
         autoHeightControl?.text = autoHeightLabel()
         heightLabel?.text = heightValueLabel()
-        renderedPanelHeight = panelHeight
+        renderedPanelHeight = initialRenderedHeight(availableBounds().second)
         resizeWindow()
     }
 
@@ -324,6 +350,9 @@ class OverlayWindowManager(
     private fun heightTitle() = context.getString(if (automaticHeight) R.string.overlay_label_min_height else R.string.overlay_label_height)
 
     private fun heightValueLabel() = "${heightTitle()} ${panelHeight / context.resources.displayMetrics.density.toInt().coerceAtLeast(1)} dp"
+
+    private fun initialRenderedHeight(availableHeight: Int) =
+        if (automaticHeight) panelHeight.coerceAtMost(OverlayCustomization.automaticHeightLimit(availableHeight)) else panelHeight
 
     private fun setTransparency(progress: Int) {
         transparency = OverlayCustomization.clampTransparency(progress / 100f)
@@ -335,8 +364,8 @@ class OverlayWindowManager(
         val bounds = availableBounds()
         panelWidth = normalizedWidth(dp(380), bounds.first)
         panelHeight = normalizedHeight(dp(560), bounds.second)
-        renderedPanelHeight = panelHeight
         automaticHeight = true
+        renderedPanelHeight = initialRenderedHeight(bounds.second)
         transparency = 0.18f
         preferences.edit().putBoolean("automatic_height", true).apply()
         persistCustomization()
@@ -421,7 +450,7 @@ class OverlayWindowManager(
         if (current != null && isVisible) {
             val bounds = availableBounds()
             current.width = if (collapsed) dp(64) else panelWidth
-            renderedPanelHeight = if (collapsed) dp(52) else panelHeight
+            renderedPanelHeight = if (collapsed) dp(52) else initialRenderedHeight(bounds.second)
             current.height = renderedPanelHeight
             current.x = OverlayCustomization.clampPosition(current.x, current.width, bounds.first)
             current.y = OverlayCustomization.clampPosition(current.y, current.height, bounds.second)
@@ -434,13 +463,36 @@ class OverlayWindowManager(
         val displayQuestion = if (questionLabel.isNotBlank()) context.getString(R.string.overlay_question_prefix, questionLabel)
             else context.getString(R.string.overlay_waiting_question)
         val questionChanged = questionText?.text != displayQuestion
-        questionText?.text = displayQuestion
-        if (questionChanged) answerScrollView?.scrollTo(0, 0)
-        answerText?.text = styledAnswer(answer.ifBlank {
+        val oldAnswer = answerText?.text?.toString().orEmpty()
+        val displayAnswer = answer.ifBlank {
             context.getString(if (generating) R.string.overlay_generating_answer else R.string.overlay_waiting_answer)
-        })
+        }
+        val answerChanged = oldAnswer != displayAnswer
+        val wasAtLatest = isAtLatest()
+        questionText?.text = displayQuestion
+        if (questionChanged) {
+            hasNewAnswerContent = false
+            answerScrollView?.post { answerScrollView?.scrollTo(0, 0) }
+        } else if (answerChanged) {
+            if (wasAtLatest) {
+                hasNewAnswerContent = false
+                answerScrollView?.post { answerScrollView?.fullScroll(View.FOCUS_DOWN) }
+            } else {
+                hasNewAnswerContent = true
+            }
+        }
+        answerText?.text = styledAnswer(displayAnswer)
         statusText?.text = UiMessageLocalizer.render(context, status)
         statusText?.isVisible = status.isNotBlank()
+        refreshLatestButton()
+        scheduleAnswerHeightUpdate()
+    }
+
+    fun setAnswerUpdatesPaused(paused: Boolean, pending: Boolean) {
+        answerUpdatesPaused = paused
+        pauseAnswerUpdatesControl?.text = answerUpdatesLabel()
+        pauseAnswerUpdatesControl?.contentDescription = answerUpdatesLabel()
+        refreshLatestButton()
     }
 
     fun refreshLocale(newContext: Context, question: String, answer: String, generating: Boolean, status: String, offlinePreview: Boolean) {
@@ -480,12 +532,13 @@ class OverlayWindowManager(
         val panel = fullPanel ?: return
         val text = answerText ?: return
         val scroll = answerScrollView ?: return
-        val card = scroll.parent as LinearLayout
+        val card = scroll.parent.parent as LinearLayout
         val current = params ?: return
         if (root.isLayoutRequested || text.width <= 0) return
 
         // The viewport's top includes the laid-out chrome above it, even at zero height.
-        val viewportTop = panel.top + card.top + scroll.top
+        val viewport = scroll.parent as FrameLayout
+        val viewportTop = panel.top + card.top + viewport.top + scroll.top
         val fixedHeight = viewportTop + scroll.marginBottom + card.paddingBottom +
             card.marginBottom + panel.paddingBottom + panel.marginBottom + root.paddingBottom +
             scroll.paddingTop + scroll.paddingBottom
@@ -517,11 +570,29 @@ class OverlayWindowManager(
             val bounds = availableBounds()
             panelWidth = normalizedWidth(preferences.getInt("width", panelWidth), bounds.first)
             panelHeight = normalizedHeight(preferences.getInt("height", panelHeight), bounds.second)
-            renderedPanelHeight = panelHeight
+            renderedPanelHeight = initialRenderedHeight(bounds.second)
             resizeWindow()
         }
 
         override fun onLowMemory() = Unit
+    }
+
+    private fun isAtLatest(): Boolean {
+        val scroll = answerScrollView ?: return true
+        val child = scroll.getChildAt(0) ?: return true
+        return child.bottom - (scroll.height + scroll.scrollY) <= dp(12)
+    }
+
+    private fun refreshLatestButton() {
+        answerLatestButton?.isVisible = hasNewAnswerContent && !answerUpdatesPaused && !isAtLatest()
+    }
+
+    private fun scrollToLatest() {
+        hasNewAnswerContent = false
+        answerScrollView?.post {
+            answerScrollView?.fullScroll(View.FOCUS_DOWN)
+            refreshLatestButton()
+        }
     }
 
     private fun styledAnswer(answer: String): CharSequence {
@@ -555,10 +626,12 @@ class OverlayWindowManager(
         onCloseCallback?.invoke()
     }
 
-    private fun notifyPause() {
-        onPauseCallback?.invoke()
-    }
-
     var onCloseCallback: (() -> Unit)? = null
     var onPauseCallback: (() -> Unit)? = null
+    var onStopGenerationCallback: (() -> Unit)? = null
+
+    private fun answerUpdatesLabel() = context.getString(
+        if (answerUpdatesPaused) R.string.overlay_action_resume_answer_updates
+        else R.string.overlay_action_pause_answer_updates,
+    )
 }

@@ -454,6 +454,10 @@
     <string name="overlay_header_title">Answer</string>
     <string name="offline_preview_question">Offline preview</string>
     <string name="overlay_action_pause">Pause</string>
+    <string name="overlay_action_pause_answer_updates">Pause answer updates</string>
+    <string name="overlay_action_resume_answer_updates">Resume answer updates</string>
+    <string name="overlay_action_stop_generation">Stop generating</string>
+    <string name="overlay_action_latest">New content · Latest</string>
     <string name="overlay_action_adjust">Adjust</string>
     <string name="overlay_action_collapse">Hide</string>
     <string name="overlay_label_width">Width</string>

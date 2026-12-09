@@ -18,11 +18,18 @@ data class OverlayState(
     val enabled: Boolean = false,
     val collapsed: Boolean = false,
     val error: String? = null,
+    val answerUpdatesPaused: Boolean = false,
+    val hasPendingAnswer: Boolean = false,
 )
 
 class OverlayService : Service() {
     private var overlayWindow: OverlayWindowManager? = null
     private val scope = MainScope()
+    private var answerUpdatesPaused = false
+    private var hasPendingAnswer = false
+    private var latestState: InterviewState? = null
+    private var renderedState: InterviewState? = null
+    private var renderedContentKey: String? = null
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocale.wrap(newBase))
@@ -40,12 +47,12 @@ class OverlayService : Service() {
             ACTION_SHOW -> showOverlay()
             ACTION_HIDE -> hideOverlay()
             ACTION_STOP -> stopOverlay()
-            ACTION_UPDATE -> overlayWindow?.updateContent(
-                intent.getStringExtra("question").orEmpty(),
-                intent.getStringExtra("answer").orEmpty(),
-                intent.getBooleanExtra("generating", false),
-                intent.getStringExtra("status").orEmpty(),
-            )
+            ACTION_UPDATE -> updateContent(interviewSession.state.value.copy(
+                activeQuestion = intent.getStringExtra("question").orEmpty(),
+                answer = intent.getStringExtra("answer").orEmpty(),
+                generating = intent.getBooleanExtra("generating", false),
+            ), intent.getStringExtra("status").orEmpty())
+            ACTION_STOP_GENERATION -> interviewSession.stopAnswerGeneration()
             ACTION_REFRESH_LOCALE -> refreshLocale()
             else -> stopSelf()
         }
@@ -57,24 +64,38 @@ class OverlayService : Service() {
             startForeground(OVERLAY_NOTIFICATION_ID, overlayNotification())
             val window = overlayWindow ?: OverlayWindowManager(this, ::refreshLocale).apply {
                 onCloseCallback = { stopOverlay() }
-                onPauseCallback = ::notifyPause
+                onPauseCallback = ::toggleAnswerUpdates
+                onStopGenerationCallback = ::stopAnswerGeneration
             }
             window.show()
             overlayWindow = window
-            updateContent(interviewSession.state.value)
+            window.setAnswerUpdatesPaused(answerUpdatesPaused, hasPendingAnswer)
             overlayState.value = OverlayState(enabled = true)
+            updateContent(interviewSession.state.value)
         }.onFailure {
             stopOverlay(getString(R.string.overlay_error_show_failed))
         }
     }
 
-    private fun updateContent(state: InterviewState) {
-        overlayWindow?.updateContent(state.activeQuestion, state.answer, state.generating, state.answerStatus, state.showingOfflinePreview)
+    private fun updateContent(state: InterviewState, status: String = state.answerStatus) {
+        latestState = state
+        val key = contentKey(state.activeQuestion, state.answer, state.generating, status, state.showingOfflinePreview)
+        if (answerUpdatesPaused) {
+            hasPendingAnswer = key != renderedContentKey
+            publishOverlayState()
+            return
+        }
+        renderedState = state
+        renderedContentKey = key
+        hasPendingAnswer = false
+        overlayWindow?.updateContent(state.activeQuestion, state.answer, state.generating, status, state.showingOfflinePreview)
+        publishOverlayState()
     }
 
     private fun refreshLocale() {
         val window = overlayWindow ?: return
-        val state = interviewSession.state.value
+        val state = if (answerUpdatesPaused) renderedState ?: interviewSession.state.value
+            else interviewSession.state.value
         runCatching {
             window.refreshLocale(
                 AppLocale.wrap(applicationContext), state.activeQuestion, state.answer, state.generating,
@@ -96,18 +117,40 @@ class OverlayService : Service() {
             return
         }
         overlayWindow = null
+        answerUpdatesPaused = false
+        hasPendingAnswer = false
+        latestState = null
+        renderedState = null
+        renderedContentKey = null
         overlayState.value = OverlayState(error = error)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
-    private fun notifyPause() {
-        val intent = captureIntent(PlaybackCaptureService.ACTION_PAUSE_TRANSCRIPTION)
-            .putExtra(PlaybackCaptureService.EXTRA_PAUSE_REASON, "overlay_pause")
-        startService(intent)
+    private fun toggleAnswerUpdates() {
+        answerUpdatesPaused = !answerUpdatesPaused
+        if (!answerUpdatesPaused) {
+            hasPendingAnswer = false
+            latestState?.let(::updateContent)
+        } else {
+            publishOverlayState()
+        }
     }
 
-    private fun captureIntent(action: String) = Intent(this, PlaybackCaptureService::class.java).setAction(action)
+    private fun stopAnswerGeneration() {
+        interviewSession.stopAnswerGeneration()
+    }
+
+    private fun contentKey(question: String, answer: String, generating: Boolean, status: String, offlinePreview: Boolean) =
+        listOf(question, answer, generating, status, offlinePreview).joinToString("\u0000")
+
+    private fun publishOverlayState() {
+        overlayWindow?.setAnswerUpdatesPaused(answerUpdatesPaused, hasPendingAnswer)
+        overlayState.value = overlayState.value.copy(
+            answerUpdatesPaused = answerUpdatesPaused,
+            hasPendingAnswer = hasPendingAnswer,
+        )
+    }
 
     // F-03: minimal foreground notification so the overlay service survives backgrounding
     private fun overlayNotification(): Notification {
@@ -134,7 +177,16 @@ class OverlayService : Service() {
         // double-remove or re-enter onCloseCallback.
         runCatching { overlayWindow?.hide() }
         overlayWindow = null
-        overlayState.value = overlayState.value.copy(enabled = false)
+        answerUpdatesPaused = false
+        hasPendingAnswer = false
+        latestState = null
+        renderedState = null
+        renderedContentKey = null
+        overlayState.value = overlayState.value.copy(
+            enabled = false,
+            answerUpdatesPaused = false,
+            hasPendingAnswer = false,
+        )
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
@@ -144,6 +196,7 @@ class OverlayService : Service() {
         const val ACTION_HIDE = "hide_overlay"
         const val ACTION_STOP = "stop_overlay"
         const val ACTION_UPDATE = "update_overlay"
+        const val ACTION_STOP_GENERATION = "stop_generation"
         const val ACTION_REFRESH_LOCALE = "refresh_overlay_locale"
 
         private const val OVERLAY_CHANNEL = "interview_overlay"
