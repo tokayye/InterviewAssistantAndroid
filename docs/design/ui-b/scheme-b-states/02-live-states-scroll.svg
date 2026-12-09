@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+  <defs>
+    <filter id="cardShadowBS2U" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="2" stdDeviation="5" flood-color="#2C261E" flood-opacity="0.06"/>
+    </filter>
+    <style>
+      .t-font { font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif; }
+      .m-font { font-family: 'JetBrains Mono', 'SF Mono', Consolas, monospace; }
+    </style>
+  </defs>
+
+  <rect width="390" height="844" fill="#F6F4EF"/>
+
+  <!-- Status Bar -->
+  <text x="24" y="29" class="t-font" font-size="14" font-weight="600" fill="#1C1D22">9:41</text>
+  <g transform="translate(302, 16)" fill="#1C1D22">
+    <rect x="0" y="9" width="3" height="5" rx="1"/><rect x="5" y="6" width="3" height="8" rx="1"/>
+    <rect x="10" y="3" width="3" height="11" rx="1"/><rect x="15" y="0" width="3" height="14" rx="1"/>
+    <path d="M24 5.5 C27 2.8 32 2.8 35 5.5" fill="none" stroke="#1C1D22" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M26.5 8.5 C28.2 7 30.8 7 32.5 8.5" fill="none" stroke="#1C1D22" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="29.5" cy="11.5" r="1.4"/>
+    <rect x="41" y="2.5" width="22" height="11" rx="3" fill="none" stroke="#1C1D22" stroke-width="1.4"/>
+    <rect x="43" y="4.5" width="16" height="7" rx="1.5"/>
+    <rect x="64" y="5.5" width="2" height="5" rx="1"/>
+  </g>
+
+  <!-- Header -->
+  <g transform="translate(16, 46)">
+    <text x="0" y="28" class="t-font" font-size="17" font-weight="700" fill="#1C1D22">实时状态对照与长文滚动</text>
+    <text x="358" y="28" text-anchor="end" class="t-font" font-size="12.5" font-weight="600" fill="#625492">非仅颜色</text>
+  </g>
+
+  <!-- Card 1: 5-State Non-Color-Only Contrast Sheet (Status Board Only, >= 12sp) -->
+  <g transform="translate(16, 94)" filter="url(#cardShadowBS2U)">
+    <rect width="358" height="214" rx="18" fill="#FFFEFC" stroke="#E3DED4"/>
+    <text x="14" y="26" class="t-font" font-size="14" font-weight="700" fill="#1C1D22">状态对照（图标 + 文案 + 边框三编码）</text>
+
+    <!-- Row 1: Parallel Active States (收音紫 / 转写绿 / 生成琥珀) -->
+    <g transform="translate(12, 38)">
+      <rect width="106" height="44" rx="11" fill="#F5F2FA" stroke="#D7CEE8"/>
+      <g transform="translate(8, 12)" fill="none" stroke="#625492" stroke-width="1.8" stroke-linecap="round"><path d="M2 7v4M6 3v12M10 5v8"/></g>
+      <text x="28" y="27" class="t-font" font-size="13" font-weight="700" fill="#463A6D">收音中</text>
+
+      <rect x="114" y="0" width="106" height="44" rx="11" fill="#E8F3EE" stroke="#A6D4BD"/>
+      <g transform="translate(122, 13)" fill="none" stroke="#1E563E" stroke-width="1.7" stroke-linecap="round"><path d="M1 2h10M1 7h7M1 12h9"/></g>
+      <text x="140" y="27" class="t-font" font-size="13" font-weight="700" fill="#1E563E">离线转写</text>
+
+      <rect x="228" y="0" width="106" height="44" rx="11" fill="#FBF1E4" stroke="#E7C89E"/>
+      <g transform="translate(236, 13)" fill="none" stroke="#83490E" stroke-width="1.7"><circle cx="6" cy="7" r="5" stroke-dasharray="18 10"/></g>
+      <text x="254" y="27" class="t-font" font-size="13" font-weight="700" fill="#83490E">生成中</text>
+    </g>
+
+    <!-- Row 2: Paused Capture + Network Failure -->
+    <g transform="translate(12, 92)">
+      <rect width="154" height="48" rx="11" fill="#F6F4EF" stroke="#B5AFA3" stroke-dasharray="4 2"/>
+      <rect x="10" y="16" width="4" height="16" rx="1" fill="#52505A"/>
+      <rect x="18" y="16" width="4" height="16" rx="1" fill="#52505A"/>
+      <text x="30" y="29" class="t-font" font-size="13.5" font-weight="700" fill="#1C1D22">已暂停收音</text>
+
+      <rect x="162" y="0" width="172" height="48" rx="11" fill="#FDF3F4" stroke="#C43E4B" stroke-width="1.3"/>
+      <path d="M176 16 L183 30 L169 30 Z" fill="none" stroke="#C43E4B" stroke-width="1.7" stroke-linejoin="round"/>
+      <text x="190" y="29" class="t-font" font-size="13.5" font-weight="700" fill="#8E2430">断网 / 生成失败</text>
+    </g>
+
+    <!-- Failure Recovery Action (48dp) -->
+    <g transform="translate(12, 150)">
+      <rect width="334" height="48" rx="12" fill="#FDF3F4" stroke="#EBBCC2"/>
+      <text x="12" y="29" class="t-font" font-size="13" font-weight="600" fill="#8E2430">断网保留已生成段与转写</text>
+      <rect x="234" y="4" width="94" height="40" rx="10" fill="#C43E4B"/>
+      <text x="281" y="29" text-anchor="middle" class="t-font" font-size="13.5" font-weight="600" fill="#FFFEFC">重试本题</text>
+    </g>
+  </g>
+
+  <!-- Card 2: Scrollable Long Answer & Horizontal Code Block (14sp body, 12sp code) -->
+  <g transform="translate(16, 320)" filter="url(#cardShadowBS2U)">
+    <rect width="358" height="432" rx="18" fill="#FFFEFC" stroke="#E3DED4"/>
+    <text x="16" y="28" class="t-font" font-size="15" font-weight="700" fill="#1C1D22">长回答与代码块滚动示例</text>
+    <text x="342" y="28" text-anchor="end" class="t-font" font-size="12" fill="#716E78">双轴滚动</text>
+
+    <!-- Vertical Scrollbar -->
+    <rect x="346" y="42" width="4" height="314" rx="2" fill="#EFECE6"/>
+    <rect x="346" y="64" width="4" height="110" rx="2" fill="#625492"/>
+
+    <!-- Conclusion (14sp) -->
+    <g transform="translate(14, 42)">
+      <rect width="324" height="52" rx="12" fill="#F5F2FA"/>
+      <rect width="4" height="52" rx="2" fill="#625492"/>
+      <text x="12" y="22" class="t-font" font-size="14" font-weight="700" fill="#1C1D22">结论：用 SupervisorJob 隔离异常，</text>
+      <text x="12" y="42" class="t-font" font-size="14" font-weight="700" fill="#1C1D22">切勿吞掉 CancellationException。</text>
+    </g>
+
+    <!-- Body Points (14sp) -->
+    <g transform="translate(14, 108)" class="t-font" font-size="14" fill="#3B3A42">
+      <text x="0" y="14"><tspan font-weight="700" fill="#1C1D22">1. 异常边界：</tspan>并行请求包 supervisorScope。</text>
+      <text x="0" y="38"><tspan font-weight="700" fill="#1C1D22">2. 取消协同：</tspan>catch 后重抛取消异常。</text>
+    </g>
+
+    <!-- Scrollable Code Block (12sp Monospace + Horizontal Scrollbar) -->
+    <g transform="translate(14, 162)">
+      <rect width="324" height="122" rx="12" fill="#1E1D24"/>
+      <text x="12" y="22" class="m-font" font-size="12" fill="#C4B5FD">suspend fun loadAll() =</text>
+      <text x="12" y="42" class="m-font" font-size="12" fill="#F3F0F8">  supervisorScope {</text>
+      <text x="12" y="62" class="m-font" font-size="12" fill="#F3F0F8">    async { fetchWithRetry() }</text>
+      <text x="12" y="82" class="m-font" font-size="12" fill="#99F6E4">    // 保留取消传播与超时</text>
+      <text x="12" y="100" class="m-font" font-size="12" fill="#C4B5FD">  }</text>
+      <rect x="12" y="110" width="300" height="4" rx="2" fill="#343240"/>
+      <rect x="12" y="110" width="166" height="4" rx="2" fill="#9A89D4"/>
+    </g>
+
+    <!-- More text + "回到最新" pill (48dp) -->
+    <text x="16" y="308" class="t-font" font-size="13.5" fill="#52505A">流式更新时不抢占阅读位置，滑回底部恢复跟随。</text>
+    <g transform="translate(14, 322)">
+      <rect width="330" height="48" rx="24" fill="#625492"/>
+      <text x="165" y="29.5" text-anchor="middle" class="t-font" font-size="14" font-weight="700" fill="#FFFEFC">↓ 有新内容 · 回到最新</text>
+    </g>
+
+    <text x="16" y="408" class="t-font" font-size="12" fill="#716E78">底部吸底操作栏始终可达，不随长回答滚出视口</text>
+  </g>
+
+  <!-- Sticky Bottom Action Bar (48dp, Separated Actions) -->
+  <g transform="translate(16, 764)">
+    <rect width="114" height="48" rx="13" fill="#FFFEFC" stroke="#D9D3C7" filter="url(#cardShadowBS2U)"/>
+    <text x="57" y="29.5" text-anchor="middle" class="t-font" font-size="14" font-weight="600" fill="#1C1D22">暂停收音</text>
+
+    <rect x="122" y="0" width="114" height="48" rx="13" fill="#FDF3F4" stroke="#C43E4B" stroke-width="1.2" filter="url(#cardShadowBS2U)"/>
+    <text x="179" y="29.5" text-anchor="middle" class="t-font" font-size="14" font-weight="700" fill="#C43E4B">停止生成</text>
+
+    <rect x="244" y="0" width="114" height="48" rx="13" fill="#EFEBF7" stroke="#D7CEE8" filter="url(#cardShadowBS2U)"/>
+    <text x="301" y="29.5" text-anchor="middle" class="t-font" font-size="14" font-weight="600" fill="#463A6D">关闭浮窗</text>
+  </g>
+
+  <rect x="135" y="830" width="120" height="4" rx="2" fill="#B5AFA3"/>
+</svg>

@@ -1,0 +1,997 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1740" height="2080" viewBox="0 0 1740 2080">
+  <defs>
+    <filter id="boardPhoneShadow" x="-6%" y="-3%" width="112%" height="108%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#2C261E" flood-opacity="0.14"/>
+    </filter>
+    <clipPath id="boardPhoneClip">
+      <rect width="390" height="844" rx="34"/>
+    </clipPath>
+<filter id="p0_cardShadowBS1U" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="2" stdDeviation="5" flood-color="#2C261E" flood-opacity="0.06"/>
+    </filter>
+<filter id="p1_cardShadowBS2U" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="2" stdDeviation="5" flood-color="#2C261E" flood-opacity="0.06"/>
+    </filter>
+<filter id="p2_overlayShadowBS3U" x="-6%" y="-6%" width="112%" height="118%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#1C1D22" flood-opacity="0.24"/>
+    </filter>
+<filter id="p3_cardShadowBS4U" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="2" stdDeviation="5" flood-color="#2C261E" flood-opacity="0.06"/>
+    </filter>
+<filter id="p4_cardShadowBS5U" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="2" stdDeviation="5" flood-color="#2C261E" flood-opacity="0.06"/>
+    </filter>
+<filter id="p5_cardShadowBS6U" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="2" stdDeviation="5" flood-color="#2C261E" flood-opacity="0.06"/>
+    </filter>
+<filter id="p6_cardShadowBS7" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="2" stdDeviation="5" flood-color="#2C261E" flood-opacity="0.06"/>
+    </filter>
+<filter id="p7_cardShadowBS8U" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="2" stdDeviation="5" flood-color="#2C261E" flood-opacity="0.06"/>
+    </filter>
+
+    <style>
+      .t-font { font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif; }
+      .m-font { font-family: 'JetBrains Mono', 'SF Mono', Consolas, monospace; }
+    </style>
+  </defs>
+
+  <rect width="1740" height="2080" fill="#ECE7DE"/>
+
+  <g transform="translate(42, 28)">
+    <rect width="1656" height="172" rx="22" fill="#FFFEFC" stroke="#DDD6CA" stroke-width="1.2"/>
+    <rect x="28" y="24" width="176" height="30" rx="15" fill="#EFEBF7"/>
+    <text x="116" y="44" text-anchor="middle" class="t-font" font-size="12.5" font-weight="700" fill="#625492">SCHEME B · 完整状态板</text>
+    <text x="218" y="46" class="t-font" font-size="24" font-weight="800" fill="#1C1D22">暖白石墨低饱和紫 · 8 张全状态、异常恢复与分域配置终稿</text>
+    <text x="28" y="80" class="t-font" font-size="14" fill="#52505A">覆盖权限/ADB优先重试/离线模型 · 实时五态 · 浮窗暂停与恢复 · 题库/报告/历史 · 视觉与转写独立分屏 · EN大字体键盘</text>
+
+    <g transform="translate(28, 102)">
+      <rect width="166" height="48" rx="12" fill="#FAF8F4" stroke="#E3DED4"/>
+      <rect x="10" y="9" width="30" height="30" rx="7" fill="#F6F4EF" stroke="#D4CEC2"/>
+      <text x="48" y="24" class="t-font" font-size="12" font-weight="700" fill="#1C1D22">暖白画布</text>
+      <text x="48" y="39" class="m-font" font-size="12" fill="#716E78">#F6F4EF</text>
+
+      <g transform="translate(178, 0)">
+        <rect width="166" height="48" rx="12" fill="#FAF8F4" stroke="#E3DED4"/>
+        <rect x="10" y="9" width="30" height="30" rx="7" fill="#22232A"/>
+        <text x="48" y="24" class="t-font" font-size="12" font-weight="700" fill="#1C1D22">石墨主操</text>
+        <text x="48" y="39" class="m-font" font-size="12" fill="#716E78">#22232A</text>
+      </g>
+
+      <g transform="translate(356, 0)">
+        <rect width="166" height="48" rx="12" fill="#FAF8F4" stroke="#E3DED4"/>
+        <rect x="10" y="9" width="30" height="30" rx="7" fill="#625492"/>
+        <text x="48" y="24" class="t-font" font-size="12" font-weight="700" fill="#1C1D22">低饱和紫</text>
+        <text x="48" y="39" class="m-font" font-size="12" fill="#716E78">#625492</text>
+      </g>
+
+      <g transform="translate(534, 0)">
+        <rect width="166" height="48" rx="12" fill="#FAF8F4" stroke="#E3DED4"/>
+        <rect x="10" y="9" width="30" height="30" rx="7" fill="#2F7D5C"/>
+        <text x="48" y="24" class="t-font" font-size="12" font-weight="700" fill="#1C1D22">就绪/转写</text>
+        <text x="48" y="39" class="m-font" font-size="12" fill="#716E78">#2F7D5C</text>
+      </g>
+
+      <g transform="translate(712, 0)">
+        <rect width="166" height="48" rx="12" fill="#FAF8F4" stroke="#E3DED4"/>
+        <rect x="10" y="9" width="30" height="30" rx="7" fill="#C43E4B"/>
+        <text x="48" y="24" class="t-font" font-size="12" font-weight="700" fill="#1C1D22">停止/错误</text>
+        <text x="48" y="39" class="m-font" font-size="12" fill="#716E78">#C43E4B</text>
+      </g>
+
+      <g transform="translate(890, 0)">
+        <rect width="318" height="48" rx="12" fill="#EFEBF7" stroke="#D7CEE8"/>
+        <text x="159" y="23" text-anchor="middle" class="t-font" font-size="12.5" font-weight="700" fill="#463A6D">正文 14-16sp · 辅文 ≥ 12sp · 触控 ≥ 48dp</text>
+        <text x="159" y="40" text-anchor="middle" class="t-font" font-size="12" fill="#52505A">纯设计终稿（App 实现与真机触控待后续验收）</text>
+      </g>
+    </g>
+  </g>
+
+  <text x="42" y="236" class="t-font" font-size="14" font-weight="700" fill="#1C1D22">S01 · 权限缺口 / ADB 优先重试 / 离线模型</text>
+  <g transform="translate(42, 252)" filter="url(#boardPhoneShadow)">
+    <rect x="-4" y="-4" width="398" height="852" rx="38" fill="#1C1D22"/>
+    <g clip-path="url(#boardPhoneClip)">
+<rect width="390" height="844" fill="#F6F4EF"/>
+
+  <!-- Status Bar -->
+  <text x="24" y="29" class="t-font" font-size="14" font-weight="600" fill="#1C1D22">9:41</text>
+  <g transform="translate(302, 16)" fill="#1C1D22">
+    <rect x="0" y="9" width="3" height="5" rx="1"/><rect x="5" y="6" width="3" height="8" rx="1"/>
+    <rect x="10" y="3" width="3" height="11" rx="1"/><rect x="15" y="0" width="3" height="14" rx="1"/>
+    <path d="M24 5.5 C27 2.8 32 2.8 35 5.5" fill="none" stroke="#1C1D22" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M26.5 8.5 C28.2 7 30.8 7 32.5 8.5" fill="none" stroke="#1C1D22" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="29.5" cy="11.5" r="1.4"/>
+    <rect x="41" y="2.5" width="22" height="11" rx="3" fill="none" stroke="#1C1D22" stroke-width="1.4"/>
+    <rect x="43" y="4.5" width="16" height="7" rx="1.5"/>
+    <rect x="64" y="5.5" width="2" height="5" rx="1"/>
+  </g>
+
+  <!-- Header -->
+  <g transform="translate(16, 46)">
+    <path d="M12 16 L6 23 L12 30" fill="none" stroke="#625492" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="20" y="29" class="t-font" font-size="15" font-weight="600" fill="#625492">返回</text>
+    <text x="179" y="29" text-anchor="middle" class="t-font" font-size="16.5" font-weight="700" fill="#1C1D22">权限 · ADB 诊断 · 离线模型</text>
+  </g>
+
+  <!-- Card 1: Permissions (No bypass claim, >= 12sp, 48dp buttons) -->
+  <g transform="translate(16, 98)" filter="url(#p0_cardShadowBS1U)">
+    <rect width="358" height="222" rx="18" fill="#FFFEFC" stroke="#E3DED4"/>
+    <text x="16" y="28" class="t-font" font-size="15" font-weight="700" fill="#1C1D22">1. 系统权限（须由用户手动授权）</text>
+
+    <!-- Mic Denied (54dp row) -->
+    <g transform="translate(14, 42)">
+      <rect width="330" height="52" rx="12" fill="#FDF3F4" stroke="#EBBCC2"/>
+      <path d="M18 17 L25 31 L11 31 Z" fill="none" stroke="#C43E4B" stroke-width="1.7" stroke-linejoin="round"/>
+      <text x="34" y="23" class="t-font" font-size="13.5" font-weight="700" fill="#1C1D22">录音权限 · 未授权</text>
+      <text x="34" y="42" class="t-font" font-size="12" fill="#8E2430">收音采集与语音答辩必需</text>
+      <rect x="242" y="2" width="84" height="48" rx="11" fill="#22232A"/>
+      <text x="284" y="31" text-anchor="middle" class="t-font" font-size="13.5" font-weight="600" fill="#FFFEFC">去授权</text>
+    </g>
+
+    <!-- Notification & Overlay Summary Row (54dp) -->
+    <g transform="translate(14, 102)">
+      <rect width="330" height="52" rx="12" fill="#FBF5EC" stroke="#E7CEA8"/>
+      <text x="14" y="23" class="t-font" font-size="13.5" font-weight="700" fill="#1C1D22">通知渠道与悬浮窗 · 未开启</text>
+      <text x="14" y="42" class="t-font" font-size="12" fill="#83490E">通知输配对码；浮窗为可选</text>
+      <rect x="242" y="2" width="84" height="48" rx="11" fill="#FFFEFC" stroke="#D9C2A0"/>
+      <text x="284" y="31" text-anchor="middle" class="t-font" font-size="13" font-weight="600" fill="#83490E">去设置</text>
+    </g>
+
+    <text x="16" y="182" class="t-font" font-size="12" fill="#52505A">说明：应用无法绕过 Android 系统权限，亦不会</text>
+    <text x="16" y="201" class="t-font" font-size="12" fill="#52505A">自动解除系统无线调试限制。</text>
+  </g>
+
+  <!-- Card 2: Wireless ADB Diagnostic & Retry FIRST (Reuse valid identity, NOT default re-pair!) -->
+  <g transform="translate(16, 332)" filter="url(#p0_cardShadowBS1U)">
+    <rect width="358" height="248" rx="18" fill="#FFFEFC" stroke="#E3DED4"/>
+    <text x="16" y="28" class="t-font" font-size="15" font-weight="700" fill="#1C1D22">2. 无线 ADB 异常诊断与恢复</text>
+
+    <g transform="translate(14, 42)">
+      <rect width="330" height="68" rx="12" fill="#FDF3F4" stroke="#EBBCC2"/>
+      <text x="12" y="22" class="t-font" font-size="13.5" font-weight="700" fill="#8E2430">▲ 连接已断开（本地配对身份仍保留）</text>
+      <text x="12" y="42" class="t-font" font-size="12" fill="#52505A">诊断：请先确认 Wi-Fi 与系统无线调试已开启，</text>
+      <text x="12" y="59" class="t-font" font-size="12" fill="#52505A">优先重试连接复用有效身份，无需默认重配对。</text>
+    </g>
+
+    <!-- Primary Recovery Row: Retry First! (48dp) -->
+    <g transform="translate(14, 120)">
+      <rect width="160" height="48" rx="12" fill="#22232A"/>
+      <text x="80" y="29.5" text-anchor="middle" class="t-font" font-size="14" font-weight="600" fill="#FFFEFC">优先重试连接</text>
+
+      <rect x="170" y="0" width="160" height="48" rx="12" fill="#EFEBF7" stroke="#D7CEE8"/>
+      <text x="250" y="29.5" text-anchor="middle" class="t-font" font-size="13.5" font-weight="600" fill="#463A6D">打开开发者选项</text>
+    </g>
+
+    <!-- Secondary Fallback Row: Shizuku / Re-pair ONLY when needed (48dp) -->
+    <g transform="translate(14, 176)">
+      <rect width="160" height="48" rx="12" fill="#FAF8F4" stroke="#D9D3C7"/>
+      <text x="80" y="29.5" text-anchor="middle" class="t-font" font-size="13.5" font-weight="600" fill="#1C1D22">切换 Shizuku 备用</text>
+
+      <rect x="170" y="0" width="160" height="48" rx="12" fill="#FAF8F4" stroke="#D9D3C7"/>
+      <text x="250" y="29.5" text-anchor="middle" class="t-font" font-size="13" font-weight="500" fill="#52505A">身份失效时重配对</text>
+    </g>
+    <text x="16" y="240" class="t-font" font-size="12" fill="#716E78">仅在系统拒绝旧身份时才触发六位配对码流程</text>
+  </g>
+
+  <!-- Card 3: Offline ASR Model Status (Does not block text AI; missing / progress / retry) -->
+  <g transform="translate(16, 592)" filter="url(#p0_cardShadowBS1U)">
+    <rect width="358" height="226" rx="18" fill="#FFFEFC" stroke="#E3DED4"/>
+    <text x="16" y="28" class="t-font" font-size="15" font-weight="700" fill="#1C1D22">3. 离线转写模型（SenseVoiceSmall）</text>
+    <text x="16" y="48" class="t-font" font-size="12" fill="#52505A">仅影响本地离线转写，不阻断文字 AI 与打字作答</text>
+
+    <!-- Progress / Download State (Shown cleanly) -->
+    <g transform="translate(14, 60)">
+      <rect width="330" height="86" rx="12" fill="#F5F2FA" stroke="#D7CEE8"/>
+      <text x="12" y="22" class="t-font" font-size="13.5" font-weight="700" fill="#463A6D">安装态：下载校验中 64%（154/240 MB）</text>
+      <rect x="12" y="34" width="306" height="8" rx="4" fill="#E2DCF0"/>
+      <rect x="12" y="34" width="196" height="8" rx="4" fill="#625492"/>
+      <text x="12" y="64" class="t-font" font-size="12" fill="#52505A">缺失可一键下载或手动导入；失败/取消须重下</text>
+    </g>
+
+    <!-- 48dp Actions -->
+    <g transform="translate(14, 158)">
+      <rect width="160" height="48" rx="12" fill="#FAF8F4" stroke="#D9D3C7"/>
+      <text x="80" y="29.5" text-anchor="middle" class="t-font" font-size="14" font-weight="600" fill="#1C1D22">取消 / 手动导入</text>
+
+      <rect x="170" y="0" width="160" height="48" rx="12" fill="#FDF3F4" stroke="#C43E4B"/>
+      <text x="250" y="29.5" text-anchor="middle" class="t-font" font-size="14" font-weight="700" fill="#C43E4B">失败时重试下载</text>
+    </g>
+  </g>
+
+  <rect x="135" y="830" width="120" height="4" rx="2" fill="#B5AFA3"/>
+    </g>
+  </g>
+  <text x="464" y="236" class="t-font" font-size="14" font-weight="700" fill="#1C1D22">S02 · 实时五态对照与长文代码滚动</text>
+  <g transform="translate(464, 252)" filter="url(#boardPhoneShadow)">
+    <rect x="-4" y="-4" width="398" height="852" rx="38" fill="#1C1D22"/>
+    <g clip-path="url(#boardPhoneClip)">
+<rect width="390" height="844" fill="#F6F4EF"/>
+
+  <!-- Status Bar -->
+  <text x="24" y="29" class="t-font" font-size="14" font-weight="600" fill="#1C1D22">9:41</text>
+  <g transform="translate(302, 16)" fill="#1C1D22">
+    <rect x="0" y="9" width="3" height="5" rx="1"/><rect x="5" y="6" width="3" height="8" rx="1"/>
+    <rect x="10" y="3" width="3" height="11" rx="1"/><rect x="15" y="0" width="3" height="14" rx="1"/>
+    <path d="M24 5.5 C27 2.8 32 2.8 35 5.5" fill="none" stroke="#1C1D22" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M26.5 8.5 C28.2 7 30.8 7 32.5 8.5" fill="none" stroke="#1C1D22" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="29.5" cy="11.5" r="1.4"/>
+    <rect x="41" y="2.5" width="22" height="11" rx="3" fill="none" stroke="#1C1D22" stroke-width="1.4"/>
+    <rect x="43" y="4.5" width="16" height="7" rx="1.5"/>
+    <rect x="64" y="5.5" width="2" height="5" rx="1"/>
+  </g>
+
+  <!-- Header -->
+  <g transform="translate(16, 46)">
+    <text x="0" y="28" class="t-font" font-size="17" font-weight="700" fill="#1C1D22">实时状态对照与长文滚动</text>
+    <text x="358" y="28" text-anchor="end" class="t-font" font-size="12.5" font-weight="600" fill="#625492">非仅颜色</text>
+  </g>
+
+  <!-- Card 1: 5-State Non-Color-Only Contrast Sheet (Status Board Only, >= 12sp) -->
+  <g transform="translate(16, 94)" filter="url(#p1_cardShadowBS2U)">
+    <rect width="358" height="214" rx="18" fill="#FFFEFC" stroke="#E3DED4"/>
+    <text x="14" y="26" class="t-font" font-size="14" font-weight="700" fill="#1C1D22">状态对照（图标 + 文案 + 边框三编码）</text>
+
+    <!-- Row 1: Parallel Active States (收音紫 / 转写绿 / 生成琥珀) -->
+    <g transform="translate(12, 38)">
+      <rect width="106" height="44" rx="11" fill="#F5F2FA" stroke="#D7CEE8"/>
+      <g transform="translate(8, 12)" fill="none" stroke="#625492" stroke-width="1.8" stroke-linecap="round"><path d="M2 7v4M6 3v12M10 5v8"/></g>
+      <text x="28" y="27" class="t-font" font-size="13" font-weight="700" fill="#463A6D">收音中</text>
+
+      <rect x="114" y="0" width="106" height="44" rx="11" fill="#E8F3EE" stroke="#A6D4BD"/>
+      <g transform="translate(122, 13)" fill="none" stroke="#1E563E" stroke-width="1.7" stroke-linecap="round"><path d="M1 2h10M1 7h7M1 12h9"/></g>
+      <text x="140" y="27" class="t-font" font-size="13" font-weight="700" fill="#1E563E">离线转写</text>
+
+      <rect x="228" y="0" width="106" height="44" rx="11" fill="#FBF1E4" stroke="#E7C89E"/>
+      <g transform="translate(236, 13)" fill="none" stroke="#83490E" stroke-width="1.7"><circle cx="6" cy="7" r="5" stroke-dasharray="18 10"/></g>
+      <text x="254" y="27" class="t-font" font-size="13" font-weight="700" fill="#83490E">生成中</text>
+    </g>
+
+    <!-- Row 2: Paused Capture + Network Failure -->
+    <g transform="translate(12, 92)">
+      <rect width="154" height="48" rx="11" fill="#F6F4EF" stroke="#B5AFA3" stroke-dasharray="4 2"/>
+      <rect x="10" y="16" width="4" height="16" rx="1" fill="#52505A"/>
+      <rect x="18" y="16" width="4" height="16" rx="1" fill="#52505A"/>
+      <text x="30" y="29" class="t-font" font-size="13.5" font-weight="700" fill="#1C1D22">已暂停收音</text>
+
+      <rect x="162" y="0" width="172" height="48" rx="11" fill="#FDF3F4" stroke="#C43E4B" stroke-width="1.3"/>
+      <path d="M176 16 L183 30 L169 30 Z" fill="none" stroke="#C43E4B" stroke-width="1.7" stroke-linejoin="round"/>
+      <text x="190" y="29" class="t-font" font-size="13.5" font-weight="700" fill="#8E2430">断网 / 生成失败</text>
+    </g>
+
+    <!-- Failure Recovery Action (48dp) -->
+    <g transform="translate(12, 150)">
+      <rect width="334" height="48" rx="12" fill="#FDF3F4" stroke="#EBBCC2"/>
+      <text x="12" y="29" class="t-font" font-size="13" font-weight="600" fill="#8E2430">断网保留已生成段与转写</text>
+      <rect x="234" y="4" width="94" height="40" rx="10" fill="#C43E4B"/>
+      <text x="281" y="29" text-anchor="middle" class="t-font" font-size="13.5" font-weight="600" fill="#FFFEFC">重试本题</text>
+    </g>
+  </g>
+
+  <!-- Card 2: Scrollable Long Answer & Horizontal Code Block (14sp body, 12sp code) -->
+  <g transform="translate(16, 320)" filter="url(#p1_cardShadowBS2U)">
+    <rect width="358" height="432" rx="18" fill="#FFFEFC" stroke="#E3DED4"/>
+    <text x="16" y="28" class="t-font" font-size="15" font-weight="700" fill="#1C1D22">长回答与代码块滚动示例</text>
+    <text x="342" y="28" text-anchor="end" class="t-font" font-size="12" fill="#716E78">双轴滚动</text>
+
+    <!-- Vertical Scrollbar -->
+    <rect x="346" y="42" width="4" height="314" rx="2" fill="#EFECE6"/>
+    <rect x="346" y="64" width="4" height="110" rx="2" fill="#625492"/>
+
+    <!-- Conclusion (14sp) -->
+    <g transform="translate(14, 42)">
+      <rect width="324" height="52" rx="12" fill="#F5F2FA"/>
+      <rect width="4" height="52" rx="2" fill="#625492"/>
+      <text x="12" y="22" class="t-font" font-size="14" font-weight="700" fill="#1C1D22">结论：用 SupervisorJob 隔离异常，</text>
+      <text x="12" y="42" class="t-font" font-size="14" font-weight="700" fill="#1C1D22">切勿吞掉 CancellationException。</text>
+    </g>
+
+    <!-- Body Points (14sp) -->
+    <g transform="translate(14, 108)" class="t-font" font-size="14" fill="#3B3A42">
+      <text x="0" y="14"><tspan font-weight="700" fill="#1C1D22">1. 异常边界：</tspan>并行请求包 supervisorScope。</text>
+      <text x="0" y="38"><tspan font-weight="700" fill="#1C1D22">2. 取消协同：</tspan>catch 后重抛取消异常。</text>
+    </g>
+
+    <!-- Scrollable Code Block (12sp Monospace + Horizontal Scrollbar) -->
+    <g transform="translate(14, 162)">
+      <rect width="324" height="122" rx="12" fill="#1E1D24"/>
+      <text x="12" y="22" class="m-font" font-size="12" fill="#C4B5FD">suspend fun loadAll() =</text>
+      <text x="12" y="42" class="m-font" font-size="12" fill="#F3F0F8">  supervisorScope {</text>
+      <text x="12" y="62" class="m-font" font-size="12" fill="#F3F0F8">    async { fetchWithRetry() }</text>
+      <text x="12" y="82" class="m-font" font-size="12" fill="#99F6E4">    // 保留取消传播与超时</text>
+      <text x="12" y="100" class="m-font" font-size="12" fill="#C4B5FD">  }</text>
+      <rect x="12" y="110" width="300" height="4" rx="2" fill="#343240"/>
+      <rect x="12" y="110" width="166" height="4" rx="2" fill="#9A89D4"/>
+    </g>
+
+    <!-- More text + "回到最新" pill (48dp) -->
+    <text x="16" y="308" class="t-font" font-size="13.5" fill="#52505A">流式更新时不抢占阅读位置，滑回底部恢复跟随。</text>
+    <g transform="translate(14, 322)">
+      <rect width="330" height="48" rx="24" fill="#625492"/>
+      <text x="165" y="29.5" text-anchor="middle" class="t-font" font-size="14" font-weight="700" fill="#FFFEFC">↓ 有新内容 · 回到最新</text>
+    </g>
+
+    <text x="16" y="408" class="t-font" font-size="12" fill="#716E78">底部吸底操作栏始终可达，不随长回答滚出视口</text>
+  </g>
+
+  <!-- Sticky Bottom Action Bar (48dp, Separated Actions) -->
+  <g transform="translate(16, 764)">
+    <rect width="114" height="48" rx="13" fill="#FFFEFC" stroke="#D9D3C7" filter="url(#p1_cardShadowBS2U)"/>
+    <text x="57" y="29.5" text-anchor="middle" class="t-font" font-size="14" font-weight="600" fill="#1C1D22">暂停收音</text>
+
+    <rect x="122" y="0" width="114" height="48" rx="13" fill="#FDF3F4" stroke="#C43E4B" stroke-width="1.2" filter="url(#p1_cardShadowBS2U)"/>
+    <text x="179" y="29.5" text-anchor="middle" class="t-font" font-size="14" font-weight="700" fill="#C43E4B">停止生成</text>
+
+    <rect x="244" y="0" width="114" height="48" rx="13" fill="#EFEBF7" stroke="#D7CEE8" filter="url(#p1_cardShadowBS2U)"/>
+    <text x="301" y="29.5" text-anchor="middle" class="t-font" font-size="14" font-weight="600" fill="#463A6D">关闭浮窗</text>
+  </g>
+
+  <rect x="135" y="830" width="120" height="4" rx="2" fill="#B5AFA3"/>
+    </g>
+  </g>
+  <text x="886" y="236" class="t-font" font-size="14" font-weight="700" fill="#1C1D22">S03 · 浮窗四形态（含已暂停答案更新与恢复）</text>
+  <g transform="translate(886, 252)" filter="url(#boardPhoneShadow)">
+    <rect x="-4" y="-4" width="398" height="852" rx="38" fill="#1C1D22"/>
+    <g clip-path="url(#boardPhoneClip)">
+<!-- Simulated Muted Meeting App Canvas -->
+  <rect width="390" height="844" fill="#DDD8CE"/>
+  <rect x="16" y="106" width="174" height="118" rx="14" fill="#C4BEB2" opacity="0.55"/>
+  <rect x="200" y="106" width="174" height="118" rx="14" fill="#C4BEB2" opacity="0.45"/>
+  <rect x="16" y="238" width="358" height="200" rx="14" fill="#C4BEB2" opacity="0.35"/>
+  <rect x="16" y="454" width="358" height="350" rx="14" fill="#C4BEB2" opacity="0.45"/>
+
+  <!-- Status Bar -->
+  <text x="24" y="29" class="t-font" font-size="14" font-weight="600" fill="#1C1D22">9:41</text>
+  <g transform="translate(302, 16)" fill="#1C1D22">
+    <rect x="0" y="9" width="3" height="5" rx="1"/><rect x="5" y="6" width="3" height="8" rx="1"/>
+    <rect x="10" y="3" width="3" height="11" rx="1"/><rect x="15" y="0" width="3" height="14" rx="1"/>
+    <path d="M24 5.5 C27 2.8 32 2.8 35 5.5" fill="none" stroke="#1C1D22" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="29.5" cy="11.5" r="1.4"/>
+    <rect x="41" y="2.5" width="22" height="11" rx="3" fill="none" stroke="#1C1D22" stroke-width="1.4"/>
+    <rect x="43" y="4.5" width="16" height="7" rx="1.5"/>
+  </g>
+
+  <!-- Sheet Header (48dp) -->
+  <g transform="translate(16, 46)">
+    <rect width="358" height="48" rx="14" fill="#FFFEFC" stroke="#D9D3C7"/>
+    <text x="16" y="29.5" class="t-font" font-size="15.5" font-weight="700" fill="#1C1D22">悬浮窗四形态（含暂停后恢复）</text>
+  </g>
+
+  <!-- MODE 1: Collapsed Floating Pill (48dp height) -->
+  <text x="18" y="116" class="t-font" font-size="12.5" font-weight="700" fill="#3B3A42">1. 收起胶囊态（48dp，贴边可拖不遮挡会议）</text>
+  <g transform="translate(16, 126)" filter="url(#p2_overlayShadowBS3U)">
+    <rect width="276" height="48" rx="24" fill="#1E1D24" fill-opacity="0.88" stroke="#C4B5FD" stroke-opacity="0.5"/>
+    <g transform="translate(18, 16)" fill="none" stroke="#C4B5FD" stroke-width="1.8" stroke-linecap="round"><path d="M1 6v4M5 3v10M9 5v6"/></g>
+    <text x="38" y="29" class="t-font" font-size="13.5" font-weight="600" fill="#FFFFFF">建议回答 · 收音中</text>
+    <rect x="192" y="4" width="78" height="40" rx="20" fill="#625492"/>
+    <text x="231" y="29" text-anchor="middle" class="t-font" font-size="13.5" font-weight="700" fill="#FFFFFF">展开</text>
+  </g>
+
+  <!-- MODE 2: Paused Answer Updates + Explicit Resume + Small-Size Stop (FIX #2!) -->
+  <text x="18" y="198" class="t-font" font-size="12.5" font-weight="700" fill="#3B3A42">2. 小尺寸已暂停答案更新态（支持一键恢复/停止）</text>
+  <g transform="translate(16, 208)" filter="url(#p2_overlayShadowBS3U)">
+    <rect width="310" height="162" rx="16" fill="#1E1D24" fill-opacity="0.88" stroke="#E7C89E" stroke-opacity="0.7" stroke-width="1.3"/>
+    <!-- Paused Banner (Clear State) -->
+    <rect x="10" y="10" width="290" height="32" rx="9" fill="#FBF1E4" fill-opacity="0.18" stroke="#E7C89E" stroke-opacity="0.5"/>
+    <text x="20" y="30" class="t-font" font-size="12.5" font-weight="700" fill="#FDE68A">‖ 已暂停答案更新（收音仍在继续）</text>
+
+    <!-- Frozen Content Preview -->
+    <text x="14" y="66" class="t-font" font-size="13.5" font-weight="600" fill="#FFFFFF">结论：定位高频重组边界，下沉读取</text>
+    <text x="14" y="88" class="t-font" font-size="12.5" fill="#D4D0DE">已冻结当前画面 · 底部有新答案待查看</text>
+
+    <!-- 48dp Explicit Resume & Stop Controls Even in Small Size! -->
+    <g transform="translate(10, 104)">
+      <rect width="154" height="48" rx="12" fill="#625492"/>
+      <text x="77" y="29" text-anchor="middle" class="t-font" font-size="14" font-weight="700" fill="#FFFFFF">恢复答案更新</text>
+
+      <rect x="164" y="0" width="126" height="48" rx="12" fill="#C43E4B" fill-opacity="0.88"/>
+      <text x="227" y="29" text-anchor="middle" class="t-font" font-size="13.5" font-weight="700" fill="#FFFFFF">停止生成</text>
+    </g>
+  </g>
+
+  <!-- MODE 3: Content-First Expanded State (Auto-Height with Max Cap) -->
+  <text x="18" y="394" class="t-font" font-size="12.5" font-weight="700" fill="#3B3A42">3. 内容优先展开态（调节折叠 · 自动增高有上限）</text>
+  <g transform="translate(16, 404)" filter="url(#p2_overlayShadowBS3U)">
+    <rect width="358" height="176" rx="18" fill="#1E1D24" fill-opacity="0.82" stroke="#C4B5FD" stroke-opacity="0.55"/>
+    <g transform="translate(10, 8)">
+      <rect width="136" height="48" rx="12" fill="#FFFFFF" fill-opacity="0.16"/>
+      <text x="68" y="29" text-anchor="middle" class="t-font" font-size="13" font-weight="700" fill="#FFFFFF">暂停答案更新</text>
+
+      <rect x="144" y="0" width="92" height="48" rx="12" fill="#625492"/>
+      <text x="190" y="29" text-anchor="middle" class="t-font" font-size="13.5" font-weight="600" fill="#FFFFFF">调整</text>
+
+      <rect x="244" y="0" width="94" height="48" rx="12" fill="#FFFFFF" fill-opacity="0.16"/>
+      <text x="291" y="29" text-anchor="middle" class="t-font" font-size="13.5" font-weight="600" fill="#FFFFFF">收起</text>
+    </g>
+    <line x1="12" y1="64" x2="346" y2="64" stroke="#FFFFFF" stroke-opacity="0.16"/>
+    <text x="14" y="88" class="t-font" font-size="14" font-weight="700" fill="#DDD6FE">结论：下沉状态读取 + 稳定参数</text>
+    <text x="14" y="112" class="t-font" font-size="13.5" fill="#FFFFFF">1. 滚动改 Lambda 读取  2. @Immutable</text>
+    <rect x="14" y="124" width="320" height="34" rx="8" fill="#131218" fill-opacity="0.92"/>
+    <text x="24" y="146" class="m-font" font-size="12" fill="#C4B5FD">derivedStateOf { idx &gt; 2 }</text>
+  </g>
+
+  <!-- MODE 4: On-Demand Adjust Panel (Background-Only Opacity, 48dp Controls) -->
+  <text x="18" y="604" class="t-font" font-size="12.5" font-weight="700" fill="#3B3A42">4. 按需展开调节面板（仅背景透明，文字恒定 100%）</text>
+  <g transform="translate(16, 614)" filter="url(#p2_overlayShadowBS3U)">
+    <rect width="358" height="202" rx="18" fill="#1E1D24" fill-opacity="0.72" stroke="#DDD6FE" stroke-opacity="0.65" stroke-width="1.2"/>
+    <text x="16" y="30" class="t-font" font-size="14" font-weight="700" fill="#FFFFFF">背景透明度（不影响文字）</text>
+    <text x="342" y="30" text-anchor="end" class="t-font" font-size="14" font-weight="700" fill="#DDD6FE">72%</text>
+    <rect x="16" y="42" width="326" height="8" rx="4" fill="#FFFFFF" fill-opacity="0.22"/>
+    <rect x="16" y="42" width="210" height="8" rx="4" fill="#B6A6E8"/>
+    <circle cx="226" cy="46" r="9" fill="#FFFFFF"/>
+
+    <text x="16" y="84" class="t-font" font-size="14" font-weight="700" fill="#FFFFFF">悬浮窗宽度（可拖动缩放）</text>
+    <text x="342" y="84" text-anchor="end" class="t-font" font-size="14" font-weight="700" fill="#DDD6FE">330 dp</text>
+    <rect x="16" y="96" width="326" height="8" rx="4" fill="#FFFFFF" fill-opacity="0.22"/>
+    <rect x="16" y="96" width="248" height="8" rx="4" fill="#B6A6E8"/>
+    <circle cx="264" cy="100" r="9" fill="#FFFFFF"/>
+
+    <!-- 48dp Toggle & Reset -->
+    <g transform="translate(16, 134)">
+      <rect width="194" height="48" rx="12" fill="#625492" fill-opacity="0.82" stroke="#DDD6FE" stroke-opacity="0.5"/>
+      <text x="97" y="29" text-anchor="middle" class="t-font" font-size="13.5" font-weight="600" fill="#FFFFFF">自动增高：开（上限55%）</text>
+
+      <rect x="204" y="0" width="122" height="48" rx="12" fill="#FFFFFF" fill-opacity="0.18"/>
+      <text x="265" y="29" text-anchor="middle" class="t-font" font-size="13.5" font-weight="600" fill="#FFFFFF">恢复默认</text>
+    </g>
+  </g>
+
+  <rect x="135" y="830" width="120" height="4" rx="2" fill="#8C867B"/>
+    </g>
+  </g>
+  <text x="1308" y="236" class="t-font" font-size="14" font-weight="700" fill="#1C1D22">S04 · 题库三态 / 录音对照 / 模拟历史</text>
+  <g transform="translate(1308, 252)" filter="url(#boardPhoneShadow)">
+    <rect x="-4" y="-4" width="398" height="852" rx="38" fill="#1C1D22"/>
+    <g clip-path="url(#boardPhoneClip)">
+<rect width="390" height="844" fill="#F6F4EF"/>
+
+  <!-- Status Bar -->
+  <text x="24" y="29" class="t-font" font-size="14" font-weight="600" fill="#1C1D22">9:41</text>
+  <g transform="translate(302, 16)" fill="#1C1D22">
+    <rect x="0" y="9" width="3" height="5" rx="1"/><rect x="5" y="6" width="3" height="8" rx="1"/>
+    <rect x="10" y="3" width="3" height="11" rx="1"/><rect x="15" y="0" width="3" height="14" rx="1"/>
+    <path d="M24 5.5 C27 2.8 32 2.8 35 5.5" fill="none" stroke="#1C1D22" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="29.5" cy="11.5" r="1.4"/>
+    <rect x="41" y="2.5" width="22" height="11" rx="3" fill="none" stroke="#1C1D22" stroke-width="1.4"/>
+    <rect x="43" y="4.5" width="16" height="7" rx="1.5"/>
+  </g>
+
+  <!-- Header -->
+  <g transform="translate(16, 46)">
+    <path d="M12 16 L6 23 L12 30" fill="none" stroke="#625492" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="20" y="29" class="t-font" font-size="15" font-weight="600" fill="#625492">模拟</text>
+    <text x="179" y="29" text-anchor="middle" class="t-font" font-size="16.5" font-weight="700" fill="#1C1D22">题库状态 · 录音对照 · 历史</text>
+  </g>
+
+  <!-- Section 1: Question Bank RAG States (>= 12sp, 48dp Cancel/Retry) -->
+  <g transform="translate(16, 96)" filter="url(#p3_cardShadowBS4U)">
+    <rect width="358" height="278" rx="18" fill="#FFFEFC" stroke="#E3DED4"/>
+    <text x="16" y="28" class="t-font" font-size="15" font-weight="700" fill="#1C1D22">1. 题库准备对照（运行时仅显当前态）</text>
+    <text x="16" y="49" class="t-font" font-size="12" fill="#52505A">直接出题检索最多等 2 秒降级（非 AI 生成总时限）</text>
+
+    <!-- Preparing State (Max 2m, 48dp Cancel) -->
+    <g transform="translate(14, 62)">
+      <rect width="330" height="74" rx="12" fill="#F5F2FA" stroke="#D7CEE8"/>
+      <text x="12" y="23" class="t-font" font-size="13.5" font-weight="700" fill="#463A6D">准备中（最长 2 分钟）</text>
+      <rect x="12" y="34" width="206" height="7" rx="3.5" fill="#E2DCF0"/>
+      <rect x="12" y="34" width="112" height="7" rx="3.5" fill="#625492"/>
+      <text x="12" y="60" class="t-font" font-size="12" fill="#52505A">仅发岗位与 JD 关键词</text>
+      <rect x="230" y="13" width="90" height="48" rx="11" fill="#FFFEFC" stroke="#C9BEE2"/>
+      <text x="275" y="42" text-anchor="middle" class="t-font" font-size="13.5" font-weight="600" fill="#463A6D">取消</text>
+    </g>
+
+    <!-- Ready State -->
+    <g transform="translate(14, 144)">
+      <rect width="330" height="44" rx="11" fill="#E8F3EE" stroke="#A6D4BD"/>
+      <text x="14" y="27" class="t-font" font-size="13.5" font-weight="700" fill="#1E563E">✓ 成功就绪：命中参考，同场出题复用</text>
+    </g>
+
+    <!-- Timeout Retry State (48dp Retry) -->
+    <g transform="translate(14, 196)">
+      <rect width="330" height="68" rx="12" fill="#FDF3F4" stroke="#EBBCC2"/>
+      <text x="12" y="25" class="t-font" font-size="13.5" font-weight="700" fill="#8E2430">▲ 超时 / 失败（约 120 秒）</text>
+      <text x="12" y="49" class="t-font" font-size="12" fill="#52505A">可重试，或直接用简历/JD 继续出题</text>
+      <rect x="230" y="10" width="90" height="48" rx="11" fill="#C43E4B"/>
+      <text x="275" y="39" text-anchor="middle" class="t-font" font-size="13.5" font-weight="600" fill="#FFFEFC">重试</text>
+    </g>
+  </g>
+
+  <!-- Section 2: Normal Recording (Purple) vs Error (Red) Rule (>= 12sp) -->
+  <g transform="translate(16, 386)" filter="url(#p3_cardShadowBS4U)">
+    <rect width="358" height="120" rx="18" fill="#FFFEFC" stroke="#E3DED4"/>
+    <text x="16" y="27" class="t-font" font-size="14.5" font-weight="700" fill="#1C1D22">2. 正常录音（紫）vs 异常错误（红）</text>
+
+    <g transform="translate(14, 38)">
+      <rect width="160" height="68" rx="12" fill="#F5F2FA" stroke="#D7CEE8"/>
+      <text x="12" y="26" class="t-font" font-size="13.5" font-weight="700" fill="#463A6D">● 正常录音中</text>
+      <text x="12" y="50" class="t-font" font-size="12" fill="#52505A">紫底波形 · 红仅停键</text>
+    </g>
+    <g transform="translate(184, 38)">
+      <rect width="160" height="68" rx="12" fill="#FDF3F4" stroke="#C43E4B"/>
+      <text x="12" y="26" class="t-font" font-size="13.5" font-weight="700" fill="#8E2430">▲ 麦克风异常</text>
+      <text x="12" y="50" class="t-font" font-size="12" fill="#8E2430">红框三角 · 改打字</text>
+    </g>
+  </g>
+
+  <!-- Section 3: Mock History List, Resume & Delete Confirm (48dp controls, >= 12sp) -->
+  <g transform="translate(16, 518)" filter="url(#p3_cardShadowBS4U)">
+    <rect width="358" height="298" rx="18" fill="#FFFEFC" stroke="#E3DED4"/>
+    <text x="16" y="28" class="t-font" font-size="15" font-weight="700" fill="#1C1D22">3. 模拟历史 · 恢复与删除确认</text>
+
+    <!-- Item 1: Unfinished -->
+    <g transform="translate(14, 42)">
+      <rect width="330" height="114" rx="14" fill="#FAF8F4" stroke="#D7CEE8"/>
+      <text x="12" y="25" class="t-font" font-size="14.5" font-weight="700" fill="#1C1D22">Android 架构模拟（进行中）</text>
+      <text x="12" y="46" class="t-font" font-size="12.5" fill="#52505A">普通话 · 已答 4 / 10 题 · 草稿已保留</text>
+      <g transform="translate(12, 58)">
+        <rect width="186" height="48" rx="11" fill="#22232A"/>
+        <text x="93" y="29" text-anchor="middle" class="t-font" font-size="14" font-weight="600" fill="#FFFEFC">继续作答</text>
+        <rect x="196" y="0" width="110" height="48" rx="11" fill="#FFFEFC" stroke="#EBBCC2"/>
+        <text x="251" y="29" text-anchor="middle" class="t-font" font-size="14" font-weight="600" fill="#C43E4B">删除（确认）</text>
+      </g>
+    </g>
+
+    <!-- Item 2: Scored Report -->
+    <g transform="translate(14, 166)">
+      <rect width="330" height="114" rx="14" fill="#FAF8F4" stroke="#E3DED4"/>
+      <text x="12" y="25" class="t-font" font-size="14.5" font-weight="700" fill="#1C1D22">性能优化模拟 · 84 分（示例）</text>
+      <text x="12" y="46" class="t-font" font-size="12.5" fill="#52505A">普通话 · 10 / 10 题 · 与会议历史隔离</text>
+      <g transform="translate(12, 58)">
+        <rect width="186" height="48" rx="11" fill="#EFEBF7" stroke="#D7CEE8"/>
+        <text x="93" y="29" text-anchor="middle" class="t-font" font-size="14" font-weight="600" fill="#463A6D">查看复盘报告</text>
+        <rect x="196" y="0" width="110" height="48" rx="11" fill="#FFFEFC" stroke="#E3DED4"/>
+        <text x="251" y="29" text-anchor="middle" class="t-font" font-size="14" font-weight="600" fill="#52505A">删除</text>
+      </g>
+    </g>
+  </g>
+
+  <rect x="135" y="830" width="120" height="4" rx="2" fill="#B5AFA3"/>
+    </g>
+  </g>
+  <text x="42" y="1142" class="t-font" font-size="14" font-weight="700" fill="#1C1D22">S05 · 评分复盘报告与无效不捏造兜底</text>
+  <g transform="translate(42, 1158)" filter="url(#boardPhoneShadow)">
+    <rect x="-4" y="-4" width="398" height="852" rx="38" fill="#1C1D22"/>
+    <g clip-path="url(#boardPhoneClip)">
+<rect width="390" height="844" fill="#F6F4EF"/>
+
+  <!-- Status Bar -->
+  <text x="24" y="29" class="t-font" font-size="14" font-weight="600" fill="#1C1D22">9:41</text>
+  <g transform="translate(302, 16)" fill="#1C1D22">
+    <rect x="0" y="9" width="3" height="5" rx="1"/><rect x="5" y="6" width="3" height="8" rx="1"/>
+    <rect x="10" y="3" width="3" height="11" rx="1"/><rect x="15" y="0" width="3" height="14" rx="1"/>
+    <path d="M24 5.5 C27 2.8 32 2.8 35 5.5" fill="none" stroke="#1C1D22" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="29.5" cy="11.5" r="1.4"/>
+    <rect x="41" y="2.5" width="22" height="11" rx="3" fill="none" stroke="#1C1D22" stroke-width="1.4"/>
+    <rect x="43" y="4.5" width="16" height="7" rx="1.5"/>
+  </g>
+
+  <!-- Header -->
+  <g transform="translate(16, 46)">
+    <path d="M12 16 L6 23 L12 30" fill="none" stroke="#625492" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="20" y="29" class="t-font" font-size="15" font-weight="600" fill="#625492">返回</text>
+    <text x="179" y="29" text-anchor="middle" class="t-font" font-size="17" font-weight="700" fill="#1C1D22">复盘报告与无效兜底</text>
+  </g>
+
+  <!-- Card 1: Overall Score & Evidence Summary (14-15sp Body, >= 12sp Captions) -->
+  <g transform="translate(16, 98)" filter="url(#p4_cardShadowBS5U)">
+    <rect width="358" height="222" rx="18" fill="#FFFEFC" stroke="#E3DED4"/>
+    <text x="16" y="26" class="t-font" font-size="12" font-weight="600" fill="#716E78">综合评分（示例数据 · 仅来自有效结果）</text>
+    <text x="16" y="52" class="t-font" font-size="16" font-weight="700" fill="#1C1D22">Android 高级工程师</text>
+    <text x="16" y="74" class="t-font" font-size="12.5" fill="#52505A">普通话 · 10 / 10 题 · 已复用题库</text>
+
+    <g transform="translate(262, 24)">
+      <rect width="80" height="56" rx="14" fill="#E8F3EE" stroke="#A6D4BD"/>
+      <text x="30" y="38" text-anchor="middle" class="t-font" font-size="25" font-weight="800" fill="#1E563E">84</text>
+      <text x="61" y="37" text-anchor="middle" class="t-font" font-size="12" font-weight="600" fill="#1E563E">/100</text>
+    </g>
+
+    <line x1="16" y1="92" x2="342" y2="92" stroke="#EFECE6"/>
+
+    <g transform="translate(16, 108)">
+      <text x="0" y="14" class="t-font" font-size="13.5" font-weight="700" fill="#1E563E">亮点表现</text>
+      <text x="0" y="36" class="t-font" font-size="13.5" fill="#1C1D22">• 弱网重试与幂等拆分清晰，给出快照降级</text>
+
+      <text x="0" y="66" class="t-font" font-size="13.5" font-weight="700" fill="#83490E">改进建议</text>
+      <text x="0" y="88" class="t-font" font-size="13.5" fill="#1C1D22">• 补充 P95 耗时与重试成功率等量化证据</text>
+    </g>
+  </g>
+
+  <!-- Card 2: Per-Question Evidence & Suggested Structure (>= 12sp, 48dp Actions) -->
+  <g transform="translate(16, 332)" filter="url(#p4_cardShadowBS5U)">
+    <rect width="358" height="260" rx="18" fill="#FFFEFC" stroke="#E3DED4"/>
+    <text x="16" y="28" class="t-font" font-size="15" font-weight="700" fill="#1C1D22">逐题复盘 · 第 3 题（86 分）</text>
+
+    <g transform="translate(14, 42)">
+      <rect width="330" height="62" rx="12" fill="#FAF8F4" stroke="#E3DED4"/>
+      <text x="12" y="22" class="t-font" font-size="12" font-weight="700" fill="#716E78">作答依据</text>
+      <text x="12" y="45" class="t-font" font-size="13.5" fill="#1C1D22">“区分读/写幂等性，退避加抖动与快照…”</text>
+    </g>
+
+    <g transform="translate(14, 114)">
+      <rect width="330" height="74" rx="12" fill="#F5F2FA" stroke="#D7CEE8"/>
+      <text x="12" y="22" class="t-font" font-size="12.5" font-weight="700" fill="#463A6D">参考答题结构（切勿编造真实经历）</text>
+      <text x="12" y="44" class="t-font" font-size="13" fill="#1C1D22">1. 幂等边界  2. 并发去重与熔断  3. 量化验证</text>
+      <text x="12" y="64" class="t-font" font-size="12" font-weight="600" fill="#625492">点击展开完整逐题反馈与复制建议 ›</text>
+    </g>
+
+    <!-- 48dp Action Buttons -->
+    <g transform="translate(14, 200)">
+      <rect width="160" height="48" rx="12" fill="#FAF8F4" stroke="#E3DED4"/>
+      <text x="80" y="29.5" text-anchor="middle" class="t-font" font-size="14" font-weight="600" fill="#1C1D22">返回查看回答</text>
+
+      <rect x="170" y="0" width="160" height="48" rx="12" fill="#22232A"/>
+      <text x="250" y="29.5" text-anchor="middle" class="t-font" font-size="14" font-weight="600" fill="#FFFEFC">重新评估</text>
+    </g>
+  </g>
+
+  <!-- Card 3: Honest Invalid / Missing Report Fallback (NO Fabricated Score!, 48dp) -->
+  <g transform="translate(16, 604)" filter="url(#p4_cardShadowBS5U)">
+    <rect width="358" height="214" rx="18" fill="#FFFEFC" stroke="#EBBCC2" stroke-width="1.3"/>
+    <rect x="0" y="16" width="4" height="182" rx="2" fill="#C43E4B"/>
+    <text x="18" y="30" class="t-font" font-size="15" font-weight="700" fill="#8E2430">▲ 兜底态：暂无有效评估报告</text>
+    <text x="18" y="56" class="t-font" font-size="13.5" fill="#1C1D22">结构化报告缺失或格式错误时，绝不显示</text>
+    <text x="18" y="78" class="t-font" font-size="13.5" font-weight="700" fill="#463A6D">默认捏造分数；全部作答草稿完整保留。</text>
+
+    <g transform="translate(16, 98)">
+      <rect width="326" height="48" rx="12" fill="#22232A"/>
+      <text x="163" y="29.5" text-anchor="middle" class="t-font" font-size="14.5" font-weight="600" fill="#FFFEFC">重新发起评估</text>
+    </g>
+    <g transform="translate(16, 154)">
+      <rect width="326" height="48" rx="12" fill="#FAF8F4" stroke="#E3DED4"/>
+      <text x="163" y="29.5" text-anchor="middle" class="t-font" font-size="14" font-weight="600" fill="#1C1D22">返回编辑作答草稿</text>
+    </g>
+  </g>
+
+  <rect x="135" y="830" width="120" height="4" rx="2" fill="#B5AFA3"/>
+    </g>
+  </g>
+  <text x="464" y="1142" class="t-font" font-size="14" font-weight="700" fill="#1C1D22">S06 · 模型配置 · 视觉识图独立 Tab</text>
+  <g transform="translate(464, 1158)" filter="url(#boardPhoneShadow)">
+    <rect x="-4" y="-4" width="398" height="852" rx="38" fill="#1C1D22"/>
+    <g clip-path="url(#boardPhoneClip)">
+<rect width="390" height="844" fill="#F6F4EF"/>
+
+  <!-- Status Bar -->
+  <text x="24" y="29" class="t-font" font-size="14" font-weight="600" fill="#1C1D22">9:41</text>
+  <g transform="translate(302, 16)" fill="#1C1D22">
+    <rect x="0" y="9" width="3" height="5" rx="1"/><rect x="5" y="6" width="3" height="8" rx="1"/>
+    <rect x="10" y="3" width="3" height="11" rx="1"/><rect x="15" y="0" width="3" height="14" rx="1"/>
+    <path d="M24 5.5 C27 2.8 32 2.8 35 5.5" fill="none" stroke="#1C1D22" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="29.5" cy="11.5" r="1.4"/>
+    <rect x="41" y="2.5" width="22" height="11" rx="3" fill="none" stroke="#1C1D22" stroke-width="1.4"/>
+    <rect x="43" y="4.5" width="16" height="7" rx="1.5"/>
+  </g>
+
+  <!-- Navigation Header -->
+  <g transform="translate(16, 46)">
+    <path d="M12 16 L6 23 L12 30" fill="none" stroke="#625492" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="20" y="29" class="t-font" font-size="15" font-weight="600" fill="#625492">设置</text>
+    <text x="179" y="29" text-anchor="middle" class="t-font" font-size="17" font-weight="700" fill="#1C1D22">模型配置 · 视觉识图</text>
+  </g>
+
+  <!-- 3 Independent Capability Tabs (视觉识图 ACTIVE! Vision Declaration Lives ONLY Here!) -->
+  <g transform="translate(16, 100)">
+    <rect width="358" height="48" rx="24" fill="#EAE6DD"/>
+    <text x="61" y="29.5" text-anchor="middle" class="t-font" font-size="14.5" font-weight="500" fill="#52505A">文字 AI</text>
+    <rect x="122" y="4" width="114" height="40" rx="20" fill="#1C1D22"/>
+    <text x="179" y="29.5" text-anchor="middle" class="t-font" font-size="14.5" font-weight="600" fill="#FFFEFC">视觉识图</text>
+    <text x="297" y="29.5" text-anchor="middle" class="t-font" font-size="14.5" font-weight="500" fill="#52505A">语音转写</text>
+  </g>
+
+  <!-- Vision Isolation Notice (>= 12sp) -->
+  <text x="20" y="170" class="t-font" font-size="12.5" font-weight="600" fill="#625492">视觉模型与 Key 独立按域隔离，不与文字/转写混用</text>
+
+  <!-- Card 1: Independent Vision Model Selection (Dynamic Cache / Manual ID, Marked 示例) -->
+  <g transform="translate(16, 184)" filter="url(#p5_cardShadowBS6U)">
+    <rect width="358" height="178" rx="18" fill="#FFFEFC" stroke="#E3DED4"/>
+    <text x="16" y="28" class="t-font" font-size="15" font-weight="700" fill="#1C1D22">1. 视觉模型选择（支持 7 类供应商）</text>
+
+    <!-- Model Selector Trigger (48dp) -->
+    <g transform="translate(14, 42)">
+      <rect width="330" height="48" rx="12" fill="#F5F2FA" stroke="#C9BEE2"/>
+      <text x="12" y="29" class="m-font" font-size="13.5" font-weight="700" fill="#1C1D22">Gemini · example-vision [示例]</text>
+      <path d="M306 21 L313 28 L320 21" fill="none" stroke="#625492" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+    <!-- Key & Domain Row (54dp) -->
+    <g transform="translate(14, 102)">
+      <rect width="330" height="58" rx="12" fill="#FAF8F4" stroke="#E3DED4"/>
+      <text x="14" y="25" class="t-font" font-size="14" font-weight="600" fill="#1C1D22">编辑视觉供应商 Key 与 HTTPS 地址</text>
+      <text x="14" y="46" class="t-font" font-size="12" fill="#52505A">动态缓存 / 手动 ID · 仅存本机加密域</text>
+      <path d="M310 23 L317 29 L310 35" fill="none" stroke="#625492" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+
+  <!-- Card 2: User Vision Declaration + Pre-Upload Cost Disclosure + Local OCR Alternative -->
+  <g transform="translate(16, 374)" filter="url(#p5_cardShadowBS6U)">
+    <rect width="358" height="370" rx="18" fill="#FFFEFC" stroke="#E3DED4"/>
+    <text x="16" y="28" class="t-font" font-size="15" font-weight="700" fill="#1C1D22">2. 视觉声明、上传提示与失败恢复</text>
+
+    <!-- Honest Declaration Checkbox (58dp, Explicitly NOT Verified!) -->
+    <g transform="translate(14, 42)">
+      <rect width="330" height="58" rx="12" fill="#FBF5EC" stroke="#E7CEA8"/>
+      <rect x="12" y="20" width="18" height="18" rx="4" fill="#625492"/>
+      <path d="M16 29 L19.5 32.5 L26 25" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="38" y="26" class="t-font" font-size="14" font-weight="700" fill="#1C1D22">我声明该模型支持图片输入</text>
+      <text x="38" y="47" class="t-font" font-size="12" font-weight="700" fill="#83490E">仅为用户声明 · 不冒称已验证通过</text>
+    </g>
+
+    <!-- Pre-Upload Provider & Cost Disclosure -->
+    <g transform="translate(14, 112)">
+      <rect width="330" height="72" rx="12" fill="#FAF8F4" stroke="#E3DED4"/>
+      <text x="12" y="24" class="t-font" font-size="13" font-weight="700" fill="#1C1D22">上传前明确提示</text>
+      <text x="12" y="45" class="t-font" font-size="12.5" fill="#52505A">点击识图后才将截图发往目标供应商（可能产</text>
+      <text x="12" y="64" class="t-font" font-size="12.5" fill="#52505A">生 API 费用）；仅选图不联网，可用本机 OCR。</text>
+    </g>
+
+    <!-- Recoverable Vision Failure Card (48dp Actions) -->
+    <g transform="translate(14, 196)">
+      <rect width="330" height="156" rx="14" fill="#FDF3F4" stroke="#EBBCC2"/>
+      <text x="12" y="24" class="t-font" font-size="13.5" font-weight="700" fill="#8E2430">▲ 识图失败恢复（不改动原 JD 与截图）</text>
+      <text x="12" y="45" class="t-font" font-size="12.5" fill="#52505A">若供应商拒绝图片或协议不支持，可立即切换：</text>
+
+      <rect x="12" y="56" width="306" height="44" rx="11" fill="#22232A"/>
+      <text x="165" y="83" text-anchor="middle" class="t-font" font-size="14" font-weight="600" fill="#FFFEFC">改用本机离线 OCR 识别（免上传）</text>
+
+      <rect x="12" y="106" width="306" height="40" rx="10" fill="#FFFEFC" stroke="#D7CEE8"/>
+      <text x="165" y="131" text-anchor="middle" class="t-font" font-size="13.5" font-weight="600" fill="#463A6D">更换支持视觉的供应商与模型</text>
+    </g>
+  </g>
+
+  <!-- Primary Save CTA (50dp) -->
+  <g transform="translate(16, 758)">
+    <rect width="358" height="50" rx="14" fill="#22232A" filter="url(#p5_cardShadowBS6U)"/>
+    <text x="179" y="31" text-anchor="middle" class="t-font" font-size="16" font-weight="600" fill="#FFFEFC">保存视觉识图配置</text>
+  </g>
+
+  <rect x="135" y="830" width="120" height="4" rx="2" fill="#B5AFA3"/>
+    </g>
+  </g>
+  <text x="886" y="1142" class="t-font" font-size="14" font-weight="700" fill="#1C1D22">S07 · English + 1.3x 大字体 + 键盘适配</text>
+  <g transform="translate(886, 1158)" filter="url(#boardPhoneShadow)">
+    <rect x="-4" y="-4" width="398" height="852" rx="38" fill="#1C1D22"/>
+    <g clip-path="url(#boardPhoneClip)">
+<rect width="390" height="844" fill="#F6F4EF"/>
+
+  <!-- Status Bar -->
+  <text x="24" y="29" class="t-font" font-size="14" font-weight="600" fill="#1C1D22">9:41</text>
+  <g transform="translate(302, 16)" fill="#1C1D22">
+    <rect x="0" y="9" width="3" height="5" rx="1"/><rect x="5" y="6" width="3" height="8" rx="1"/><rect x="10" y="3" width="3" height="11" rx="1"/><rect x="15" y="0" width="3" height="14" rx="1"/>
+    <path d="M24 5.5 C27 2.8 32 2.8 35 5.5" fill="none" stroke="#1C1D22" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M26.5 8.5 C28.2 7 30.8 7 32.5 8.5" fill="none" stroke="#1C1D22" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="29.5" cy="11.5" r="1.4"/>
+    <rect x="41" y="2.5" width="22" height="11" rx="3" fill="none" stroke="#1C1D22" stroke-width="1.4"/><rect x="43" y="4.5" width="16" height="7" rx="1.5"/><rect x="64" y="5.5" width="2" height="5" rx="1"/>
+  </g>
+
+  <!-- Large Font (1.3x) + English + Compact Width Header -->
+  <g transform="translate(16, 46)">
+    <path d="M10 14 L4 21 L10 28" fill="none" stroke="#625492" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="18" y="27" class="t-font" font-size="16" font-weight="600" fill="#625492">Back</text>
+    <rect x="218" y="6" width="140" height="28" rx="14" fill="#EFEBF7"/>
+    <text x="288" y="24.5" text-anchor="middle" class="t-font" font-size="12" font-weight="700" fill="#463A6D">EN · 1.3x Font</text>
+  </g>
+
+  <!-- Wrapping Large Title (Never truncated on narrow screens) -->
+  <text x="16" y="108" class="t-font" font-size="20" font-weight="700" fill="#1C1D22">Question 3 of 10 · Answering</text>
+  <text x="16" y="130" class="t-font" font-size="13.5" fill="#52505A">360dp compact width · IME safe · Design state</text>
+
+  <!-- Compact Question Card (1.3x font readable multi-line) -->
+  <g transform="translate(16, 144)" filter="url(#p6_cardShadowBS7)">
+    <rect width="358" height="116" rx="18" fill="#FFFEFC" stroke="#E3DED4"/>
+    <rect x="0" y="16" width="4" height="84" rx="2" fill="#625492"/>
+    <rect x="16" y="12" width="94" height="26" rx="13" fill="#EFEBF7"/>
+    <text x="63" y="29" text-anchor="middle" class="t-font" font-size="12.5" font-weight="700" fill="#463A6D">Technical</text>
+    <text x="16" y="60" class="t-font" font-size="16" font-weight="600" fill="#1C1D22">How do you design idempotent</text>
+    <text x="16" y="83" class="t-font" font-size="16" font-weight="600" fill="#1C1D22">retries &amp; offline caching on</text>
+    <text x="16" y="105" class="t-font" font-size="16" font-weight="600" fill="#1C1D22">unreliable mobile networks?</text>
+  </g>
+
+  <!-- Answer Draft Card (Stays fully visible above IME keyboard!) -->
+  <g transform="translate(16, 272)" filter="url(#p6_cardShadowBS7)">
+    <rect width="358" height="236" rx="18" fill="#FFFEFC" stroke="#625492" stroke-width="1.3"/>
+    <text x="16" y="28" class="t-font" font-size="16" font-weight="700" fill="#1C1D22">Your Answer Draft</text>
+    <text x="342" y="28" text-anchor="end" class="t-font" font-size="13" font-weight="600" fill="#625492">182 chars</text>
+
+    <!-- Active Focused Input Box -->
+    <g transform="translate(14, 40)">
+      <rect width="330" height="118" rx="12" fill="#FAF8F4" stroke="#625492" stroke-width="1.4"/>
+      <text x="12" y="26" class="t-font" font-size="15.5" fill="#1C1D22">First, separate read vs write</text>
+      <text x="12" y="49" class="t-font" font-size="15.5" fill="#1C1D22">idempotency keys, apply jittered</text>
+      <text x="12" y="72" class="t-font" font-size="15.5" fill="#1C1D22">exponential backoff, and serve</text>
+      <text x="12" y="95" class="t-font" font-size="15.5" fill="#1C1D22">Room snapshots offline|</text>
+      <!-- Blinking Cursor -->
+      <rect x="188" y="80" width="2" height="18" fill="#625492"/>
+    </g>
+
+    <!-- Auto-wrapping / Safe-Width Sticky Toolbar Above Keyboard (48px height) -->
+    <g transform="translate(14, 170)">
+      <rect width="144" height="48" rx="12" fill="#EFEBF7" stroke="#D7CEE8"/>
+      <text x="72" y="29" text-anchor="middle" class="t-font" font-size="14" font-weight="700" fill="#463A6D">Voice Dictate</text>
+
+      <rect x="154" y="0" width="176" height="48" rx="12" fill="#22232A"/>
+      <text x="242" y="29" text-anchor="middle" class="t-font" font-size="14" font-weight="700" fill="#FFFEFC">Confirm &amp; Next</text>
+    </g>
+  </g>
+
+  <!-- IME Safe Padding Indicator Strip -->
+  <g transform="translate(16, 518)">
+    <rect width="358" height="34" rx="10" fill="#E8F3EE" stroke="#A6D4BD"/>
+    <text x="179" y="21.5" text-anchor="middle" class="t-font" font-size="12.5" font-weight="600" fill="#1E563E">imePadding()：输入框与主按钮不被键盘遮挡</text>
+  </g>
+
+  <!-- Simulated Android Soft Keyboard (IME) -->
+  <g transform="translate(0, 560)">
+    <rect width="390" height="284" fill="#E3DFD7"/>
+    <!-- Suggestion Strip -->
+    <rect width="390" height="38" fill="#ECE8E0"/>
+    <text x="65" y="24" text-anchor="middle" class="t-font" font-size="13.5" fill="#1C1D22">offline</text>
+    <line x1="130" y1="8" x2="130" y2="30" stroke="#D4CEC2"/>
+    <text x="195" y="24" text-anchor="middle" class="t-font" font-size="13.5" font-weight="600" fill="#1C1D22">snapshots</text>
+    <line x1="260" y1="8" x2="260" y2="30" stroke="#D4CEC2"/>
+    <text x="325" y="24" text-anchor="middle" class="t-font" font-size="13.5" fill="#1C1D22">retry</text>
+
+    <!-- Row 1 Keys -->
+    <g transform="translate(6, 48)" class="t-font" font-size="15" font-weight="500" fill="#1C1D22">
+      <rect x="0" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="16.5" y="28" text-anchor="middle">q</text>
+      <rect x="38" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="54.5" y="28" text-anchor="middle">w</text>
+      <rect x="76" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="92.5" y="28" text-anchor="middle">e</text>
+      <rect x="114" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="130.5" y="28" text-anchor="middle">r</text>
+      <rect x="152" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="168.5" y="28" text-anchor="middle">t</text>
+      <rect x="190" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="206.5" y="28" text-anchor="middle">y</text>
+      <rect x="228" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="244.5" y="28" text-anchor="middle">u</text>
+      <rect x="266" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="282.5" y="28" text-anchor="middle">i</text>
+      <rect x="304" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="320.5" y="28" text-anchor="middle">o</text>
+      <rect x="342" y="0" width="36" height="44" rx="7" fill="#FFFEFC"/><text x="360" y="28" text-anchor="middle">p</text>
+    </g>
+
+    <!-- Row 2 Keys -->
+    <g transform="translate(24, 100)" class="t-font" font-size="15" font-weight="500" fill="#1C1D22">
+      <rect x="0" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="16.5" y="28" text-anchor="middle">a</text>
+      <rect x="38" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="54.5" y="28" text-anchor="middle">s</text>
+      <rect x="76" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="92.5" y="28" text-anchor="middle">d</text>
+      <rect x="114" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="130.5" y="28" text-anchor="middle">f</text>
+      <rect x="152" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="168.5" y="28" text-anchor="middle">g</text>
+      <rect x="190" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="206.5" y="28" text-anchor="middle">h</text>
+      <rect x="228" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="244.5" y="28" text-anchor="middle">j</text>
+      <rect x="266" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="282.5" y="28" text-anchor="middle">k</text>
+      <rect x="304" y="0" width="38" height="44" rx="7" fill="#FFFEFC"/><text x="323" y="28" text-anchor="middle">l</text>
+    </g>
+
+    <!-- Row 3 Keys -->
+    <g transform="translate(6, 152)" class="t-font" font-size="15" font-weight="500" fill="#1C1D22">
+      <rect x="0" y="0" width="48" height="44" rx="7" fill="#D4CEC2"/><text x="24" y="28" text-anchor="middle" font-size="12">Shift</text>
+      <rect x="54" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="70.5" y="28" text-anchor="middle">z</text>
+      <rect x="92" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="108.5" y="28" text-anchor="middle">x</text>
+      <rect x="130" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="146.5" y="28" text-anchor="middle">c</text>
+      <rect x="168" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="184.5" y="28" text-anchor="middle">v</text>
+      <rect x="206" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="222.5" y="28" text-anchor="middle">b</text>
+      <rect x="244" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="260.5" y="28" text-anchor="middle">n</text>
+      <rect x="282" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="298.5" y="28" text-anchor="middle">m</text>
+      <rect x="321" y="0" width="57" height="44" rx="7" fill="#D4CEC2"/><text x="349.5" y="28" text-anchor="middle" font-size="12">Del</text>
+    </g>
+
+    <!-- Row 4 Space & Done -->
+    <g transform="translate(6, 204)" class="t-font" font-size="13" font-weight="600" fill="#1C1D22">
+      <rect x="0" y="0" width="66" height="44" rx="7" fill="#D4CEC2"/><text x="33" y="27" text-anchor="middle">?123</text>
+      <rect x="72" y="0" width="224" height="44" rx="7" fill="#FFFEFC"/><text x="184" y="27" text-anchor="middle" fill="#716E78">English (US)</text>
+      <rect x="302" y="0" width="76" height="44" rx="7" fill="#22232A"/><text x="340" y="27" text-anchor="middle" fill="#FFFEFC">Done</text>
+    </g>
+
+    <rect x="135" y="268" width="120" height="4" rx="2" fill="#8C867B"/>
+  </g>
+    </g>
+  </g>
+  <text x="1308" y="1142" class="t-font" font-size="14" font-weight="700" fill="#1C1D22">S08 · 模型配置 · 语音转写独立 Tab</text>
+  <g transform="translate(1308, 1158)" filter="url(#boardPhoneShadow)">
+    <rect x="-4" y="-4" width="398" height="852" rx="38" fill="#1C1D22"/>
+    <g clip-path="url(#boardPhoneClip)">
+<rect width="390" height="844" fill="#F6F4EF"/>
+
+  <!-- Status Bar -->
+  <text x="24" y="29" class="t-font" font-size="14" font-weight="600" fill="#1C1D22">9:41</text>
+  <g transform="translate(302, 16)" fill="#1C1D22">
+    <rect x="0" y="9" width="3" height="5" rx="1"/><rect x="5" y="6" width="3" height="8" rx="1"/>
+    <rect x="10" y="3" width="3" height="11" rx="1"/><rect x="15" y="0" width="3" height="14" rx="1"/>
+    <path d="M24 5.5 C27 2.8 32 2.8 35 5.5" fill="none" stroke="#1C1D22" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="29.5" cy="11.5" r="1.4"/>
+    <rect x="41" y="2.5" width="22" height="11" rx="3" fill="none" stroke="#1C1D22" stroke-width="1.4"/>
+    <rect x="43" y="4.5" width="16" height="7" rx="1.5"/>
+  </g>
+
+  <!-- Navigation Header -->
+  <g transform="translate(16, 46)">
+    <path d="M12 16 L6 23 L12 30" fill="none" stroke="#625492" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="20" y="29" class="t-font" font-size="15" font-weight="600" fill="#625492">设置</text>
+    <text x="179" y="29" text-anchor="middle" class="t-font" font-size="17" font-weight="700" fill="#1C1D22">模型配置 · 语音转写</text>
+  </g>
+
+  <!-- 3 Independent Capability Tabs (语音转写 ACTIVE!) -->
+  <g transform="translate(16, 100)">
+    <rect width="358" height="48" rx="24" fill="#EAE6DD"/>
+    <text x="61" y="29.5" text-anchor="middle" class="t-font" font-size="14.5" font-weight="500" fill="#52505A">文字 AI</text>
+    <text x="179" y="29.5" text-anchor="middle" class="t-font" font-size="14.5" font-weight="500" fill="#52505A">视觉识图</text>
+    <rect x="240" y="4" width="114" height="40" rx="20" fill="#1C1D22"/>
+    <text x="297" y="29.5" text-anchor="middle" class="t-font" font-size="14.5" font-weight="600" fill="#FFFEFC">语音转写</text>
+  </g>
+
+  <text x="20" y="170" class="t-font" font-size="12.5" font-weight="600" fill="#625492">转写与文字/视觉完全独立；在线凭证单独加密隔离</text>
+
+  <!-- Card 1: Local Offline ASR (Selected Default) -->
+  <g transform="translate(16, 184)" filter="url(#p7_cardShadowBS8U)">
+    <rect width="358" height="248" rx="18" fill="#FFFEFC" stroke="#625492" stroke-width="1.4"/>
+    <g transform="translate(16, 18)">
+      <circle cx="10" cy="10" r="8" fill="none" stroke="#625492" stroke-width="2"/>
+      <circle cx="10" cy="10" r="4" fill="#625492"/>
+      <text x="28" y="15" class="t-font" font-size="16" font-weight="700" fill="#1C1D22">本地离线转写（推荐）</text>
+    </g>
+
+    <g transform="translate(16, 48)">
+      <rect width="326" height="58" rx="12" fill="#E8F3EE" stroke="#A6D4BD"/>
+      <text x="14" y="24" class="t-font" font-size="13.5" font-weight="700" fill="#1E563E">✓ SenseVoiceSmall int8 已安装就绪</text>
+      <text x="14" y="45" class="t-font" font-size="12" fill="#1E563E">音频仅在本机转写，无需账号或 API Key</text>
+    </g>
+
+    <!-- Language Selector Row (48dp) -->
+    <text x="16" y="130" class="t-font" font-size="13" font-weight="600" fill="#52505A">识别语言（独立于界面语言）</text>
+    <g transform="translate(16, 140)">
+      <rect width="104" height="48" rx="12" fill="#22232A"/>
+      <text x="52" y="29.5" text-anchor="middle" class="t-font" font-size="14" font-weight="600" fill="#FFFEFC">自动</text>
+
+      <rect x="111" y="0" width="104" height="48" rx="12" fill="#FAF8F4" stroke="#E3DED4"/>
+      <text x="163" y="29.5" text-anchor="middle" class="t-font" font-size="14" font-weight="600" fill="#1C1D22">中文</text>
+
+      <rect x="222" y="0" width="104" height="48" rx="12" fill="#FAF8F4" stroke="#E3DED4"/>
+      <text x="274" y="29.5" text-anchor="middle" class="t-font" font-size="14" font-weight="600" fill="#1C1D22">English</text>
+    </g>
+
+    <text x="16" y="214" class="t-font" font-size="12" fill="#52505A">离线模型缺失仅影响本地转写，不阻断文字问答</text>
+    <text x="16" y="233" class="t-font" font-size="12" fill="#625492">可在「首次设置」一键下载或手动导入模型包</text>
+  </g>
+
+  <!-- Card 2: Online Doubao ASR (Independent Credentials & Key Isolation) -->
+  <g transform="translate(16, 446)" filter="url(#p7_cardShadowBS8U)">
+    <rect width="358" height="296" rx="18" fill="#FFFEFC" stroke="#E3DED4"/>
+    <g transform="translate(16, 18)">
+      <circle cx="10" cy="10" r="8" fill="none" stroke="#9E978B" stroke-width="2"/>
+      <text x="28" y="15" class="t-font" font-size="16" font-weight="700" fill="#1C1D22">豆包语音（在线转写）</text>
+    </g>
+
+    <text x="16" y="56" class="t-font" font-size="13.5" fill="#52505A">实时上传音频流至豆包语音服务（按服务计费）。</text>
+
+    <!-- Key Domain Isolation Status -->
+    <g transform="translate(16, 72)">
+      <rect width="326" height="68" rx="12" fill="#FAF8F4" stroke="#E3DED4"/>
+      <text x="14" y="25" class="t-font" font-size="13.5" font-weight="600" fill="#1C1D22">语音凭证状态：尚未配置</text>
+      <text x="14" y="48" class="t-font" font-size="12" fill="#52505A">使用独立转写凭证，绝不复用文字/视觉 API Key</text>
+    </g>
+
+    <!-- Level-2 ASR Credentials Editor Button (54dp) -->
+    <g transform="translate(16, 154)">
+      <rect width="326" height="56" rx="12" fill="#F5F2FA" stroke="#D7CEE8"/>
+      <text x="14" y="25" class="t-font" font-size="14.5" font-weight="600" fill="#463A6D">配置豆包语音独立凭证</text>
+      <text x="14" y="45" class="t-font" font-size="12" fill="#52505A">AppID / Access Token 仅存本机加密区</text>
+      <path d="M306 22 L313 28 L306 34" fill="none" stroke="#625492" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+    <!-- Fallback Notice -->
+    <g transform="translate(16, 224)">
+      <rect width="326" height="56" rx="12" fill="#FBF5EC" stroke="#E7CEA8"/>
+      <text x="12" y="24" class="t-font" font-size="12.5" font-weight="700" fill="#83490E">在线转写异常时可随时切回本地离线模式</text>
+      <text x="12" y="44" class="t-font" font-size="12" fill="#52505A">切换设置不会删除已有简历、JD 或会话历史</text>
+    </g>
+  </g>
+
+  <!-- Primary Save CTA (50dp) -->
+  <g transform="translate(16, 756)">
+    <rect width="358" height="50" rx="14" fill="#22232A" filter="url(#p7_cardShadowBS8U)"/>
+    <text x="179" y="31" text-anchor="middle" class="t-font" font-size="16" font-weight="600" fill="#FFFEFC">保存语音转写配置</text>
+  </g>
+
+  <rect x="135" y="830" width="120" height="4" rx="2" fill="#B5AFA3"/>
+    </g>
+  </g>
+
+  <text x="42" y="2048" class="t-font" font-size="13" fill="#52505A">InterviewAssistantAndroid · Scheme B 补充状态与分域配置 8 屏终稿 · 仅设计评审</text>
+  <text x="1698" y="2048" text-anchor="end" class="t-font" font-size="13" font-weight="600" fill="#625492">Unified B States · 8× 390×844</text>
+</svg>

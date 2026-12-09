@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+  <defs>
+    <filter id="cardShadowBS4U" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="2" stdDeviation="5" flood-color="#2C261E" flood-opacity="0.06"/>
+    </filter>
+    <style>
+      .t-font { font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif; }
+    </style>
+  </defs>
+
+  <rect width="390" height="844" fill="#F6F4EF"/>
+
+  <!-- Status Bar -->
+  <text x="24" y="29" class="t-font" font-size="14" font-weight="600" fill="#1C1D22">9:41</text>
+  <g transform="translate(302, 16)" fill="#1C1D22">
+    <rect x="0" y="9" width="3" height="5" rx="1"/><rect x="5" y="6" width="3" height="8" rx="1"/>
+    <rect x="10" y="3" width="3" height="11" rx="1"/><rect x="15" y="0" width="3" height="14" rx="1"/>
+    <path d="M24 5.5 C27 2.8 32 2.8 35 5.5" fill="none" stroke="#1C1D22" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="29.5" cy="11.5" r="1.4"/>
+    <rect x="41" y="2.5" width="22" height="11" rx="3" fill="none" stroke="#1C1D22" stroke-width="1.4"/>
+    <rect x="43" y="4.5" width="16" height="7" rx="1.5"/>
+  </g>
+
+  <!-- Header -->
+  <g transform="translate(16, 46)">
+    <path d="M12 16 L6 23 L12 30" fill="none" stroke="#625492" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="20" y="29" class="t-font" font-size="15" font-weight="600" fill="#625492">模拟</text>
+    <text x="179" y="29" text-anchor="middle" class="t-font" font-size="16.5" font-weight="700" fill="#1C1D22">题库状态 · 录音对照 · 历史</text>
+  </g>
+
+  <!-- Section 1: Question Bank RAG States (>= 12sp, 48dp Cancel/Retry) -->
+  <g transform="translate(16, 96)" filter="url(#cardShadowBS4U)">
+    <rect width="358" height="278" rx="18" fill="#FFFEFC" stroke="#E3DED4"/>
+    <text x="16" y="28" class="t-font" font-size="15" font-weight="700" fill="#1C1D22">1. 题库准备对照（运行时仅显当前态）</text>
+    <text x="16" y="49" class="t-font" font-size="12" fill="#52505A">直接出题检索最多等 2 秒降级（非 AI 生成总时限）</text>
+
+    <!-- Preparing State (Max 2m, 48dp Cancel) -->
+    <g transform="translate(14, 62)">
+      <rect width="330" height="74" rx="12" fill="#F5F2FA" stroke="#D7CEE8"/>
+      <text x="12" y="23" class="t-font" font-size="13.5" font-weight="700" fill="#463A6D">准备中（最长 2 分钟）</text>
+      <rect x="12" y="34" width="206" height="7" rx="3.5" fill="#E2DCF0"/>
+      <rect x="12" y="34" width="112" height="7" rx="3.5" fill="#625492"/>
+      <text x="12" y="60" class="t-font" font-size="12" fill="#52505A">仅发岗位与 JD 关键词</text>
+      <rect x="230" y="13" width="90" height="48" rx="11" fill="#FFFEFC" stroke="#C9BEE2"/>
+      <text x="275" y="42" text-anchor="middle" class="t-font" font-size="13.5" font-weight="600" fill="#463A6D">取消</text>
+    </g>
+
+    <!-- Ready State -->
+    <g transform="translate(14, 144)">
+      <rect width="330" height="44" rx="11" fill="#E8F3EE" stroke="#A6D4BD"/>
+      <text x="14" y="27" class="t-font" font-size="13.5" font-weight="700" fill="#1E563E">✓ 成功就绪：命中参考，同场出题复用</text>
+    </g>
+
+    <!-- Timeout Retry State (48dp Retry) -->
+    <g transform="translate(14, 196)">
+      <rect width="330" height="68" rx="12" fill="#FDF3F4" stroke="#EBBCC2"/>
+      <text x="12" y="25" class="t-font" font-size="13.5" font-weight="700" fill="#8E2430">▲ 超时 / 失败（约 120 秒）</text>
+      <text x="12" y="49" class="t-font" font-size="12" fill="#52505A">可重试，或直接用简历/JD 继续出题</text>
+      <rect x="230" y="10" width="90" height="48" rx="11" fill="#C43E4B"/>
+      <text x="275" y="39" text-anchor="middle" class="t-font" font-size="13.5" font-weight="600" fill="#FFFEFC">重试</text>
+    </g>
+  </g>
+
+  <!-- Section 2: Normal Recording (Purple) vs Error (Red) Rule (>= 12sp) -->
+  <g transform="translate(16, 386)" filter="url(#cardShadowBS4U)">
+    <rect width="358" height="120" rx="18" fill="#FFFEFC" stroke="#E3DED4"/>
+    <text x="16" y="27" class="t-font" font-size="14.5" font-weight="700" fill="#1C1D22">2. 正常录音（紫）vs 异常错误（红）</text>
+
+    <g transform="translate(14, 38)">
+      <rect width="160" height="68" rx="12" fill="#F5F2FA" stroke="#D7CEE8"/>
+      <text x="12" y="26" class="t-font" font-size="13.5" font-weight="700" fill="#463A6D">● 正常录音中</text>
+      <text x="12" y="50" class="t-font" font-size="12" fill="#52505A">紫底波形 · 红仅停键</text>
+    </g>
+    <g transform="translate(184, 38)">
+      <rect width="160" height="68" rx="12" fill="#FDF3F4" stroke="#C43E4B"/>
+      <text x="12" y="26" class="t-font" font-size="13.5" font-weight="700" fill="#8E2430">▲ 麦克风异常</text>
+      <text x="12" y="50" class="t-font" font-size="12" fill="#8E2430">红框三角 · 改打字</text>
+    </g>
+  </g>
+
+  <!-- Section 3: Mock History List, Resume & Delete Confirm (48dp controls, >= 12sp) -->
+  <g transform="translate(16, 518)" filter="url(#cardShadowBS4U)">
+    <rect width="358" height="298" rx="18" fill="#FFFEFC" stroke="#E3DED4"/>
+    <text x="16" y="28" class="t-font" font-size="15" font-weight="700" fill="#1C1D22">3. 模拟历史 · 恢复与删除确认</text>
+
+    <!-- Item 1: Unfinished -->
+    <g transform="translate(14, 42)">
+      <rect width="330" height="114" rx="14" fill="#FAF8F4" stroke="#D7CEE8"/>
+      <text x="12" y="25" class="t-font" font-size="14.5" font-weight="700" fill="#1C1D22">Android 架构模拟（进行中）</text>
+      <text x="12" y="46" class="t-font" font-size="12.5" fill="#52505A">普通话 · 已答 4 / 10 题 · 草稿已保留</text>
+      <g transform="translate(12, 58)">
+        <rect width="186" height="48" rx="11" fill="#22232A"/>
+        <text x="93" y="29" text-anchor="middle" class="t-font" font-size="14" font-weight="600" fill="#FFFEFC">继续作答</text>
+        <rect x="196" y="0" width="110" height="48" rx="11" fill="#FFFEFC" stroke="#EBBCC2"/>
+        <text x="251" y="29" text-anchor="middle" class="t-font" font-size="14" font-weight="600" fill="#C43E4B">删除（确认）</text>
+      </g>
+    </g>
+
+    <!-- Item 2: Scored Report -->
+    <g transform="translate(14, 166)">
+      <rect width="330" height="114" rx="14" fill="#FAF8F4" stroke="#E3DED4"/>
+      <text x="12" y="25" class="t-font" font-size="14.5" font-weight="700" fill="#1C1D22">性能优化模拟 · 84 分（示例）</text>
+      <text x="12" y="46" class="t-font" font-size="12.5" fill="#52505A">普通话 · 10 / 10 题 · 与会议历史隔离</text>
+      <g transform="translate(12, 58)">
+        <rect width="186" height="48" rx="11" fill="#EFEBF7" stroke="#D7CEE8"/>
+        <text x="93" y="29" text-anchor="middle" class="t-font" font-size="14" font-weight="600" fill="#463A6D">查看复盘报告</text>
+        <rect x="196" y="0" width="110" height="48" rx="11" fill="#FFFEFC" stroke="#E3DED4"/>
+        <text x="251" y="29" text-anchor="middle" class="t-font" font-size="14" font-weight="600" fill="#52505A">删除</text>
+      </g>
+    </g>
+  </g>
+
+  <rect x="135" y="830" width="120" height="4" rx="2" fill="#B5AFA3"/>
+</svg>

@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+  <defs>
+    <filter id="overlayShadowBS3U" x="-6%" y="-6%" width="112%" height="118%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#1C1D22" flood-opacity="0.24"/>
+    </filter>
+    <style>
+      .t-font { font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif; }
+      .m-font { font-family: 'JetBrains Mono', 'SF Mono', Consolas, monospace; }
+    </style>
+  </defs>
+
+  <!-- Simulated Muted Meeting App Canvas -->
+  <rect width="390" height="844" fill="#DDD8CE"/>
+  <rect x="16" y="106" width="174" height="118" rx="14" fill="#C4BEB2" opacity="0.55"/>
+  <rect x="200" y="106" width="174" height="118" rx="14" fill="#C4BEB2" opacity="0.45"/>
+  <rect x="16" y="238" width="358" height="200" rx="14" fill="#C4BEB2" opacity="0.35"/>
+  <rect x="16" y="454" width="358" height="350" rx="14" fill="#C4BEB2" opacity="0.45"/>
+
+  <!-- Status Bar -->
+  <text x="24" y="29" class="t-font" font-size="14" font-weight="600" fill="#1C1D22">9:41</text>
+  <g transform="translate(302, 16)" fill="#1C1D22">
+    <rect x="0" y="9" width="3" height="5" rx="1"/><rect x="5" y="6" width="3" height="8" rx="1"/>
+    <rect x="10" y="3" width="3" height="11" rx="1"/><rect x="15" y="0" width="3" height="14" rx="1"/>
+    <path d="M24 5.5 C27 2.8 32 2.8 35 5.5" fill="none" stroke="#1C1D22" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="29.5" cy="11.5" r="1.4"/>
+    <rect x="41" y="2.5" width="22" height="11" rx="3" fill="none" stroke="#1C1D22" stroke-width="1.4"/>
+    <rect x="43" y="4.5" width="16" height="7" rx="1.5"/>
+  </g>
+
+  <!-- Sheet Header (48dp) -->
+  <g transform="translate(16, 46)">
+    <rect width="358" height="48" rx="14" fill="#FFFEFC" stroke="#D9D3C7"/>
+    <text x="16" y="29.5" class="t-font" font-size="15.5" font-weight="700" fill="#1C1D22">悬浮窗四形态（含暂停后恢复）</text>
+  </g>
+
+  <!-- MODE 1: Collapsed Floating Pill (48dp height) -->
+  <text x="18" y="116" class="t-font" font-size="12.5" font-weight="700" fill="#3B3A42">1. 收起胶囊态（48dp，贴边可拖不遮挡会议）</text>
+  <g transform="translate(16, 126)" filter="url(#overlayShadowBS3U)">
+    <rect width="276" height="48" rx="24" fill="#1E1D24" fill-opacity="0.88" stroke="#C4B5FD" stroke-opacity="0.5"/>
+    <g transform="translate(18, 16)" fill="none" stroke="#C4B5FD" stroke-width="1.8" stroke-linecap="round"><path d="M1 6v4M5 3v10M9 5v6"/></g>
+    <text x="38" y="29" class="t-font" font-size="13.5" font-weight="600" fill="#FFFFFF">建议回答 · 收音中</text>
+    <rect x="192" y="4" width="78" height="40" rx="20" fill="#625492"/>
+    <text x="231" y="29" text-anchor="middle" class="t-font" font-size="13.5" font-weight="700" fill="#FFFFFF">展开</text>
+  </g>
+
+  <!-- MODE 2: Paused Answer Updates + Explicit Resume + Small-Size Stop (FIX #2!) -->
+  <text x="18" y="198" class="t-font" font-size="12.5" font-weight="700" fill="#3B3A42">2. 小尺寸已暂停答案更新态（支持一键恢复/停止）</text>
+  <g transform="translate(16, 208)" filter="url(#overlayShadowBS3U)">
+    <rect width="310" height="162" rx="16" fill="#1E1D24" fill-opacity="0.88" stroke="#E7C89E" stroke-opacity="0.7" stroke-width="1.3"/>
+    <!-- Paused Banner (Clear State) -->
+    <rect x="10" y="10" width="290" height="32" rx="9" fill="#FBF1E4" fill-opacity="0.18" stroke="#E7C89E" stroke-opacity="0.5"/>
+    <text x="20" y="30" class="t-font" font-size="12.5" font-weight="700" fill="#FDE68A">‖ 已暂停答案更新（收音仍在继续）</text>
+
+    <!-- Frozen Content Preview -->
+    <text x="14" y="66" class="t-font" font-size="13.5" font-weight="600" fill="#FFFFFF">结论：定位高频重组边界，下沉读取</text>
+    <text x="14" y="88" class="t-font" font-size="12.5" fill="#D4D0DE">已冻结当前画面 · 底部有新答案待查看</text>
+
+    <!-- 48dp Explicit Resume & Stop Controls Even in Small Size! -->
+    <g transform="translate(10, 104)">
+      <rect width="154" height="48" rx="12" fill="#625492"/>
+      <text x="77" y="29" text-anchor="middle" class="t-font" font-size="14" font-weight="700" fill="#FFFFFF">恢复答案更新</text>
+
+      <rect x="164" y="0" width="126" height="48" rx="12" fill="#C43E4B" fill-opacity="0.88"/>
+      <text x="227" y="29" text-anchor="middle" class="t-font" font-size="13.5" font-weight="700" fill="#FFFFFF">停止生成</text>
+    </g>
+  </g>
+
+  <!-- MODE 3: Content-First Expanded State (Auto-Height with Max Cap) -->
+  <text x="18" y="394" class="t-font" font-size="12.5" font-weight="700" fill="#3B3A42">3. 内容优先展开态（调节折叠 · 自动增高有上限）</text>
+  <g transform="translate(16, 404)" filter="url(#overlayShadowBS3U)">
+    <rect width="358" height="176" rx="18" fill="#1E1D24" fill-opacity="0.82" stroke="#C4B5FD" stroke-opacity="0.55"/>
+    <g transform="translate(10, 8)">
+      <rect width="136" height="48" rx="12" fill="#FFFFFF" fill-opacity="0.16"/>
+      <text x="68" y="29" text-anchor="middle" class="t-font" font-size="13" font-weight="700" fill="#FFFFFF">暂停答案更新</text>
+
+      <rect x="144" y="0" width="92" height="48" rx="12" fill="#625492"/>
+      <text x="190" y="29" text-anchor="middle" class="t-font" font-size="13.5" font-weight="600" fill="#FFFFFF">调整</text>
+
+      <rect x="244" y="0" width="94" height="48" rx="12" fill="#FFFFFF" fill-opacity="0.16"/>
+      <text x="291" y="29" text-anchor="middle" class="t-font" font-size="13.5" font-weight="600" fill="#FFFFFF">收起</text>
+    </g>
+    <line x1="12" y1="64" x2="346" y2="64" stroke="#FFFFFF" stroke-opacity="0.16"/>
+    <text x="14" y="88" class="t-font" font-size="14" font-weight="700" fill="#DDD6FE">结论：下沉状态读取 + 稳定参数</text>
+    <text x="14" y="112" class="t-font" font-size="13.5" fill="#FFFFFF">1. 滚动改 Lambda 读取  2. @Immutable</text>
+    <rect x="14" y="124" width="320" height="34" rx="8" fill="#131218" fill-opacity="0.92"/>
+    <text x="24" y="146" class="m-font" font-size="12" fill="#C4B5FD">derivedStateOf { idx &gt; 2 }</text>
+  </g>
+
+  <!-- MODE 4: On-Demand Adjust Panel (Background-Only Opacity, 48dp Controls) -->
+  <text x="18" y="604" class="t-font" font-size="12.5" font-weight="700" fill="#3B3A42">4. 按需展开调节面板（仅背景透明，文字恒定 100%）</text>
+  <g transform="translate(16, 614)" filter="url(#overlayShadowBS3U)">
+    <rect width="358" height="202" rx="18" fill="#1E1D24" fill-opacity="0.72" stroke="#DDD6FE" stroke-opacity="0.65" stroke-width="1.2"/>
+    <text x="16" y="30" class="t-font" font-size="14" font-weight="700" fill="#FFFFFF">背景透明度（不影响文字）</text>
+    <text x="342" y="30" text-anchor="end" class="t-font" font-size="14" font-weight="700" fill="#DDD6FE">72%</text>
+    <rect x="16" y="42" width="326" height="8" rx="4" fill="#FFFFFF" fill-opacity="0.22"/>
+    <rect x="16" y="42" width="210" height="8" rx="4" fill="#B6A6E8"/>
+    <circle cx="226" cy="46" r="9" fill="#FFFFFF"/>
+
+    <text x="16" y="84" class="t-font" font-size="14" font-weight="700" fill="#FFFFFF">悬浮窗宽度（可拖动缩放）</text>
+    <text x="342" y="84" text-anchor="end" class="t-font" font-size="14" font-weight="700" fill="#DDD6FE">330 dp</text>
+    <rect x="16" y="96" width="326" height="8" rx="4" fill="#FFFFFF" fill-opacity="0.22"/>
+    <rect x="16" y="96" width="248" height="8" rx="4" fill="#B6A6E8"/>
+    <circle cx="264" cy="100" r="9" fill="#FFFFFF"/>
+
+    <!-- 48dp Toggle & Reset -->
+    <g transform="translate(16, 134)">
+      <rect width="194" height="48" rx="12" fill="#625492" fill-opacity="0.82" stroke="#DDD6FE" stroke-opacity="0.5"/>
+      <text x="97" y="29" text-anchor="middle" class="t-font" font-size="13.5" font-weight="600" fill="#FFFFFF">自动增高：开（上限55%）</text>
+
+      <rect x="204" y="0" width="122" height="48" rx="12" fill="#FFFFFF" fill-opacity="0.18"/>
+      <text x="265" y="29" text-anchor="middle" class="t-font" font-size="13.5" font-weight="600" fill="#FFFFFF">恢复默认</text>
+    </g>
+  </g>
+
+  <rect x="135" y="830" width="120" height="4" rx="2" fill="#8C867B"/>
+</svg>

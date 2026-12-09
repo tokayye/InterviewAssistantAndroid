@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+  <defs>
+    <filter id="cardShadowBS7" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="2" stdDeviation="5" flood-color="#2C261E" flood-opacity="0.06"/>
+    </filter>
+    <style>
+      .t-font { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Noto Sans SC', sans-serif; }
+    </style>
+  </defs>
+
+  <rect width="390" height="844" fill="#F6F4EF"/>
+
+  <!-- Status Bar -->
+  <text x="24" y="29" class="t-font" font-size="14" font-weight="600" fill="#1C1D22">9:41</text>
+  <g transform="translate(302, 16)" fill="#1C1D22">
+    <rect x="0" y="9" width="3" height="5" rx="1"/><rect x="5" y="6" width="3" height="8" rx="1"/><rect x="10" y="3" width="3" height="11" rx="1"/><rect x="15" y="0" width="3" height="14" rx="1"/>
+    <path d="M24 5.5 C27 2.8 32 2.8 35 5.5" fill="none" stroke="#1C1D22" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M26.5 8.5 C28.2 7 30.8 7 32.5 8.5" fill="none" stroke="#1C1D22" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="29.5" cy="11.5" r="1.4"/>
+    <rect x="41" y="2.5" width="22" height="11" rx="3" fill="none" stroke="#1C1D22" stroke-width="1.4"/><rect x="43" y="4.5" width="16" height="7" rx="1.5"/><rect x="64" y="5.5" width="2" height="5" rx="1"/>
+  </g>
+
+  <!-- Large Font (1.3x) + English + Compact Width Header -->
+  <g transform="translate(16, 46)">
+    <path d="M10 14 L4 21 L10 28" fill="none" stroke="#625492" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="18" y="27" class="t-font" font-size="16" font-weight="600" fill="#625492">Back</text>
+    <rect x="218" y="6" width="140" height="28" rx="14" fill="#EFEBF7"/>
+    <text x="288" y="24.5" text-anchor="middle" class="t-font" font-size="12" font-weight="700" fill="#463A6D">EN · 1.3x Font</text>
+  </g>
+
+  <!-- Wrapping Large Title (Never truncated on narrow screens) -->
+  <text x="16" y="108" class="t-font" font-size="20" font-weight="700" fill="#1C1D22">Question 3 of 10 · Answering</text>
+  <text x="16" y="130" class="t-font" font-size="13.5" fill="#52505A">360dp compact width · IME safe · Design state</text>
+
+  <!-- Compact Question Card (1.3x font readable multi-line) -->
+  <g transform="translate(16, 144)" filter="url(#cardShadowBS7)">
+    <rect width="358" height="116" rx="18" fill="#FFFEFC" stroke="#E3DED4"/>
+    <rect x="0" y="16" width="4" height="84" rx="2" fill="#625492"/>
+    <rect x="16" y="12" width="94" height="26" rx="13" fill="#EFEBF7"/>
+    <text x="63" y="29" text-anchor="middle" class="t-font" font-size="12.5" font-weight="700" fill="#463A6D">Technical</text>
+    <text x="16" y="60" class="t-font" font-size="16" font-weight="600" fill="#1C1D22">How do you design idempotent</text>
+    <text x="16" y="83" class="t-font" font-size="16" font-weight="600" fill="#1C1D22">retries &amp; offline caching on</text>
+    <text x="16" y="105" class="t-font" font-size="16" font-weight="600" fill="#1C1D22">unreliable mobile networks?</text>
+  </g>
+
+  <!-- Answer Draft Card (Stays fully visible above IME keyboard!) -->
+  <g transform="translate(16, 272)" filter="url(#cardShadowBS7)">
+    <rect width="358" height="236" rx="18" fill="#FFFEFC" stroke="#625492" stroke-width="1.3"/>
+    <text x="16" y="28" class="t-font" font-size="16" font-weight="700" fill="#1C1D22">Your Answer Draft</text>
+    <text x="342" y="28" text-anchor="end" class="t-font" font-size="13" font-weight="600" fill="#625492">182 chars</text>
+
+    <!-- Active Focused Input Box -->
+    <g transform="translate(14, 40)">
+      <rect width="330" height="118" rx="12" fill="#FAF8F4" stroke="#625492" stroke-width="1.4"/>
+      <text x="12" y="26" class="t-font" font-size="15.5" fill="#1C1D22">First, separate read vs write</text>
+      <text x="12" y="49" class="t-font" font-size="15.5" fill="#1C1D22">idempotency keys, apply jittered</text>
+      <text x="12" y="72" class="t-font" font-size="15.5" fill="#1C1D22">exponential backoff, and serve</text>
+      <text x="12" y="95" class="t-font" font-size="15.5" fill="#1C1D22">Room snapshots offline|</text>
+      <!-- Blinking Cursor -->
+      <rect x="188" y="80" width="2" height="18" fill="#625492"/>
+    </g>
+
+    <!-- Auto-wrapping / Safe-Width Sticky Toolbar Above Keyboard (48px height) -->
+    <g transform="translate(14, 170)">
+      <rect width="144" height="48" rx="12" fill="#EFEBF7" stroke="#D7CEE8"/>
+      <text x="72" y="29" text-anchor="middle" class="t-font" font-size="14" font-weight="700" fill="#463A6D">Voice Dictate</text>
+
+      <rect x="154" y="0" width="176" height="48" rx="12" fill="#22232A"/>
+      <text x="242" y="29" text-anchor="middle" class="t-font" font-size="14" font-weight="700" fill="#FFFEFC">Confirm &amp; Next</text>
+    </g>
+  </g>
+
+  <!-- IME Safe Padding Indicator Strip -->
+  <g transform="translate(16, 518)">
+    <rect width="358" height="34" rx="10" fill="#E8F3EE" stroke="#A6D4BD"/>
+    <text x="179" y="21.5" text-anchor="middle" class="t-font" font-size="12.5" font-weight="600" fill="#1E563E">imePadding()：输入框与主按钮不被键盘遮挡</text>
+  </g>
+
+  <!-- Simulated Android Soft Keyboard (IME) -->
+  <g transform="translate(0, 560)">
+    <rect width="390" height="284" fill="#E3DFD7"/>
+    <!-- Suggestion Strip -->
+    <rect width="390" height="38" fill="#ECE8E0"/>
+    <text x="65" y="24" text-anchor="middle" class="t-font" font-size="13.5" fill="#1C1D22">offline</text>
+    <line x1="130" y1="8" x2="130" y2="30" stroke="#D4CEC2"/>
+    <text x="195" y="24" text-anchor="middle" class="t-font" font-size="13.5" font-weight="600" fill="#1C1D22">snapshots</text>
+    <line x1="260" y1="8" x2="260" y2="30" stroke="#D4CEC2"/>
+    <text x="325" y="24" text-anchor="middle" class="t-font" font-size="13.5" fill="#1C1D22">retry</text>
+
+    <!-- Row 1 Keys -->
+    <g transform="translate(6, 48)" class="t-font" font-size="15" font-weight="500" fill="#1C1D22">
+      <rect x="0" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="16.5" y="28" text-anchor="middle">q</text>
+      <rect x="38" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="54.5" y="28" text-anchor="middle">w</text>
+      <rect x="76" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="92.5" y="28" text-anchor="middle">e</text>
+      <rect x="114" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="130.5" y="28" text-anchor="middle">r</text>
+      <rect x="152" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="168.5" y="28" text-anchor="middle">t</text>
+      <rect x="190" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="206.5" y="28" text-anchor="middle">y</text>
+      <rect x="228" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="244.5" y="28" text-anchor="middle">u</text>
+      <rect x="266" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="282.5" y="28" text-anchor="middle">i</text>
+      <rect x="304" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="320.5" y="28" text-anchor="middle">o</text>
+      <rect x="342" y="0" width="36" height="44" rx="7" fill="#FFFEFC"/><text x="360" y="28" text-anchor="middle">p</text>
+    </g>
+
+    <!-- Row 2 Keys -->
+    <g transform="translate(24, 100)" class="t-font" font-size="15" font-weight="500" fill="#1C1D22">
+      <rect x="0" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="16.5" y="28" text-anchor="middle">a</text>
+      <rect x="38" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="54.5" y="28" text-anchor="middle">s</text>
+      <rect x="76" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="92.5" y="28" text-anchor="middle">d</text>
+      <rect x="114" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="130.5" y="28" text-anchor="middle">f</text>
+      <rect x="152" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="168.5" y="28" text-anchor="middle">g</text>
+      <rect x="190" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="206.5" y="28" text-anchor="middle">h</text>
+      <rect x="228" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="244.5" y="28" text-anchor="middle">j</text>
+      <rect x="266" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="282.5" y="28" text-anchor="middle">k</text>
+      <rect x="304" y="0" width="38" height="44" rx="7" fill="#FFFEFC"/><text x="323" y="28" text-anchor="middle">l</text>
+    </g>
+
+    <!-- Row 3 Keys -->
+    <g transform="translate(6, 152)" class="t-font" font-size="15" font-weight="500" fill="#1C1D22">
+      <rect x="0" y="0" width="48" height="44" rx="7" fill="#D4CEC2"/><text x="24" y="28" text-anchor="middle" font-size="12">Shift</text>
+      <rect x="54" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="70.5" y="28" text-anchor="middle">z</text>
+      <rect x="92" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="108.5" y="28" text-anchor="middle">x</text>
+      <rect x="130" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="146.5" y="28" text-anchor="middle">c</text>
+      <rect x="168" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="184.5" y="28" text-anchor="middle">v</text>
+      <rect x="206" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="222.5" y="28" text-anchor="middle">b</text>
+      <rect x="244" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="260.5" y="28" text-anchor="middle">n</text>
+      <rect x="282" y="0" width="33" height="44" rx="7" fill="#FFFEFC"/><text x="298.5" y="28" text-anchor="middle">m</text>
+      <rect x="321" y="0" width="57" height="44" rx="7" fill="#D4CEC2"/><text x="349.5" y="28" text-anchor="middle" font-size="12">Del</text>
+    </g>
+
+    <!-- Row 4 Space & Done -->
+    <g transform="translate(6, 204)" class="t-font" font-size="13" font-weight="600" fill="#1C1D22">
+      <rect x="0" y="0" width="66" height="44" rx="7" fill="#D4CEC2"/><text x="33" y="27" text-anchor="middle">?123</text>
+      <rect x="72" y="0" width="224" height="44" rx="7" fill="#FFFEFC"/><text x="184" y="27" text-anchor="middle" fill="#716E78">English (US)</text>
+      <rect x="302" y="0" width="76" height="44" rx="7" fill="#22232A"/><text x="340" y="27" text-anchor="middle" fill="#FFFEFC">Done</text>
+    </g>
+
+    <rect x="135" y="268" width="120" height="4" rx="2" fill="#8C867B"/>
+  </g>
+</svg>

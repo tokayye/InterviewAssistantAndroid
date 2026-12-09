@@ -1,0 +1,350 @@
+{
+  "schemaVersion": 1,
+  "snapshotTimeUtc": "2026-12-09T08:43:14.117Z",
+  "reviewStatus": "awaiting_design_review",
+  "sourceDescription": "Final B-design artifacts present on disk; source directory is excluded from PR.",
+  "sourceSha256Note": "SHA-256 recorded for each exact copied source file; rendered PNGs identify the matching snapshot SVG as source.",
+  "generatedPngRenderer": "@resvg/resvg-js (local renderer)",
+  "files": [
+    {
+      "source": "B-UI-review-requirements.md",
+      "path": "B-UI-review-requirements.md",
+      "sha256": "d334f8fefe7f8962034638da7bae564604ee8fd46428552dba2f5d921569d51c",
+      "sizeBytes": 3630,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "UI-REQUIREMENTS-FINAL.md",
+      "path": "UI-REQUIREMENTS-FINAL.md",
+      "sha256": "7d351018e134ac5d5c0918336af6ba30c409f33e518f444f20ee9029f19d2e17",
+      "sizeBytes": 6792,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "UI-ACCEPTANCE-MATRIX.md",
+      "path": "UI-ACCEPTANCE-MATRIX.md",
+      "sourceSha256": "e48dc603379fa4c8b98318e000b80216fa6510bd09bc04758a459717f7b24bb5",
+      "sha256": "0fe48ab4df0e8eccc8399104d6dbcd06f7007b7df1e1e3f8502a3c0777547f98",
+      "sourceSizeBytes": 4733,
+      "sourceModifiedAtUtc": "2026-12-09T08:16:38.739Z",
+      "adaptedInSnapshot": true,
+      "snapshotSizeBytes": 4866,
+      "sizeBytes": 4866
+    },
+    {
+      "source": "DESIGN-TOKENS.md",
+      "path": "DESIGN-TOKENS.md",
+      "sha256": "e430b4ef4767e380b8f7026dc98b0b2d78ef60b32091b0f2961b9b2872c51af8",
+      "sizeBytes": 4779,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b-board.svg",
+      "path": "scheme-b-board.svg",
+      "sha256": "423e6c6e11ac4d54532bd670d510df24125f86ab8d4ee582e403fde9079d9387",
+      "sizeBytes": 55114,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b-revised-board.svg",
+      "path": "scheme-b-revised-board.svg",
+      "sha256": "8578b3c4e4d3df53d433b5f8d091944f3545598c331bebb42dd3dc69187cc063",
+      "sizeBytes": 31211,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b-states-board.svg",
+      "path": "scheme-b-states-board.svg",
+      "sha256": "2f4944fe14c29d340dfa0085b8ad1bae40ce34c475b9ac6c9ab681ab02928200",
+      "sizeBytes": 67392,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b/01-home.svg",
+      "path": "scheme-b/01-home.svg",
+      "sha256": "bd6392cac779f174356bff7cb67ddd0b3b69f7831e6a905d2b351690a16ee46e",
+      "sizeBytes": 8839,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b/02-materials-ocr.svg",
+      "path": "scheme-b/02-materials-ocr.svg",
+      "sha256": "a9c5ed0f79f9d25fcdf21b053ebaf9ff1157992477d4247da3e8b9453de03a28",
+      "sizeBytes": 6812,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b/03-live-overlay.svg",
+      "path": "scheme-b/03-live-overlay.svg",
+      "sha256": "c97087e1cd2c9568f6f6bbc732b81b8fc2c4574a4e89dc9d85a7042b7a509899",
+      "sizeBytes": 10325,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b/04-mock-setup.svg",
+      "path": "scheme-b/04-mock-setup.svg",
+      "sha256": "f59594548865a07767b868f64ba4b72d08f1df55f4df5643963210cdebb6c9da",
+      "sizeBytes": 7731,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b/05-mock-answering.svg",
+      "path": "scheme-b/05-mock-answering.svg",
+      "sha256": "9bbc7cb5f87a81b4c5abc30a108cf0ce6f104b1a905748a51f64ce2e74009831",
+      "sizeBytes": 9193,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b/06-model-picker.svg",
+      "path": "scheme-b/06-model-picker.svg",
+      "sha256": "1040cda6934f4e9143064a5c2bb4b4039e8ea026350e88a4755be09b136a6369",
+      "sizeBytes": 7660,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b-states/01-onboarding-errors.svg",
+      "path": "scheme-b-states/01-onboarding-errors.svg",
+      "sha256": "dbaeb6f9abd76517511d0513877aeb39fcdd9cf71e7ff2b68b24b7ea4a11b334",
+      "sizeBytes": 7805,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b-states/02-live-states-scroll.svg",
+      "path": "scheme-b-states/02-live-states-scroll.svg",
+      "sha256": "896ff62249c55cbfbb633330d75512c04eb49cd92e1e1cbb5dd0f82da3b539ff",
+      "sizeBytes": 8571,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b-states/03-overlay-modes.svg",
+      "path": "scheme-b-states/03-overlay-modes.svg",
+      "sha256": "b9352415bdd3c8f35e0b48880ab8defcaecbf63fa941055115a6807a372c6ae0",
+      "sizeBytes": 8242,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b-states/04-mock-rag-history.svg",
+      "path": "scheme-b-states/04-mock-rag-history.svg",
+      "sha256": "6f4cd504b274e8132c533d4f8ab67e6d92dccd0f1650c30b6fbd63068dca0c21",
+      "sizeBytes": 7281,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b-states/05-mock-report.svg",
+      "path": "scheme-b-states/05-mock-report.svg",
+      "sha256": "f9408e08d46234f8ffef7f09921d94a0295a50d64f2f6bf5a29a31ea9c2da57d",
+      "sizeBytes": 6434,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b-states/06-model-config-states.svg",
+      "path": "scheme-b-states/06-model-config-states.svg",
+      "sha256": "77d1c7f55693d6b06849d1cfab887a2ed816105a125155a19edad97a7998b62d",
+      "sizeBytes": 7062,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b-states/07-en-largefont-ime.svg",
+      "path": "scheme-b-states/07-en-largefont-ime.svg",
+      "sha256": "aa54043b33d186d5c435d4145931e721a379e7fa0955a6e9f14a157a896353be",
+      "sizeBytes": 10450,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b-states/08-model-asr-tab.svg",
+      "path": "scheme-b-states/08-model-asr-tab.svg",
+      "sha256": "c9d2beda4c83194a2f877e96ff5274f978a9208cb78d20c22da9f98903cfd39c",
+      "sizeBytes": 7032,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b-board.svg [rendered from snapshot SVG]",
+      "path": "scheme-b-board.png",
+      "sha256": "3347c307667f752acde2dd06cdda44db4231759e5319d270570696301a59e751",
+      "sizeBytes": 572215,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b-revised-board.svg [rendered from snapshot SVG]",
+      "path": "scheme-b-revised-board.png",
+      "sha256": "89aba31cf71fa4630523f1fa367a612c2eafed58a506b8a1e3b0f08a05326674",
+      "sizeBytes": 322510,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b-states-board.svg [rendered from snapshot SVG]",
+      "path": "scheme-b-states-board.png",
+      "sha256": "3f738a35fc14a4e927ccb96bda5b6b3cd0641dcc4265aebf8d0d3294469efb13",
+      "sizeBytes": 765783,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b/01-home.svg [rendered from snapshot SVG]",
+      "path": "scheme-b/01-home.png",
+      "sha256": "1a1f63202528c58e51a75186a9a13cc4b3acc91ffd78430828c43e0fcb995af3",
+      "sizeBytes": 62971,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b/02-materials-ocr.svg [rendered from snapshot SVG]",
+      "path": "scheme-b/02-materials-ocr.png",
+      "sha256": "56780ed6cc1e356ee457cd561956736a5323a38e5b26d869e4cd26b454526514",
+      "sizeBytes": 69240,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b/03-live-overlay.svg [rendered from snapshot SVG]",
+      "path": "scheme-b/03-live-overlay.png",
+      "sha256": "3ed78cc58ef68602cc77e03381d801f42e51119699c003baf194dc563d410db1",
+      "sizeBytes": 84681,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b/04-mock-setup.svg [rendered from snapshot SVG]",
+      "path": "scheme-b/04-mock-setup.png",
+      "sha256": "c0a14d3431cbc77810ae010a60a256fe9f4af523b8b8d4dc169de481778d70a3",
+      "sizeBytes": 64284,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b/05-mock-answering.svg [rendered from snapshot SVG]",
+      "path": "scheme-b/05-mock-answering.png",
+      "sha256": "08c93377e1457b2bf15dac01bdf4b3ed10869b4a30ab3e09bea373bdde270bc5",
+      "sizeBytes": 68346,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b/06-model-picker.svg [rendered from snapshot SVG]",
+      "path": "scheme-b/06-model-picker.png",
+      "sha256": "505410c15ed10949ecbce06f481ac0a656011bee8d96d616a483e2be744916bb",
+      "sizeBytes": 68744,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b-states/01-onboarding-errors.svg [rendered from snapshot SVG]",
+      "path": "scheme-b-states/01-onboarding-errors.png",
+      "sha256": "050a0341ab210e0e04ac120340344d5506b80ec0f0819cd9e19cccfc0e19cfbe",
+      "sizeBytes": 81830,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b-states/02-live-states-scroll.svg [rendered from snapshot SVG]",
+      "path": "scheme-b-states/02-live-states-scroll.png",
+      "sha256": "3164bdcebc014a12784962cb7856d4773a38f0ae5638f4eac8514ee6fd625f0c",
+      "sizeBytes": 72574,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b-states/03-overlay-modes.svg [rendered from snapshot SVG]",
+      "path": "scheme-b-states/03-overlay-modes.png",
+      "sha256": "fd5e2d92d37010d6763b1fb3a4a6acceef7be36a25fd88debe0ed1cfbb039c11",
+      "sizeBytes": 98542,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b-states/04-mock-rag-history.svg [rendered from snapshot SVG]",
+      "path": "scheme-b-states/04-mock-rag-history.png",
+      "sha256": "b1c4011a7ebebe2c8b67b874834ca536b1af4e4c46f882e7c17ed3b124d75df0",
+      "sizeBytes": 72108,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b-states/05-mock-report.svg [rendered from snapshot SVG]",
+      "path": "scheme-b-states/05-mock-report.png",
+      "sha256": "c7da84139293781c4649a1ab4e3b17ebf2e5e4dab7e8307c3f600792d7d66bf9",
+      "sizeBytes": 70363,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b-states/06-model-config-states.svg [rendered from snapshot SVG]",
+      "path": "scheme-b-states/06-model-config-states.png",
+      "sha256": "48e7cba858ada1af7b3d1dd1e795e40b3b34c35d9c37a3767284afd43000c828",
+      "sizeBytes": 70137,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b-states/07-en-largefont-ime.svg [rendered from snapshot SVG]",
+      "path": "scheme-b-states/07-en-largefont-ime.png",
+      "sha256": "0b1c617cfea916de944b563c5d0cb80118460ec0226fd5f6d9e671394f18c05b",
+      "sizeBytes": 58770,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "scheme-b-states/08-model-asr-tab.svg [rendered from snapshot SVG]",
+      "path": "scheme-b-states/08-model-asr-tab.png",
+      "sha256": "e7fd4a701ef355dee915e4b31f9cb4d03427cdcd52b1399c1f70665fa6f4dd3d",
+      "sizeBytes": 70396,
+      "generatedPngRenderer": "@resvg/resvg-js",
+      "snapshotAdaptations": "B-only index with relative paths; acceptance-matrix file names normalized to explicit B paths; current SVGs rendered to PNG previews."
+    },
+    {
+      "source": "FINAL-DESIGN-INDEX.md",
+      "path": "FINAL-DESIGN-INDEX.md",
+      "sourceSha256": "3ffe32fea5a0f8eb5a9aa02109072454bb1e23fc9e847d5219d87f7a8a432050",
+      "sha256": "5b0648cadc1c1078751dd8361a9bf05380541529977866f4b2e582b86ec983ed",
+      "sourceSizeBytes": 7348,
+      "sourceModifiedAtUtc": "2026-12-09T08:16:38.531Z",
+      "adaptedInSnapshot": true,
+      "snapshotSizeBytes": 3810,
+      "sizeBytes": 3810
+    },
+    {
+      "path": "README.md",
+      "source": "created-for-repository-snapshot",
+      "sha256": "ce8178e8395fb508f258cdca3510268f521e44d27481f01a48f9dc0d3fd6f95d",
+      "snapshotSizeBytes": 1050,
+      "generatedForSnapshot": true,
+      "sizeBytes": 1050
+    }
+  ],
+  "finalIndexSource": {
+    "sourcePath": "FINAL-DESIGN-INDEX.md",
+    "sourceSha256": "3ffe32fea5a0f8eb5a9aa02109072454bb1e23fc9e847d5219d87f7a8a432050",
+    "sourceBytes": 7348,
+    "sourceModifiedAtUtc": "2026-12-09T08:16:38.531Z",
+    "repositorySnapshotPath": "FINAL-DESIGN-INDEX.md",
+    "repositorySnapshotAdapted": true
+  },
+  "pngRenderer": "@resvg/resvg-js (local renderer; no project dependency added)",
+  "adaptations": [
+    "Final design index is B-only and uses repository-relative paths.",
+    "Acceptance-matrix design evidence references were normalized to explicit B file paths.",
+    "All PNG previews were regenerated from the corresponding current snapshot SVG."
+  ]
+}

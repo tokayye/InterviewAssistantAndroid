@@ -40,6 +40,17 @@
 
 面试时不用再手忙脚乱记问题：手机采集会议播放音频 → 实时转写成问题 → 结合你的简历与岗位 JD 生成可编辑的建议回答，悬浮窗里随时看、随时改。资料与悬浮窗都在手机本机管理；语音识别和 AI 回答使用你自行配置的服务凭证。
 
+## 🎨 B 方案 UI 设计稿（仅设计，未实现）
+
+本次 PR 提供待设计审核的 B 方案图稿与需求文档，**尚未进入 App 实现**。下图为六个核心页面的总览；需求矩阵中的交互、无障碍、后台行为和真实设备验收均未验证。
+
+[![B 方案 UI 主总览板](docs/design/ui-b/scheme-b-board.png)](docs/design/ui-b/FINAL-DESIGN-INDEX.md)
+
+- [打开 B 方案设计索引与全部页面 PNG/SVG](docs/design/ui-b/FINAL-DESIGN-INDEX.md)：含 6 个核心页面、8 个补充状态页面及 3 张总览板。
+- [设计需求规范](docs/design/ui-b/UI-REQUIREMENTS-FINAL.md) · [验收追踪矩阵](docs/design/ui-b/UI-ACCEPTANCE-MATRIX.md) · [设计变量](docs/design/ui-b/DESIGN-TOKENS.md)
+- 图中的模型名称和个人/岗位/项目内容均为合成示例；接口地址为示例地址。后台行为与服务能力以未来真实实现及供应商配置为准。
+- [本次快照来源与 SHA-256 清单](docs/design/ui-b/SNAPSHOT-MANIFEST.json)。
+
 ## 🚀 功能亮点
 
 - 🎧 **手机端采集会议音频**：Android 11 及以上可通过内置无线 ADB 配对并在手机上启动采集，无需电脑 ADB 桥接或 Shizuku；Shizuku 可作为显式备用。Android 10 仍可使用应用的基础功能。
