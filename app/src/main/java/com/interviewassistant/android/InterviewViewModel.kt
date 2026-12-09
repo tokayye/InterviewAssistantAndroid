@@ -102,6 +102,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                         contextHints = normalizationHints(),
                         isGenerating = { mutable.value.generating },
                         canSubmit = { mutable.value.answerError.isBlank() },
+                        vocabularyEntries = technicalVocabulary().activeEntries(),
                         submitAnswer = ::startAnswer,
                     )
                     mutable.value = mutable.value.copy(queuedQuestions = questions.size)
@@ -263,8 +264,11 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             .joinToString(" ")
     }
 
+    private fun technicalVocabulary(): TechnicalVocabularyController =
+        getApplication<InterviewApplication>().technicalVocabularyController
+
     internal fun correctedFinalized(transcript: TranscriptState): List<String> =
-        transcript.finalized.map { normalizeTechnicalTerms(it, normalizationHints()) }
+        transcript.finalized.map { normalizeTechnicalTerms(it, normalizationHints(), technicalVocabulary().activeEntries()) }
 
     fun setJd(value: String) {
         mutable.value = mutable.value.copy(jd = value)
@@ -573,7 +577,12 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             questions.enqueue(latest)
             mutable.value = mutable.value.copy(pipelineStage = AssistPipelineStage.ANSWER_PENDING)
         } else {
-            questions.collectCorrected(transcript.finalized, transcript.finalizedCount, normalizationHints())
+            questions.collectCorrected(
+                transcript.finalized,
+                transcript.finalizedCount,
+                normalizationHints(),
+                technicalVocabulary().activeEntries(),
+            )
         }
         if (questions.size == 0 && !mutable.value.generating) {
             val typed = mutable.value.question.trim()

@@ -69,7 +69,9 @@ val result: TechnicalVocabularyCorrectionResult =
 // result.matches        -> 每条替换的原文片段、规范词、匹配依据与语境证据
 ```
 
-如需兼容保留现有 `normalizeTechnicalTerms` 规则，也可使用：
+准备页“本地技术词库”入口使用应用级共享 controller；实时转写 collector 对提交给答案队列的文本副本应用启用词条与 legacy `normalizeTechnicalTerms` 规则。`TranscriptState.finalized` 保持 ASR 原文不变；从简历、JD、项目材料提取的候选需要用户显式确认后才参与纠错。
+
+独立调用时，如需兼容保留现有 `normalizeTechnicalTerms` 规则，也可使用：
 
 ```kotlin
 val result = TechnicalVocabularyIntegration.normalizeWithOptionalLegacy(
@@ -82,6 +84,5 @@ val result = TechnicalVocabularyIntegration.normalizeWithOptionalLegacy(
 
 ## 5. 已知限制
 
-1. **尚未接入主界面与实时转写管线**：本分支刻意保持独立可编译、可单测状态，等待 OpenCode 完成实时自动提交修复后统一接线。
-2. **非模型级热词偏置**：当前 SenseVoice 离线管线不具备模型级 hotword 注入，纯同音识别误差需由用户确认具体别名并在技术语境下做识别后保守建议。
-3. **仅本地离线验证**：本阶段未在真机安装运行，未执行 `connectedAndroidTest`。
+1. **非模型级热词偏置**：本地词库在 ASR 之后提供保守纠错；没有向 SenseVoice 模型注入 hotwords。纯同音识别误差只有在用户确认别名并满足技术语境时才会改写答案队列副本。
+2. **仅本地离线验证**：词库集成已完成离线编译、单测、assemble 与 lint；合并候选尚未真机安装运行，未执行 `connectedAndroidTest`。

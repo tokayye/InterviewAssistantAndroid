@@ -34,13 +34,12 @@ Bundled asset: [`app/src/main/assets/technical_vocabulary_seed.json`](../app/src
 
 ## 4. Integration Contract for OpenCode
 
-To avoid concurrent edits during OpenCode's live auto-submit fix, this branch adds only standalone `TechnicalVocabulary*.kt` files, asset JSON, dedicated `strings_technical_vocabulary.xml` resources, unit tests, and docs.
+The Prepare screen exposes a Local Technical Vocabulary entry backed by one application-scoped controller. The live transcript collector applies active entries and the legacy normalizer to the copy submitted to the answer queue. `TranscriptState.finalized` remains the original ASR text. Candidates extracted from resume, JD, or project material require explicit user confirmation before they can affect correction.
 
 - **Management Screen Entrypoint**: `TechnicalVocabularyScreen(controller, sessionMaterialText, onBack, onExportJsonToExternal, onRequestExternalImportJson)`
 - **Post-ASR Normalization Entrypoint**: `TechnicalVocabularyIntegration.normalizeTranscript(text, entries, contextHints)` or `TechnicalVocabularyIntegration.normalizeWithOptionalLegacy(text, entries, contextHints, ::normalizeTechnicalTerms)`
 
 ## 5. Known Limits
 
-1. Not yet wired into `MainActivity`, `InterviewViewModel`, `TechnicalTermNormalizer`, or `QuestionQueue` (by design, pending OpenCode integration).
-2. Local post-ASR conservative suggestions only; SenseVoice model hotword boosting is not supported.
-3. Verified via local offline compilation and JVM unit tests only (no device installation or `connectedAndroidTest`).
+1. Local post-ASR conservative corrections only; no hotwords are injected into the SenseVoice model. Phonetic aliases require user confirmation and technical context.
+2. The integrated candidate passed offline compilation, unit tests, assemble, and lint; it has not been installed on a device, and `connectedAndroidTest` was not run.

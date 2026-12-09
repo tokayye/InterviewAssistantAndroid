@@ -116,6 +116,7 @@ internal fun InterviewScreen(
     requestMicPermission: () -> Unit = {},
     openNotificationSettings: () -> Unit = {},
     openOverlaySettings: () -> Unit = {},
+    vocabularyController: TechnicalVocabularyController? = null,
 ) {
     val palette = schemeBColors()
     var previewResumeId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -350,6 +351,20 @@ internal fun InterviewScreen(
                     onBack = { prepareSubPage = null },
                 )
                 return
+            }
+            "vocabulary" -> {
+                vocabularyController?.let { controller ->
+                    TechnicalVocabularyScreen(
+                        controller = controller,
+                        sessionMaterialText = listOf(
+                            session.resume,
+                            session.jd,
+                            projects.documents.joinToString(" ") { it.text },
+                        ).filter(String::isNotBlank).joinToString("\n"),
+                        onBack = { prepareSubPage = null },
+                    )
+                    return
+                }
             }
         }
     }
@@ -614,6 +629,14 @@ internal fun InterviewScreen(
                             onClick = { prepareSubPage = "language_link" },
                             showDividerBelow = true,
                         )
+                        if (vocabularyController != null) {
+                            SchemeBNavigationRow(
+                                title = stringResource(R.string.tech_vocab_nav_title),
+                                subtitle = stringResource(R.string.tech_vocab_nav_summary),
+                                onClick = { prepareSubPage = "vocabulary" },
+                                showDividerBelow = true,
+                            )
+                        }
                         SchemeBNavigationRow(
                             title = stringResource(R.string.ui_b_nav_models_title),
                             subtitle = stringResource(R.string.ui_b_nav_models_summary, activeModelLabel, asrModeLabel),

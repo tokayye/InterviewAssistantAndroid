@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="tech_vocab_nav_title">Local technical vocabulary</string>
+    <string name="tech_vocab_nav_summary">Manage terms and confirmed transcript corrections</string>
     <!-- Top bar & summary -->
     <string name="tech_vocab_page_title">Technical Vocabulary</string>
     <string name="tech_vocab_back">Back</string>

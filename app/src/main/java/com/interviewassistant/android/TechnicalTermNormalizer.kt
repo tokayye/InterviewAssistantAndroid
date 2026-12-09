@@ -1,7 +1,20 @@
 package com.interviewassistant.android
 
 /** Conservative offline spelling fixes for common spoken technical terms. */
-internal fun normalizeTechnicalTerms(text: String, contextHints: String = ""): String {
+internal fun normalizeTechnicalTerms(
+    text: String,
+    contextHints: String = "",
+    vocabularyEntries: List<TechnicalVocabularyEntry> = emptyList(),
+): String {
+    return TechnicalVocabularyIntegration.normalizeWithOptionalLegacy(
+        text = text,
+        entries = vocabularyEntries,
+        contextHints = contextHints,
+        legacyNormalizer = ::normalizeLegacyTechnicalTerms,
+    ).suggestedText
+}
+
+private fun normalizeLegacyTechnicalTerms(text: String, contextHints: String): String {
     val hasMySqlContext = Regex("(?i)(?<![A-Za-z0-9_])mysql(?![A-Za-z0-9_])")
         .containsMatchIn(contextHints)
     val hasSpringBootContext = Regex("(?i)(?<![A-Za-z0-9_])spring[ -]?boot(?![A-Za-z0-9_])")

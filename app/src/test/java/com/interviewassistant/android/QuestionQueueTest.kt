@@ -143,6 +143,30 @@ class QuestionQueueTest {
         assertNull(queue.next())
     }
 
+    @Test fun confirmedVocabularyCorrectionOnlyChangesTheQueuedCopyAndPreservesRawTranscript() {
+        val entry = TechnicalVocabularyEntry(
+            id = "user:redis",
+            term = "Redis",
+            category = TechnicalVocabularyCategory.DATABASE,
+            source = TechnicalVocabularySource.USER,
+            status = TechnicalVocabularyStatus.ACTIVE,
+            aliases = listOf(TechnicalVocabularyAlias(
+                text = "radis",
+                matchKind = AliasMatchKind.PHONETIC_OR_FUZZY,
+                confirmedByUser = true,
+                requiresTechnicalContext = true,
+            )),
+        )
+        val raw = "radis缓存的区别是什么。"
+        val transcript = TranscriptState(active = true, finalized = listOf(raw), finalizedCount = 1)
+        val queue = QuestionQueue().apply { baseline(0) }
+
+        queue.collectCorrected(transcript.finalized, transcript.finalizedCount, "Redis 数据库", listOf(entry))
+
+        assertEquals(raw, transcript.finalized.single())
+        assertEquals("Redis缓存的区别是什么。", queue.next())
+    }
+
     @Test fun topicFirstInterrogativeIsRecognizedWithoutQuestionMark() {
         assertTrue(isUsefulQuestion("Java JUC 是什么。"))
         assertFalse(isUsefulQuestion("我知道 Java JUC 是什么。"))

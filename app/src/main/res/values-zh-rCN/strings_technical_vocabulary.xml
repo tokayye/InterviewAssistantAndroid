@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="tech_vocab_nav_title">本地技术词库</string>
+    <string name="tech_vocab_nav_summary">管理术语与确认转写纠错</string>
     <!-- 顶部与概览 -->
     <string name="tech_vocab_page_title">技术词库</string>
     <string name="tech_vocab_back">返回</string>

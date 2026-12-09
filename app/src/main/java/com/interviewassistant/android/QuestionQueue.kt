@@ -9,8 +9,13 @@ internal class QuestionQueue {
     fun baseline(count: Long) { consumed = count; clear() }
     fun collect(finals: List<String>, count: Long) = collectNew(finals, count) { it }
 
-    fun collectCorrected(finals: List<String>, count: Long, contextHints: String) = collectNew(finals, count) {
-        normalizeTechnicalTerms(it, contextHints)
+    fun collectCorrected(
+        finals: List<String>,
+        count: Long,
+        contextHints: String,
+        vocabularyEntries: List<TechnicalVocabularyEntry> = emptyList(),
+    ) = collectNew(finals, count) {
+        normalizeTechnicalTerms(it, contextHints, vocabularyEntries)
     }
 
     private inline fun collectNew(finals: List<String>, count: Long, correct: (String) -> String) {
@@ -49,13 +54,14 @@ internal class TranscriptQuestionDispatcher(private val questions: QuestionQueue
         contextHints: String,
         isGenerating: () -> Boolean,
         canSubmit: () -> Boolean = { true },
+        vocabularyEntries: List<TechnicalVocabularyEntry> = emptyList(),
         submitAnswer: (String) -> Unit,
     ) {
         if (!autoAssist || !transcript.active) {
             questions.baseline(transcript.finalizedCount)
             return
         }
-        questions.collectCorrected(transcript.finalized, transcript.finalizedCount, contextHints)
+        questions.collectCorrected(transcript.finalized, transcript.finalizedCount, contextHints, vocabularyEntries)
         drain(isGenerating, canSubmit, submitAnswer)
     }
 

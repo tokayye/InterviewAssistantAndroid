@@ -403,7 +403,8 @@ class MainActivity : ComponentActivity() {
                              runCatching { OverlayPermissionHelper.requestOverlayPermission(this) }
                                  .onFailure { overlayNotice(getString(R.string.notice_overlay_permission_open_failed)) }
                          },
-                     )
+                         vocabularyController = (application as InterviewApplication).technicalVocabularyController,
+                      )
                     if (showSetup) SetupDialog(capture, session.autoAssist || phoneCapturePending)
                     if (showUpdates) AppUpdateDialog(updates, updateState, openPage = { url ->
                         runCatching { startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
