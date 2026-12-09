@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+  <defs>
+    <filter id="cardShadowB1R" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="2" stdDeviation="5" flood-color="#2C261E" flood-opacity="0.06"/>
+    </filter>
+    <filter id="pillShadowB1R" x="-8%" y="-8%" width="116%" height="124%">
+      <feDropShadow dx="0" dy="1" stdDeviation="2" flood-color="#2C261E" flood-opacity="0.08"/>
+    </filter>
+    <linearGradient id="graphiteCtaB1R" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#272830"/>
+      <stop offset="100%" stop-color="#191A20"/>
+    </linearGradient>
+    <style>
+      .t-font { font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif; }
+    </style>
+  </defs>
+
+  <!-- Warm Alabaster Canvas -->
+  <rect width="390" height="844" fill="#F6F4EF"/>
+
+  <!-- Status Bar -->
+  <text x="24" y="29" class="t-font" font-size="14" font-weight="600" fill="#1C1D22">9:41</text>
+  <g transform="translate(302, 16)" fill="#1C1D22">
+    <rect x="0" y="9" width="3" height="5" rx="1"/><rect x="5" y="6" width="3" height="8" rx="1"/>
+    <rect x="10" y="3" width="3" height="11" rx="1"/><rect x="15" y="0" width="3" height="14" rx="1"/>
+    <path d="M24 5.5 C27 2.8 32 2.8 35 5.5" fill="none" stroke="#1C1D22" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M26.5 8.5 C28.2 7 30.8 7 32.5 8.5" fill="none" stroke="#1C1D22" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="29.5" cy="11.5" r="1.4"/>
+    <rect x="41" y="2.5" width="22" height="11" rx="3" fill="none" stroke="#1C1D22" stroke-width="1.4"/>
+    <rect x="43" y="4.5" width="16" height="7" rx="1.5"/>
+    <rect x="64" y="5.5" width="2" height="5" rx="1"/>
+  </g>
+
+  <!-- Top Header (48dp Settings Touch Target, Body >= 14sp) -->
+  <text x="16" y="81" class="t-font" font-size="24" font-weight="700" fill="#1C1D22" letter-spacing="-0.2">面试助手</text>
+  <g transform="translate(262, 50)">
+    <rect width="112" height="48" rx="24" fill="#FFFEFC" stroke="#E3DED4" filter="url(#pillShadowB1R)"/>
+    <g transform="translate(16, 16)" fill="none" stroke="#625492" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="8" cy="8" r="2.6"/>
+      <path d="M8 2.2v1.6M8 12.2v1.6M2.2 8h1.6M12.2 8h1.6M3.9 3.9l1.1 1.1M11 11l1.1 1.1M12.1 3.9L11 5M5 11l-1.1 1.1"/>
+    </g>
+    <text x="40" y="29" class="t-font" font-size="14" font-weight="600" fill="#1C1D22">服务设置</text>
+  </g>
+
+  <!-- Primary 3-Tab Segmented Control (48dp height) -->
+  <g transform="translate(16, 112)">
+    <rect width="358" height="48" rx="24" fill="#EAE6DD"/>
+    <rect x="4" y="4" width="114" height="40" rx="20" fill="#1C1D22" filter="url(#pillShadowB1R)"/>
+    <text x="61" y="29.5" text-anchor="middle" class="t-font" font-size="15" font-weight="600" fill="#FFFEFC">准备</text>
+    <text x="179" y="29.5" text-anchor="middle" class="t-font" font-size="15" font-weight="500" fill="#52505A">实时</text>
+    <text x="297" y="29.5" text-anchor="middle" class="t-font" font-size="15" font-weight="500" fill="#52505A">历史</text>
+  </g>
+
+  <!-- Single Primary Action Card (Current Runtime Status Only, Converged Density) -->
+  <g transform="translate(16, 176)" filter="url(#cardShadowB1R)">
+    <rect width="358" height="218" rx="18" fill="#FFFEFC" stroke="#E3DED4"/>
+    <rect x="0" y="20" width="4" height="44" rx="2" fill="#625492"/>
+
+    <!-- Single Current Runtime Readiness Chip (>= 12sp, icon + text) -->
+    <g transform="translate(18, 18)">
+      <rect width="206" height="30" rx="15" fill="#E8F3EE"/>
+      <path d="M12 15 L16 19 L23 11" fill="none" stroke="#1E563E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="30" y="20" class="t-font" font-size="12.5" font-weight="600" fill="#1E563E">无线 ADB 与离线转写已就绪</text>
+    </g>
+
+    <text x="18" y="76" class="t-font" font-size="18" font-weight="700" fill="#1C1D22">实时面试辅助</text>
+    <text x="18" y="100" class="t-font" font-size="14" fill="#52505A">文本模型：示例模型 · 普通话</text>
+
+    <!-- ONLY ONE Primary Start CTA (52dp height >= 48dp) -->
+    <g transform="translate(18, 118)">
+      <rect width="322" height="52" rx="14" fill="url(#graphiteCtaB1R)"/>
+      <g transform="translate(96, 17)" fill="none" stroke="#D4C7FA" stroke-width="2" stroke-linecap="round">
+        <path d="M2 9v0M6 5v8M10 2v14M14 5v8M18 9v0"/>
+      </g>
+      <text x="126" y="32" class="t-font" font-size="16" font-weight="600" fill="#FFFEFC">开始实时辅助</text>
+    </g>
+
+    <!-- Quiet Offline Preview Text Action (48dp tap area) -->
+    <g transform="translate(18, 170)">
+      <rect width="322" height="48" rx="10" fill="none"/>
+      <text x="161" y="29" text-anchor="middle" class="t-font" font-size="13.5" font-weight="600" fill="#625492">离线预览回答 · 不调用 API</text>
+    </g>
+  </g>
+
+  <!-- Secondary Mode Entry: Mock Interview (76dp tall interactive card) -->
+  <g transform="translate(16, 410)" filter="url(#cardShadowB1R)">
+    <rect width="358" height="78" rx="18" fill="#F5F2FA" stroke="#D7CEE8" stroke-width="1.2"/>
+    <rect x="16" y="15" width="48" height="48" rx="14" fill="#625492"/>
+    <g transform="translate(28, 27)" fill="none" stroke="#FFFEFC" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="2" width="18" height="20" rx="3"/>
+      <path d="M7 8h10M7 13h7M7 18h5"/>
+    </g>
+    <text x="78" y="36" class="t-font" font-size="16" font-weight="700" fill="#1C1D22">模拟面试</text>
+    <text x="78" y="57" class="t-font" font-size="13" fill="#52505A">先出题、逐题作答与复盘</text>
+    <path d="M332 32 L340 39 L332 46" fill="none" stroke="#625492" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Secondary-Page Navigation List (Complex Config Moved to Level-2 Pages, 62dp rows >= 48dp) -->
+  <g transform="translate(16, 504)" filter="url(#cardShadowB1R)">
+    <rect width="358" height="300" rx="18" fill="#FFFEFC" stroke="#E3DED4"/>
+    <text x="18" y="30" class="t-font" font-size="13" font-weight="700" fill="#716E78">会前准备与连接（进入二级页配置）</text>
+
+    <!-- Row 1: Materials (64px) -->
+    <line x1="18" y1="42" x2="340" y2="42" stroke="#EFECE6"/>
+    <g transform="translate(18, 44)">
+      <rect width="322" height="62" fill="none"/>
+      <text x="0" y="25" class="t-font" font-size="15" font-weight="600" fill="#1C1D22">本场资料（简历 · JD · 项目）</text>
+      <text x="0" y="47" class="t-font" font-size="12.5" fill="#52505A">已选示例简历与 JD · 资料仅存本机</text>
+      <path d="M312 24 L319 31 L312 38" fill="none" stroke="#716E78" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+    <!-- Row 2: Connection Diagnosis (ADB retry/diagnosis first, NOT default re-pair) -->
+    <line x1="18" y1="108" x2="340" y2="108" stroke="#EFECE6"/>
+    <g transform="translate(18, 110)">
+      <rect width="322" height="62" fill="none"/>
+      <text x="0" y="25" class="t-font" font-size="15" font-weight="600" fill="#1C1D22">会议收音与连接诊断</text>
+      <text x="0" y="47" class="t-font" font-size="12.5" fill="#52505A">复用有效 ADB 身份 · 异常优先重试诊断</text>
+      <path d="M312 24 L319 31 L312 38" fill="none" stroke="#716E78" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+    <!-- Row 3: Language & Meeting Link -->
+    <line x1="18" y1="174" x2="340" y2="174" stroke="#EFECE6"/>
+    <g transform="translate(18, 176)">
+      <rect width="322" height="62" fill="none"/>
+      <text x="0" y="25" class="t-font" font-size="15" font-weight="600" fill="#1C1D22">回答语言与 HTTPS 会议链接</text>
+      <text x="0" y="47" class="t-font" font-size="12.5" fill="#52505A">当前普通话 · 链接须手动确认打开</text>
+      <path d="M312 24 L319 31 L312 38" fill="none" stroke="#716E78" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+    <!-- Row 4: Model & ASR Settings -->
+    <line x1="18" y1="240" x2="340" y2="240" stroke="#EFECE6"/>
+    <g transform="translate(18, 242)">
+      <rect width="322" height="56" fill="none"/>
+      <text x="0" y="24" class="t-font" font-size="15" font-weight="600" fill="#1C1D22">模型配置（文字 · 视觉 · 转写）</text>
+      <text x="0" y="45" class="t-font" font-size="12.5" fill="#52505A">三类入口独立配置 · 密钥按域隔离</text>
+      <path d="M312 22 L319 29 L312 36" fill="none" stroke="#716E78" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+
+  <!-- Home Indicator -->
+  <rect x="135" y="830" width="120" height="4" rx="2" fill="#B5AFA3"/>
+</svg>

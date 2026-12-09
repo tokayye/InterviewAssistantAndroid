@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+  <defs>
+    <filter id="cardShadowB6F" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="2" stdDeviation="5" flood-color="#2C261E" flood-opacity="0.06"/>
+    </filter>
+    <filter id="dropShadowB6F" x="-6%" y="-4%" width="112%" height="114%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#1C1D22" flood-opacity="0.14"/>
+    </filter>
+    <style>
+      .t-font { font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif; }
+      .m-font { font-family: 'JetBrains Mono', 'SF Mono', Consolas, monospace; }
+    </style>
+  </defs>
+
+  <rect width="390" height="844" fill="#F6F4EF"/>
+
+  <!-- Status Bar -->
+  <text x="24" y="29" class="t-font" font-size="14" font-weight="600" fill="#1C1D22">9:41</text>
+  <g transform="translate(302, 16)" fill="#1C1D22">
+    <rect x="0" y="9" width="3" height="5" rx="1"/><rect x="5" y="6" width="3" height="8" rx="1"/>
+    <rect x="10" y="3" width="3" height="11" rx="1"/><rect x="15" y="0" width="3" height="14" rx="1"/>
+    <path d="M24 5.5 C27 2.8 32 2.8 35 5.5" fill="none" stroke="#1C1D22" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M26.5 8.5 C28.2 7 30.8 7 32.5 8.5" fill="none" stroke="#1C1D22" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="29.5" cy="11.5" r="1.4"/>
+    <rect x="41" y="2.5" width="22" height="11" rx="3" fill="none" stroke="#1C1D22" stroke-width="1.4"/>
+    <rect x="43" y="4.5" width="16" height="7" rx="1.5"/>
+    <rect x="64" y="5.5" width="2" height="5" rx="1"/>
+  </g>
+
+  <!-- Navigation Header (48dp Back Touch Target) -->
+  <g transform="translate(16, 46)">
+    <path d="M12 16 L6 23 L12 30" fill="none" stroke="#625492" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="20" y="29" class="t-font" font-size="15" font-weight="600" fill="#625492">设置</text>
+    <text x="179" y="29" text-anchor="middle" class="t-font" font-size="17" font-weight="700" fill="#1C1D22">模型配置 · 文字 AI</text>
+  </g>
+
+  <!-- 3 Independent Capability Tabs (48dp height: 文字 AI active ONLY; Vision/ASR have own dedicated pages!) -->
+  <g transform="translate(16, 100)">
+    <rect width="358" height="48" rx="24" fill="#EAE6DD"/>
+    <rect x="4" y="4" width="114" height="40" rx="20" fill="#1C1D22"/>
+    <text x="61" y="29.5" text-anchor="middle" class="t-font" font-size="14.5" font-weight="600" fill="#FFFEFC">文字 AI</text>
+    <text x="179" y="29.5" text-anchor="middle" class="t-font" font-size="14.5" font-weight="500" fill="#52505A">视觉识图</text>
+    <text x="297" y="29.5" text-anchor="middle" class="t-font" font-size="14.5" font-weight="500" fill="#52505A">语音转写</text>
+  </g>
+
+  <!-- Text AI Scope & Key Isolation Note (>= 12sp, ZERO Vision items here!) -->
+  <text x="20" y="170" class="t-font" font-size="12.5" font-weight="600" fill="#625492">仅配置文字问答/摘要/出题模型 · 与视觉及转写隔离</text>
+
+  <!-- Click Current Text Model -> Dynamic Searchable Dropdown Card -->
+  <g transform="translate(16, 184)" filter="url(#dropShadowB6F)">
+    <rect width="358" height="340" rx="18" fill="#FFFEFC" stroke="#625492" stroke-width="1.3"/>
+
+    <!-- Clicked Current Model Trigger (48dp) -->
+    <g transform="translate(14, 14)">
+      <rect width="330" height="48" rx="12" fill="#F5F2FA" stroke="#C9BEE2"/>
+      <text x="12" y="29" class="m-font" font-size="13.5" font-weight="700" fill="#1C1D22">DeepSeek · example-chat [示例]</text>
+      <path d="M306 27 L313 20 L320 27" fill="none" stroke="#625492" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+    <!-- Search Input + Refresh Directory Button (48dp) -->
+    <g transform="translate(14, 72)">
+      <rect width="246" height="48" rx="12" fill="#FAF8F4" stroke="#D9D3C7"/>
+      <text x="14" y="29" class="t-font" font-size="14" fill="#716E78">搜索供应商或模型 ID…</text>
+      <rect x="254" y="0" width="76" height="48" rx="12" fill="#EFEBF7"/>
+      <text x="292" y="29" text-anchor="middle" class="t-font" font-size="14" font-weight="600" fill="#463A6D">刷新</text>
+    </g>
+
+    <!-- Supported Providers Row (All 7) -->
+    <text x="16" y="142" class="t-font" font-size="12" fill="#52505A">支持：豆包 · DS · 通义 · OpenAI · Anthropic · Gemini · 兼容</text>
+
+    <!-- Dynamic Cached List Items (48dp rows, marked 示例) -->
+    <g transform="translate(14, 154)">
+      <rect width="330" height="48" rx="12" fill="#F5F2FA" stroke="#D7CEE8"/>
+      <text x="12" y="29" class="m-font" font-size="13.5" font-weight="700" fill="#1C1D22">example-chat [示例]</text>
+      <text x="296" y="29" text-anchor="end" class="t-font" font-size="12" font-weight="600" fill="#625492">缓存</text>
+      <path d="M306 24 L310 28 L318 19" fill="none" stroke="#625492" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+      <rect y="56" width="330" height="48" rx="12" fill="#FAF8F4" stroke="#E3DED4"/>
+      <text x="12" y="85" class="m-font" font-size="13.5" fill="#1C1D22">example-reasoner [示例]</text>
+      <text x="316" y="85" text-anchor="end" class="t-font" font-size="12" fill="#716E78">缓存</text>
+
+      <rect y="112" width="330" height="48" rx="12" fill="#FFFEFC" stroke="#22232A"/>
+      <text x="165" y="141" text-anchor="middle" class="t-font" font-size="13.5" font-weight="700" fill="#1C1D22">+ 手动输入模型 ID / 自定义兼容地址</text>
+    </g>
+    <text x="16" y="330" class="t-font" font-size="12" fill="#52505A">刷新仅读目录不调推理；失败或取消时保留原缓存</text>
+  </g>
+
+  <!-- Text AI Provider Key & Domain Isolation Card (Strictly Text AI Only!) -->
+  <g transform="translate(16, 536)" filter="url(#cardShadowB6F)">
+    <rect width="358" height="206" rx="18" fill="#FFFEFC" stroke="#E3DED4"/>
+    <text x="16" y="30" class="t-font" font-size="15.5" font-weight="700" fill="#1C1D22">文字 AI 供应商凭证（域隔离）</text>
+
+    <!-- Current Domain & Key Status -->
+    <g transform="translate(16, 44)">
+      <rect width="326" height="72" rx="12" fill="#FAF8F4" stroke="#E3DED4"/>
+      <text x="14" y="25" class="t-font" font-size="13.5" font-weight="600" fill="#1C1D22">可信域：https://api.example.com/v1</text>
+      <text x="14" y="48" class="t-font" font-size="12.5" fill="#1E563E">文字 API Key 已本机加密保存 · 不与他域共用</text>
+      <text x="14" y="65" class="t-font" font-size="12" fill="#716E78">修改域名或端口后须重新输入对应 Key</text>
+    </g>
+
+    <!-- Level-2 Edit Provider Key & Base URL Row (54dp) -->
+    <g transform="translate(16, 130)">
+      <rect width="326" height="58" rx="12" fill="#F5F2FA" stroke="#D7CEE8"/>
+      <text x="14" y="25" class="t-font" font-size="14.5" font-weight="600" fill="#463A6D">编辑文字供应商 Key 与 Base URL</text>
+      <text x="14" y="46" class="t-font" font-size="12" fill="#52505A">支持 OpenAI 兼容网关 · 仅接受有效 HTTPS</text>
+      <path d="M306 23 L313 29 L306 35" fill="none" stroke="#625492" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+
+  <!-- Primary Save CTA (50dp height >= 48dp) -->
+  <g transform="translate(16, 756)">
+    <rect width="358" height="50" rx="14" fill="#22232A" filter="url(#cardShadowB6F)"/>
+    <text x="179" y="31" text-anchor="middle" class="t-font" font-size="16" font-weight="600" fill="#FFFEFC">保存文字 AI 配置</text>
+  </g>
+
+  <rect x="135" y="830" width="120" height="4" rx="2" fill="#B5AFA3"/>
+</svg>

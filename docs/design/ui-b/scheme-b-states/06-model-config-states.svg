@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+  <defs>
+    <filter id="cardShadowBS6U" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="2" stdDeviation="5" flood-color="#2C261E" flood-opacity="0.06"/>
+    </filter>
+    <style>
+      .t-font { font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif; }
+      .m-font { font-family: 'JetBrains Mono', 'SF Mono', Consolas, monospace; }
+    </style>
+  </defs>
+
+  <rect width="390" height="844" fill="#F6F4EF"/>
+
+  <!-- Status Bar -->
+  <text x="24" y="29" class="t-font" font-size="14" font-weight="600" fill="#1C1D22">9:41</text>
+  <g transform="translate(302, 16)" fill="#1C1D22">
+    <rect x="0" y="9" width="3" height="5" rx="1"/><rect x="5" y="6" width="3" height="8" rx="1"/>
+    <rect x="10" y="3" width="3" height="11" rx="1"/><rect x="15" y="0" width="3" height="14" rx="1"/>
+    <path d="M24 5.5 C27 2.8 32 2.8 35 5.5" fill="none" stroke="#1C1D22" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="29.5" cy="11.5" r="1.4"/>
+    <rect x="41" y="2.5" width="22" height="11" rx="3" fill="none" stroke="#1C1D22" stroke-width="1.4"/>
+    <rect x="43" y="4.5" width="16" height="7" rx="1.5"/>
+  </g>
+
+  <!-- Navigation Header -->
+  <g transform="translate(16, 46)">
+    <path d="M12 16 L6 23 L12 30" fill="none" stroke="#625492" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="20" y="29" class="t-font" font-size="15" font-weight="600" fill="#625492">设置</text>
+    <text x="179" y="29" text-anchor="middle" class="t-font" font-size="17" font-weight="700" fill="#1C1D22">模型配置 · 视觉识图</text>
+  </g>
+
+  <!-- 3 Independent Capability Tabs (视觉识图 ACTIVE! Vision Declaration Lives ONLY Here!) -->
+  <g transform="translate(16, 100)">
+    <rect width="358" height="48" rx="24" fill="#EAE6DD"/>
+    <text x="61" y="29.5" text-anchor="middle" class="t-font" font-size="14.5" font-weight="500" fill="#52505A">文字 AI</text>
+    <rect x="122" y="4" width="114" height="40" rx="20" fill="#1C1D22"/>
+    <text x="179" y="29.5" text-anchor="middle" class="t-font" font-size="14.5" font-weight="600" fill="#FFFEFC">视觉识图</text>
+    <text x="297" y="29.5" text-anchor="middle" class="t-font" font-size="14.5" font-weight="500" fill="#52505A">语音转写</text>
+  </g>
+
+  <!-- Vision Isolation Notice (>= 12sp) -->
+  <text x="20" y="170" class="t-font" font-size="12.5" font-weight="600" fill="#625492">视觉模型与 Key 独立按域隔离，不与文字/转写混用</text>
+
+  <!-- Card 1: Independent Vision Model Selection (Dynamic Cache / Manual ID, Marked 示例) -->
+  <g transform="translate(16, 184)" filter="url(#cardShadowBS6U)">
+    <rect width="358" height="178" rx="18" fill="#FFFEFC" stroke="#E3DED4"/>
+    <text x="16" y="28" class="t-font" font-size="15" font-weight="700" fill="#1C1D22">1. 视觉模型选择（支持 7 类供应商）</text>
+
+    <!-- Model Selector Trigger (48dp) -->
+    <g transform="translate(14, 42)">
+      <rect width="330" height="48" rx="12" fill="#F5F2FA" stroke="#C9BEE2"/>
+      <text x="12" y="29" class="m-font" font-size="13.5" font-weight="700" fill="#1C1D22">Gemini · example-vision [示例]</text>
+      <path d="M306 21 L313 28 L320 21" fill="none" stroke="#625492" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+    <!-- Key & Domain Row (54dp) -->
+    <g transform="translate(14, 102)">
+      <rect width="330" height="58" rx="12" fill="#FAF8F4" stroke="#E3DED4"/>
+      <text x="14" y="25" class="t-font" font-size="14" font-weight="600" fill="#1C1D22">编辑视觉供应商 Key 与 HTTPS 地址</text>
+      <text x="14" y="46" class="t-font" font-size="12" fill="#52505A">动态缓存 / 手动 ID · 仅存本机加密域</text>
+      <path d="M310 23 L317 29 L310 35" fill="none" stroke="#625492" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+
+  <!-- Card 2: User Vision Declaration + Pre-Upload Cost Disclosure + Local OCR Alternative -->
+  <g transform="translate(16, 374)" filter="url(#cardShadowBS6U)">
+    <rect width="358" height="370" rx="18" fill="#FFFEFC" stroke="#E3DED4"/>
+    <text x="16" y="28" class="t-font" font-size="15" font-weight="700" fill="#1C1D22">2. 视觉声明、上传提示与失败恢复</text>
+
+    <!-- Honest Declaration Checkbox (58dp, Explicitly NOT Verified!) -->
+    <g transform="translate(14, 42)">
+      <rect width="330" height="58" rx="12" fill="#FBF5EC" stroke="#E7CEA8"/>
+      <rect x="12" y="20" width="18" height="18" rx="4" fill="#625492"/>
+      <path d="M16 29 L19.5 32.5 L26 25" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="38" y="26" class="t-font" font-size="14" font-weight="700" fill="#1C1D22">我声明该模型支持图片输入</text>
+      <text x="38" y="47" class="t-font" font-size="12" font-weight="700" fill="#83490E">仅为用户声明 · 不冒称已验证通过</text>
+    </g>
+
+    <!-- Pre-Upload Provider & Cost Disclosure -->
+    <g transform="translate(14, 112)">
+      <rect width="330" height="72" rx="12" fill="#FAF8F4" stroke="#E3DED4"/>
+      <text x="12" y="24" class="t-font" font-size="13" font-weight="700" fill="#1C1D22">上传前明确提示</text>
+      <text x="12" y="45" class="t-font" font-size="12.5" fill="#52505A">点击识图后才将截图发往目标供应商（可能产</text>
+      <text x="12" y="64" class="t-font" font-size="12.5" fill="#52505A">生 API 费用）；仅选图不联网，可用本机 OCR。</text>
+    </g>
+
+    <!-- Recoverable Vision Failure Card (48dp Actions) -->
+    <g transform="translate(14, 196)">
+      <rect width="330" height="156" rx="14" fill="#FDF3F4" stroke="#EBBCC2"/>
+      <text x="12" y="24" class="t-font" font-size="13.5" font-weight="700" fill="#8E2430">▲ 识图失败恢复（不改动原 JD 与截图）</text>
+      <text x="12" y="45" class="t-font" font-size="12.5" fill="#52505A">若供应商拒绝图片或协议不支持，可立即切换：</text>
+
+      <rect x="12" y="56" width="306" height="44" rx="11" fill="#22232A"/>
+      <text x="165" y="83" text-anchor="middle" class="t-font" font-size="14" font-weight="600" fill="#FFFEFC">改用本机离线 OCR 识别（免上传）</text>
+
+      <rect x="12" y="106" width="306" height="40" rx="10" fill="#FFFEFC" stroke="#D7CEE8"/>
+      <text x="165" y="131" text-anchor="middle" class="t-font" font-size="13.5" font-weight="600" fill="#463A6D">更换支持视觉的供应商与模型</text>
+    </g>
+  </g>
+
+  <!-- Primary Save CTA (50dp) -->
+  <g transform="translate(16, 758)">
+    <rect width="358" height="50" rx="14" fill="#22232A" filter="url(#cardShadowBS6U)"/>
+    <text x="179" y="31" text-anchor="middle" class="t-font" font-size="16" font-weight="600" fill="#FFFEFC">保存视觉识图配置</text>
+  </g>
+
+  <rect x="135" y="830" width="120" height="4" rx="2" fill="#B5AFA3"/>
+</svg>

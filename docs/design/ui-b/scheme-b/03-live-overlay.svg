@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+  <defs>
+    <filter id="cardShadowB3F" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="2" stdDeviation="5" flood-color="#2C261E" flood-opacity="0.06"/>
+    </filter>
+    <filter id="overlayShadowB3F" x="-6%" y="-6%" width="112%" height="118%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#1C1D22" flood-opacity="0.26"/>
+    </filter>
+    <style>
+      .t-font { font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif; }
+      .m-font { font-family: 'JetBrains Mono', 'SF Mono', Consolas, monospace; }
+    </style>
+  </defs>
+
+  <rect width="390" height="844" fill="#F6F4EF"/>
+
+  <!-- Status Bar -->
+  <text x="24" y="29" class="t-font" font-size="14" font-weight="600" fill="#1C1D22">9:41</text>
+  <g transform="translate(302, 16)" fill="#1C1D22">
+    <rect x="0" y="9" width="3" height="5" rx="1"/><rect x="5" y="6" width="3" height="8" rx="1"/>
+    <rect x="10" y="3" width="3" height="11" rx="1"/><rect x="15" y="0" width="3" height="14" rx="1"/>
+    <path d="M24 5.5 C27 2.8 32 2.8 35 5.5" fill="none" stroke="#1C1D22" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M26.5 8.5 C28.2 7 30.8 7 32.5 8.5" fill="none" stroke="#1C1D22" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="29.5" cy="11.5" r="1.4"/>
+    <rect x="41" y="2.5" width="22" height="11" rx="3" fill="none" stroke="#1C1D22" stroke-width="1.4"/>
+    <rect x="43" y="4.5" width="16" height="7" rx="1.5"/>
+    <rect x="64" y="5.5" width="2" height="5" rx="1"/>
+  </g>
+
+  <!-- Top 3-Tab Segmented Control (48dp height) -->
+  <g transform="translate(16, 46)">
+    <rect width="358" height="48" rx="24" fill="#EAE6DD"/>
+    <text x="61" y="29.5" text-anchor="middle" class="t-font" font-size="15" font-weight="500" fill="#52505A">准备</text>
+    <rect x="122" y="4" width="114" height="40" rx="20" fill="#1C1D22"/>
+    <text x="179" y="29.5" text-anchor="middle" class="t-font" font-size="15" font-weight="600" fill="#FFFEFC">实时</text>
+    <text x="297" y="29.5" text-anchor="middle" class="t-font" font-size="15" font-weight="500" fill="#52505A">历史</text>
+  </g>
+
+  <!-- Parallel Pipeline Status Bar (Active Runtime Only: 收音中[紫] / 离线转写[绿] / 生成中[琥珀]) -->
+  <g transform="translate(16, 102)" filter="url(#cardShadowB3F)">
+    <rect width="358" height="52" rx="14" fill="#FFFEFC" stroke="#E3DED4"/>
+    <g transform="translate(10, 8)">
+      <rect width="108" height="36" rx="10" fill="#F5F2FA" stroke="#D7CEE8"/>
+      <g transform="translate(10, 10)" fill="none" stroke="#625492" stroke-width="1.8" stroke-linecap="round"><path d="M2 7v4M6 3v12M10 5v8"/></g>
+      <text x="30" y="23" class="t-font" font-size="12.5" font-weight="700" fill="#463A6D">收音中</text>
+    </g>
+    <g transform="translate(125, 8)">
+      <rect width="108" height="36" rx="10" fill="#E8F3EE" stroke="#A6D4BD"/>
+      <g transform="translate(10, 11)" fill="none" stroke="#1E563E" stroke-width="1.7" stroke-linecap="round"><path d="M1 2h10M1 7h7M1 12h9"/></g>
+      <text x="28" y="23" class="t-font" font-size="12.5" font-weight="700" fill="#1E563E">离线转写</text>
+    </g>
+    <g transform="translate(240, 8)">
+      <rect width="108" height="36" rx="10" fill="#FBF1E4" stroke="#E7C89E"/>
+      <g transform="translate(10, 11)" fill="none" stroke="#83490E" stroke-width="1.7"><circle cx="6" cy="7" r="5" stroke-dasharray="18 10"/></g>
+      <text x="28" y="23" class="t-font" font-size="12.5" font-weight="700" fill="#83490E">生成中</text>
+    </g>
+  </g>
+
+  <!-- Main Suggested Answer Card (14-15sp Body, Non-Hijacking Scroll + "回到最新", Scrollable Code) -->
+  <g transform="translate(16, 162)" filter="url(#cardShadowB3F)">
+    <rect width="358" height="332" rx="18" fill="#FFFEFC" stroke="#E3DED4"/>
+    <text x="16" y="28" class="t-font" font-size="15" font-weight="700" fill="#1C1D22">问：Compose 重组过大如何排查收敛？</text>
+    <rect x="16" y="38" width="326" height="3" rx="1.5" fill="#EFEBF7"/>
+    <rect x="16" y="38" width="210" height="3" rx="1.5" fill="#625492"/>
+
+    <!-- Vertical Scrollbar Thumb (Mid-Scroll: Reading Position Preserved) -->
+    <rect x="346" y="50" width="4" height="264" rx="2" fill="#EFECE6"/>
+    <rect x="346" y="82" width="4" height="90" rx="2" fill="#625492"/>
+
+    <!-- Conclusion (14sp) -->
+    <g transform="translate(16, 48)">
+      <rect width="320" height="52" rx="12" fill="#F5F2FA"/>
+      <rect width="4" height="52" rx="2" fill="#625492"/>
+      <text x="12" y="22" class="t-font" font-size="14" font-weight="700" fill="#1C1D22">结论：定位高频重组边界，下沉读取</text>
+      <text x="12" y="42" class="t-font" font-size="14" font-weight="700" fill="#1C1D22">并稳定参数，收敛至叶节点。</text>
+    </g>
+
+    <!-- Points (14sp Body) -->
+    <g transform="translate(16, 114)" class="t-font" font-size="14" fill="#3B3A42">
+      <text x="0" y="14"><tspan font-weight="700" fill="#1C1D22">1. 下沉读取：</tspan>滚动改 Lambda 读取。</text>
+      <text x="0" y="37"><tspan font-weight="700" fill="#1C1D22">2. 稳定参数：</tspan>@Immutable 防跳过失效。</text>
+    </g>
+
+    <!-- Scrollable Code Block (12sp Monospace) -->
+    <g transform="translate(16, 164)">
+      <rect width="320" height="82" rx="12" fill="#1E1D24"/>
+      <text x="12" y="22" class="m-font" font-size="12" fill="#C4B5FD">val showTop by remember {</text>
+      <text x="12" y="42" class="m-font" font-size="12" fill="#F3F0F8">  derivedStateOf { idx &gt; 2 }</text>
+      <text x="12" y="61" class="m-font" font-size="12" fill="#C4B5FD">}</text>
+      <rect x="12" y="71" width="296" height="4" rx="2" fill="#343240"/>
+      <rect x="12" y="71" width="160" height="4" rx="2" fill="#9A89D4"/>
+    </g>
+
+    <!-- Floating "回到最新" Action Pill (48dp height) -->
+    <g transform="translate(16, 258)">
+      <text x="0" y="20" class="t-font" font-size="12.5" fill="#52505A">已暂停自动滚底</text>
+      <text x="0" y="38" class="t-font" font-size="12" fill="#716E78">滚到底部恢复跟随</text>
+
+      <rect x="134" y="0" width="186" height="48" rx="24" fill="#625492" filter="url(#cardShadowB3F)"/>
+      <path d="M156 19 L156 29 M151 24 L156 29 L161 24" fill="none" stroke="#FFFEFC" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="172" y="29" class="t-font" font-size="13.5" font-weight="700" fill="#FFFEFC">有新内容 · 回到最新</text>
+    </g>
+  </g>
+
+  <!-- Clearly Separated 48dp Controls: 暂停收音 vs 停止生成 vs 关闭浮窗 -->
+  <g transform="translate(16, 504)">
+    <rect width="114" height="48" rx="13" fill="#FFFEFC" stroke="#D9D3C7" filter="url(#cardShadowB3F)"/>
+    <text x="57" y="29.5" text-anchor="middle" class="t-font" font-size="14" font-weight="600" fill="#1C1D22">暂停收音</text>
+
+    <rect x="122" y="0" width="114" height="48" rx="13" fill="#FDF3F4" stroke="#C43E4B" stroke-width="1.2" filter="url(#cardShadowB3F)"/>
+    <text x="179" y="29.5" text-anchor="middle" class="t-font" font-size="14" font-weight="700" fill="#C43E4B">停止生成</text>
+
+    <rect x="244" y="0" width="114" height="48" rx="13" fill="#EFEBF7" stroke="#D7CEE8" filter="url(#cardShadowB3F)"/>
+    <text x="301" y="29.5" text-anchor="middle" class="t-font" font-size="14" font-weight="600" fill="#463A6D">关闭浮窗</text>
+  </g>
+
+  <!-- Content-First Translucent Floating Overlay (Explicit "暂停答案更新" vs "暂停收音", 48dp touch bar) -->
+  <g transform="translate(16, 562)">
+    <rect width="358" height="256" rx="18" fill="#DCD7CC"/>
+    <rect x="14" y="14" width="156" height="84" rx="10" fill="#B5AFA3" opacity="0.55"/>
+    <rect x="184" y="14" width="160" height="84" rx="10" fill="#B5AFA3" opacity="0.45"/>
+    <text x="16" y="242" class="t-font" font-size="12" font-weight="600" fill="#52505A">浮窗仅冻结答案更新，与暂停收音/停止生成区分</text>
+
+    <!-- Actual Overlay Window (Background 78% Opacity, Text 100% Opaque) -->
+    <g transform="translate(10, 10)" filter="url(#overlayShadowB3F)">
+      <rect width="338" height="208" rx="16" fill="#1E1D24" fill-opacity="0.78" stroke="#C4B5FD" stroke-opacity="0.55" stroke-width="1.2"/>
+      <!-- Header Row with 48dp touch height controls & accurate action verb "暂停答案更新" -->
+      <g transform="translate(10, 6)">
+        <rect width="128" height="48" rx="12" fill="#FFFFFF" fill-opacity="0.16"/>
+        <text x="64" y="29" text-anchor="middle" class="t-font" font-size="13" font-weight="700" fill="#FFFFFF">暂停答案更新</text>
+
+        <rect x="136" y="0" width="88" height="48" rx="12" fill="#625492"/>
+        <text x="180" y="29" text-anchor="middle" class="t-font" font-size="13.5" font-weight="600" fill="#FFFFFF">调整</text>
+
+        <rect x="232" y="0" width="86" height="48" rx="12" fill="#FFFFFF" fill-opacity="0.16"/>
+        <text x="275" y="29" text-anchor="middle" class="t-font" font-size="13.5" font-weight="600" fill="#FFFFFF">收起</text>
+      </g>
+
+      <line x1="12" y1="62" x2="326" y2="62" stroke="#FFFFFF" stroke-opacity="0.16"/>
+
+      <!-- Crisp 100% Opaque Content First -->
+      <text x="14" y="86" class="t-font" font-size="14" font-weight="700" fill="#DDD6FE">结论：下沉状态读取 + 稳定参数</text>
+      <text x="14" y="110" class="t-font" font-size="13.5" fill="#FFFFFF">1. 滚动改 Lambda 读取，减少父级重组</text>
+      <text x="14" y="132" class="t-font" font-size="13.5" fill="#FFFFFF">2. 使用 @Immutable 稳定入参集合</text>
+
+      <!-- Scrollable Code Line -->
+      <rect x="14" y="144" width="300" height="32" rx="8" fill="#131218" fill-opacity="0.92"/>
+      <text x="24" y="165" class="m-font" font-size="12" fill="#C4B5FD">derivedStateOf { idx &gt; 2 }</text>
+      <rect x="324" y="72" width="4" height="104" rx="2" fill="#FFFFFF" fill-opacity="0.18"/>
+      <rect x="324" y="72" width="4" height="44" rx="2" fill="#C4B5FD"/>
+      <text x="14" y="196" class="t-font" font-size="12" fill="#D4D0DE">仅背景透明 · 自动增高有上限 · 可拖动</text>
+    </g>
+  </g>
+
+  <rect x="135" y="830" width="120" height="4" rx="2" fill="#B5AFA3"/>
+</svg>

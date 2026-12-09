@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+  <defs>
+    <filter id="cardShadowB4U" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="2" stdDeviation="5" flood-color="#2C261E" flood-opacity="0.06"/>
+    </filter>
+    <filter id="pillShadowB4U" x="-8%" y="-8%" width="116%" height="124%">
+      <feDropShadow dx="0" dy="1" stdDeviation="2" flood-color="#2C261E" flood-opacity="0.08"/>
+    </filter>
+    <style>
+      .t-font { font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif; }
+    </style>
+  </defs>
+
+  <rect width="390" height="844" fill="#F6F4EF"/>
+
+  <!-- Status Bar -->
+  <text x="24" y="29" class="t-font" font-size="14" font-weight="600" fill="#1C1D22">9:41</text>
+  <g transform="translate(302, 16)" fill="#1C1D22">
+    <rect x="0" y="9" width="3" height="5" rx="1"/><rect x="5" y="6" width="3" height="8" rx="1"/>
+    <rect x="10" y="3" width="3" height="11" rx="1"/><rect x="15" y="0" width="3" height="14" rx="1"/>
+    <path d="M24 5.5 C27 2.8 32 2.8 35 5.5" fill="none" stroke="#1C1D22" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M26.5 8.5 C28.2 7 30.8 7 32.5 8.5" fill="none" stroke="#1C1D22" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="29.5" cy="11.5" r="1.4"/>
+    <rect x="41" y="2.5" width="22" height="11" rx="3" fill="none" stroke="#1C1D22" stroke-width="1.4"/>
+    <rect x="43" y="4.5" width="16" height="7" rx="1.5"/>
+    <rect x="64" y="5.5" width="2" height="5" rx="1"/>
+  </g>
+
+  <!-- Top Bar (48dp Back) -->
+  <g transform="translate(16, 46)">
+    <path d="M12 16 L6 23 L12 30" fill="none" stroke="#625492" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="20" y="29" class="t-font" font-size="15" font-weight="600" fill="#625492">返回</text>
+    <text x="179" y="29" text-anchor="middle" class="t-font" font-size="17" font-weight="700" fill="#1C1D22">模拟面试</text>
+    <rect x="300" y="10" width="58" height="28" rx="14" fill="#EFEBF7"/>
+    <text x="329" y="28.5" text-anchor="middle" class="t-font" font-size="12.5" font-weight="600" fill="#625492">设置</text>
+  </g>
+
+  <!-- Practice / History Segmented Pill (48dp) -->
+  <g transform="translate(16, 100)">
+    <rect width="358" height="48" rx="24" fill="#EAE6DD"/>
+    <rect x="4" y="4" width="174" height="40" rx="20" fill="#1C1D22" filter="url(#pillShadowB4U)"/>
+    <text x="91" y="29.5" text-anchor="middle" class="t-font" font-size="15" font-weight="600" fill="#FFFEFC">练习</text>
+    <text x="267" y="29.5" text-anchor="middle" class="t-font" font-size="15" font-weight="500" fill="#52505A">历史 (3)</text>
+  </g>
+
+  <!-- Card 1: Target Role, 5/10/20 Count & Language (14-15sp, 48dp controls) -->
+  <g transform="translate(16, 160)" filter="url(#cardShadowB4U)">
+    <rect width="358" height="248" rx="18" fill="#FFFEFC" stroke="#E3DED4"/>
+    <text x="16" y="29" class="t-font" font-size="15.5" font-weight="700" fill="#1C1D22">目标岗位与场次</text>
+
+    <!-- Target Role Input (48dp) -->
+    <g transform="translate(16, 42)">
+      <rect width="326" height="48" rx="12" fill="#FAF8F4" stroke="#D9D3C7"/>
+      <text x="14" y="29.5" class="t-font" font-size="14.5" font-weight="500" fill="#1C1D22">Android 高级工程师（示例岗位）</text>
+    </g>
+
+    <!-- Question Count 5 / 10 / 20 (48dp) -->
+    <text x="16" y="114" class="t-font" font-size="12.5" font-weight="600" fill="#52505A">题目数量</text>
+    <g transform="translate(16, 122)">
+      <rect width="176" height="48" rx="24" fill="#EFECE6"/>
+      <text x="30" y="29.5" text-anchor="middle" class="t-font" font-size="14" fill="#52505A">5 题</text>
+      <rect x="60" y="4" width="58" height="40" rx="20" fill="#FFFEFC" stroke="#D7CEE8" filter="url(#pillShadowB4U)"/>
+      <text x="89" y="29.5" text-anchor="middle" class="t-font" font-size="14" font-weight="700" fill="#625492">10 题</text>
+      <text x="148" y="29.5" text-anchor="middle" class="t-font" font-size="14" fill="#52505A">20 题</text>
+    </g>
+
+    <!-- Independent Interview Language (48dp) -->
+    <text x="202" y="114" class="t-font" font-size="12.5" font-weight="600" fill="#52505A">面试语言</text>
+    <g transform="translate(202, 122)">
+      <rect width="140" height="48" rx="24" fill="#EFECE6"/>
+      <rect x="4" y="4" width="66" height="40" rx="20" fill="#FFFEFC" stroke="#D7CEE8" filter="url(#pillShadowB4U)"/>
+      <text x="37" y="29.5" text-anchor="middle" class="t-font" font-size="13.5" font-weight="700" fill="#625492">普通话</text>
+      <text x="105" y="29.5" text-anchor="middle" class="t-font" font-size="13.5" fill="#52505A">EN</text>
+    </g>
+
+    <!-- Materials Level-2 Entry Row (54dp) -->
+    <line x1="16" y1="184" x2="342" y2="184" stroke="#EFECE6"/>
+    <g transform="translate(16, 190)">
+      <rect width="326" height="48" fill="none"/>
+      <text x="0" y="21" class="t-font" font-size="14.5" font-weight="600" fill="#1C1D22">本场资料：示例简历 + 1 份项目</text>
+      <text x="0" y="41" class="t-font" font-size="12" fill="#52505A">勾选简历、项目与岗位 JD（不改原资料）</text>
+      <path d="M312 18 L319 25 L312 32" fill="none" stroke="#625492" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+
+  <!-- Card 2: Question Bank Optional Prep & Generate CTA (Converged, 48dp+ controls) -->
+  <g transform="translate(16, 422)" filter="url(#cardShadowB4U)">
+    <rect width="358" height="390" rx="18" fill="#FFFEFC" stroke="#E3DED4"/>
+    <text x="16" y="30" class="t-font" font-size="15.5" font-weight="700" fill="#1C1D22">题库准备与在线出题</text>
+
+    <!-- Model & ASR Readiness Summary (>= 12.5sp) -->
+    <g transform="translate(16, 44)">
+      <rect width="326" height="62" rx="12" fill="#FAF8F4" stroke="#E3DED4"/>
+      <text x="14" y="25" class="t-font" font-size="13.5" font-weight="600" fill="#1C1D22">文字模型：DeepSeek · 示例模型</text>
+      <text x="14" y="47" class="t-font" font-size="12.5" fill="#1E563E">本地离线转写就绪（缺失时仍可打字作答）</text>
+    </g>
+
+    <!-- Question Bank Single Current Runtime State (Ready + Reusable, Clear 2s vs 2m note) -->
+    <g transform="translate(16, 118)">
+      <rect width="326" height="148" rx="14" fill="#F5F2FA" stroke="#D7CEE8"/>
+      <text x="14" y="26" class="t-font" font-size="14" font-weight="700" fill="#1E563E">✓ 题库已就绪 · 同场结果直接复用</text>
+      <text x="14" y="49" class="t-font" font-size="12.5" fill="#52505A">主动准备可取消（最长 2 分钟）；直接出题时</text>
+      <text x="14" y="69" class="t-font" font-size="12.5" fill="#52505A">题库检索最多等 2 秒降级（非 AI 出题总时限）</text>
+
+      <!-- 48dp Prepare / Retry Question Bank Button -->
+      <rect x="12" y="86" width="302" height="48" rx="12" fill="#FFFEFC" stroke="#D7CEE8"/>
+      <text x="163" y="115.5" text-anchor="middle" class="t-font" font-size="14" font-weight="600" fill="#463A6D">主动准备 / 重试题库</text>
+    </g>
+
+    <!-- Online Disclosure (>= 12sp) -->
+    <text x="16" y="290" class="t-font" font-size="12" fill="#52505A">出题将向所选文字模型发起线上请求，一次生成完整题单。</text>
+
+    <!-- Primary Generate CTA (52dp height >= 48dp) -->
+    <g transform="translate(16, 308)">
+      <rect width="326" height="52" rx="14" fill="#22232A"/>
+      <text x="163" y="32" text-anchor="middle" class="t-font" font-size="16" font-weight="600" fill="#FFFEFC">生成 10 道面试题</text>
+    </g>
+  </g>
+
+  <rect x="135" y="830" width="120" height="4" rx="2" fill="#B5AFA3"/>
+</svg>
