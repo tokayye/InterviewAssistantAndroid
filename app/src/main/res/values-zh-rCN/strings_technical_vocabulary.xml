@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 顶部与概览 -->
+    <string name="tech_vocab_page_title">技术词库</string>
+    <string name="tech_vocab_back">返回</string>
+    <string name="tech_vocab_subtitle">内置标准技术词、本地自定义词与人工确认别名；始终保留原始转写文本。</string>
+    <string name="tech_vocab_local_notice">仅用于本地识别后保守纠错与词条管理，非 SenseVoice 模型热词注入，不调用大模型、不上传资料。</string>
+    <string name="tech_vocab_stats_builtin">内置启用：%1$d</string>
+    <string name="tech_vocab_stats_custom">自定义：%1$d</string>
+    <string name="tech_vocab_stats_pending">待确认：%1$d</string>
+    <string name="tech_vocab_stats_disabled">已禁用：%1$d</string>
+
+    <!-- 操作按钮 -->
+    <string name="tech_vocab_action_add">新增词条</string>
+    <string name="tech_vocab_action_extract_materials">从本场资料提词</string>
+    <string name="tech_vocab_action_import">导入 JSON</string>
+    <string name="tech_vocab_action_export">导出 JSON</string>
+    <string name="tech_vocab_action_edit">编辑</string>
+    <string name="tech_vocab_action_delete">删除</string>
+    <string name="tech_vocab_action_enable">启用</string>
+    <string name="tech_vocab_action_disable">禁用</string>
+    <string name="tech_vocab_action_confirm">确认启用</string>
+    <string name="tech_vocab_action_dismiss">忽略</string>
+    <string name="tech_vocab_action_cancel">取消</string>
+    <string name="tech_vocab_action_save">保存</string>
+    <string name="tech_vocab_action_close">关闭</string>
+    <string name="tech_vocab_action_copy">复制 JSON</string>
+    <string name="tech_vocab_action_preview_import">校验并预览</string>
+    <string name="tech_vocab_action_confirm_import">确认导入</string>
+    <string name="tech_vocab_action_pick_file">选择 JSON 文件</string>
+    <string name="tech_vocab_action_clear_pending">清空待确认</string>
+    <string name="tech_vocab_action_run_extract">本地提取候选</string>
+    <string name="tech_vocab_action_test_preview">测试保守纠错</string>
+    <string name="tech_vocab_action_hide_test_preview">收起纠错测试</string>
+
+    <!-- 搜索与分类 -->
+    <string name="tech_vocab_search_label">搜索词条、别名或备注</string>
+    <string name="tech_vocab_search_placeholder">例如：Redis、Spring Boot、Compose</string>
+    <string name="tech_vocab_category_all">全部</string>
+    <string name="tech_vocab_category_ai">AI</string>
+    <string name="tech_vocab_category_backend">后端</string>
+    <string name="tech_vocab_category_cloud">云原生</string>
+    <string name="tech_vocab_category_database">数据库</string>
+    <string name="tech_vocab_category_frontend">前端</string>
+    <string name="tech_vocab_category_mobile">移动端</string>
+    <string name="tech_vocab_category_custom">自定义</string>
+
+    <!-- 标签与状态 -->
+    <string name="tech_vocab_badge_builtin">内置</string>
+    <string name="tech_vocab_badge_custom">自定义</string>
+    <string name="tech_vocab_badge_disabled">已禁用</string>
+    <string name="tech_vocab_badge_ambiguous">需技术语境</string>
+    <string name="tech_vocab_badge_pending">待确认（未生效）</string>
+    <string name="tech_vocab_badge_in_material">本场资料命中</string>
+    <string name="tech_vocab_builtin_cannot_delete">内置词条不可删除，仅可禁用。</string>
+    <string name="tech_vocab_aliases_label">已确认别名：%1$s</string>
+    <string name="tech_vocab_aliases_none">暂无已确认别名（默认种子词库不含别名）</string>
+    <string name="tech_vocab_empty_search">当前搜索或分类下没有匹配词条。</string>
+
+    <!-- 本场资料待确认候选 -->
+    <string name="tech_vocab_pending_title">本场资料候选词（确认后才生效）</string>
+    <string name="tech_vocab_pending_subtitle">仅基于传入的简历、JD 或项目文本在本机提取，默认不自动启用，也不自动学习原始误识别。</string>
+    <string name="tech_vocab_extract_dialog_title">从本场资料本地提词</string>
+    <string name="tech_vocab_extract_dialog_hint">仅在设备本地提取技术候选词，资料不会上传或写入日志；提取结果默认处于待确认状态。</string>
+    <string name="tech_vocab_extract_input_label">本场资料文本（可粘贴预览）</string>
+    <string name="tech_vocab_extract_use_session_hint">已带入当前场次资料文本（共 %1$d 字）。</string>
+    <string name="tech_vocab_extract_empty_result">未发现词库之外的新增技术候选词。</string>
+
+    <!-- 新增 / 编辑弹窗 -->
+    <string name="tech_vocab_dialog_add_title">新增自定义技术词</string>
+    <string name="tech_vocab_dialog_edit_title">编辑自定义技术词</string>
+    <string name="tech_vocab_dialog_edit_builtin_title">管理内置词条：%1$s</string>
+    <string name="tech_vocab_field_term">规范技术词</string>
+    <string name="tech_vocab_field_category">分类</string>
+    <string name="tech_vocab_field_note">备注（可选）</string>
+    <string name="tech_vocab_field_ambiguous">存在常见英文/上下文歧义（仅在技术语境匹配）</string>
+    <string name="tech_vocab_field_aliases_section">人工确认的别名</string>
+    <string name="tech_vocab_field_alias_input">添加别名（至少 2 个字符）</string>
+    <string name="tech_vocab_alias_kind_exact">精确拼写</string>
+    <string name="tech_vocab_alias_kind_phonetic">同音/模糊（强制同句技术语境）</string>
+    <string name="tech_vocab_alias_confirm_checkbox">我已人工确认该别名映射到此技术词</string>
+    <string name="tech_vocab_action_add_alias">添加别名</string>
+    <string name="tech_vocab_action_remove_alias">移除</string>
+    <string name="tech_vocab_delete_confirm_title">删除自定义词条？</string>
+    <string name="tech_vocab_delete_confirm_body">确定删除「%1$s」及其本地别名吗？内置词条不受影响。</string>
+
+    <!-- 导入 / 导出弹窗 -->
+    <string name="tech_vocab_export_dialog_title">导出本地词库 JSON</string>
+    <string name="tech_vocab_export_dialog_hint">仅导出自定义词条、已确认别名与内置启停状态，不包含简历、密钥或历史记录。</string>
+    <string name="tech_vocab_export_copied">词库 JSON 已复制到剪贴板。</string>
+    <string name="tech_vocab_import_dialog_title">导入词库 JSON</string>
+    <string name="tech_vocab_import_dialog_hint">严格校验格式与容量上限，需先预览变更并手动确认后才写入本地存储。</string>
+    <string name="tech_vocab_import_input_label">粘贴词库 JSON</string>
+    <string name="tech_vocab_import_preview_summary">预览结果：新增自定义 %1$d 条、更新自定义 %2$d 条、内置覆盖 %3$d 条、跳过 %4$d 条。</string>
+    <string name="tech_vocab_import_preview_no_changes">该 JSON 中没有可应用的有效变更。</string>
+
+    <!-- 离线保守纠错预览 -->
+    <string name="tech_vocab_tester_title">离线保守纠错预览</string>
+    <string name="tech_vocab_tester_input_label">测试转写句子</string>
+    <string name="tech_vocab_tester_hints_label">可选上下文提示词（如 MySQL Redis）</string>
+    <string name="tech_vocab_tester_original">原文：%1$s</string>
+    <string name="tech_vocab_tester_suggested">建议：%1$s</string>
+    <string name="tech_vocab_tester_no_change">未触发保守替换（保留原始文本）。</string>
+    <string name="tech_vocab_tester_basis">匹配依据：%1$s</string>
+
+    <!-- 来源范围说明 -->
+    <string name="tech_vocab_provenance_title">内置词库来源范围与边界说明</string>
+</resources>

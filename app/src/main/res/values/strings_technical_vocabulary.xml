@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Top bar & summary -->
+    <string name="tech_vocab_page_title">Technical Vocabulary</string>
+    <string name="tech_vocab_back">Back</string>
+    <string name="tech_vocab_subtitle">Built-in standard terms, local custom terms, and user-confirmed post-ASR aliases. Original transcripts are always preserved.</string>
+    <string name="tech_vocab_local_notice">Local post-ASR vocabulary only — not SenseVoice model hotword injection, no LLM calls, and no uploads.</string>
+    <string name="tech_vocab_stats_builtin">Built-in active: %1$d</string>
+    <string name="tech_vocab_stats_custom">Custom: %1$d</string>
+    <string name="tech_vocab_stats_pending">Pending: %1$d</string>
+    <string name="tech_vocab_stats_disabled">Disabled: %1$d</string>
+
+    <!-- Actions -->
+    <string name="tech_vocab_action_add">Add term</string>
+    <string name="tech_vocab_action_extract_materials">Extract from materials</string>
+    <string name="tech_vocab_action_import">Import JSON</string>
+    <string name="tech_vocab_action_export">Export JSON</string>
+    <string name="tech_vocab_action_edit">Edit</string>
+    <string name="tech_vocab_action_delete">Delete</string>
+    <string name="tech_vocab_action_enable">Enable</string>
+    <string name="tech_vocab_action_disable">Disable</string>
+    <string name="tech_vocab_action_confirm">Confirm</string>
+    <string name="tech_vocab_action_dismiss">Dismiss</string>
+    <string name="tech_vocab_action_cancel">Cancel</string>
+    <string name="tech_vocab_action_save">Save</string>
+    <string name="tech_vocab_action_close">Close</string>
+    <string name="tech_vocab_action_copy">Copy JSON</string>
+    <string name="tech_vocab_action_preview_import">Validate &amp; preview</string>
+    <string name="tech_vocab_action_confirm_import">Confirm import</string>
+    <string name="tech_vocab_action_pick_file">Choose JSON file</string>
+    <string name="tech_vocab_action_clear_pending">Clear pending</string>
+    <string name="tech_vocab_action_run_extract">Extract locally</string>
+    <string name="tech_vocab_action_test_preview">Test conservative match</string>
+    <string name="tech_vocab_action_hide_test_preview">Hide matcher test</string>
+
+    <!-- Search & categories -->
+    <string name="tech_vocab_search_label">Search term, alias, or note</string>
+    <string name="tech_vocab_search_placeholder">e.g. Redis, Spring Boot, Compose</string>
+    <string name="tech_vocab_category_all">All</string>
+    <string name="tech_vocab_category_ai">AI</string>
+    <string name="tech_vocab_category_backend">Backend</string>
+    <string name="tech_vocab_category_cloud">Cloud</string>
+    <string name="tech_vocab_category_database">Database</string>
+    <string name="tech_vocab_category_frontend">Frontend</string>
+    <string name="tech_vocab_category_mobile">Mobile</string>
+    <string name="tech_vocab_category_custom">Custom</string>
+
+    <!-- Badges & status -->
+    <string name="tech_vocab_badge_builtin">Built-in</string>
+    <string name="tech_vocab_badge_custom">Custom</string>
+    <string name="tech_vocab_badge_disabled">Disabled</string>
+    <string name="tech_vocab_badge_ambiguous">Context-gated</string>
+    <string name="tech_vocab_badge_pending">Pending confirmation</string>
+    <string name="tech_vocab_badge_in_material">In material</string>
+    <string name="tech_vocab_builtin_cannot_delete">Built-in terms cannot be deleted; you can disable them.</string>
+    <string name="tech_vocab_aliases_label">Confirmed aliases: %1$s</string>
+    <string name="tech_vocab_aliases_none">No confirmed aliases (seed default is empty)</string>
+    <string name="tech_vocab_empty_search">No vocabulary terms match the current search or category.</string>
+
+    <!-- Pending candidates section -->
+    <string name="tech_vocab_pending_title">Material candidates (inactive until confirmed)</string>
+    <string name="tech_vocab_pending_subtitle">Extracted locally from passed-in resume, JD, or project text. Nothing is enabled automatically.</string>
+    <string name="tech_vocab_extract_dialog_title">Extract candidates locally</string>
+    <string name="tech_vocab_extract_dialog_hint">Runs on-device only. Material text is never uploaded or written to logs. Extracted terms stay pending until you confirm them.</string>
+    <string name="tech_vocab_extract_input_label">Session material text (optional paste)</string>
+    <string name="tech_vocab_extract_use_session_hint">Current session material text is prefilled (%1$d chars).</string>
+    <string name="tech_vocab_extract_empty_result">No new candidate terms found outside the current vocabulary.</string>
+
+    <!-- Add / edit dialog -->
+    <string name="tech_vocab_dialog_add_title">Add custom technical term</string>
+    <string name="tech_vocab_dialog_edit_title">Edit technical term</string>
+    <string name="tech_vocab_dialog_edit_builtin_title">Manage built-in term: %1$s</string>
+    <string name="tech_vocab_field_term">Canonical term</string>
+    <string name="tech_vocab_field_category">Category</string>
+    <string name="tech_vocab_field_note">Note (optional)</string>
+    <string name="tech_vocab_field_ambiguous">Ambiguous word (require technical context)</string>
+    <string name="tech_vocab_field_aliases_section">User-confirmed aliases</string>
+    <string name="tech_vocab_field_alias_input">Add alias (min 2 chars)</string>
+    <string name="tech_vocab_alias_kind_exact">Exact spelling</string>
+    <string name="tech_vocab_alias_kind_phonetic">Phonetic / fuzzy (tech context required)</string>
+    <string name="tech_vocab_alias_confirm_checkbox">I confirm this alias maps to this technical term</string>
+    <string name="tech_vocab_action_add_alias">Add alias</string>
+    <string name="tech_vocab_action_remove_alias">Remove</string>
+    <string name="tech_vocab_delete_confirm_title">Delete custom term?</string>
+    <string name="tech_vocab_delete_confirm_body">Delete \"%1$s\" and its local aliases? Built-in terms are unaffected.</string>
+
+    <!-- Import / export dialogs -->
+    <string name="tech_vocab_export_dialog_title">Export local vocabulary JSON</string>
+    <string name="tech_vocab_export_dialog_hint">Includes only your custom terms, confirmed aliases, and built-in enable/disable overrides. Never includes resumes, API keys, or history.</string>
+    <string name="tech_vocab_export_copied">Vocabulary JSON copied to clipboard.</string>
+    <string name="tech_vocab_import_dialog_title">Import vocabulary JSON</string>
+    <string name="tech_vocab_import_dialog_hint">Validated with size and schema bounds. Preview changes before confirming.</string>
+    <string name="tech_vocab_import_input_label">Paste vocabulary JSON</string>
+    <string name="tech_vocab_import_preview_summary">Ready to apply: %1$d new custom, %2$d updated custom, %3$d built-in overrides, %4$d skipped.</string>
+    <string name="tech_vocab_import_preview_no_changes">No applicable changes found in this JSON.</string>
+
+    <!-- Offline conservative matcher preview -->
+    <string name="tech_vocab_tester_title">Offline conservative correction preview</string>
+    <string name="tech_vocab_tester_input_label">Sample transcript text</string>
+    <string name="tech_vocab_tester_hints_label">Optional context hints (e.g. MySQL Redis)</string>
+    <string name="tech_vocab_tester_original">Original: %1$s</string>
+    <string name="tech_vocab_tester_suggested">Suggested: %1$s</string>
+    <string name="tech_vocab_tester_no_change">No conservative replacement applied (original text preserved).</string>
+    <string name="tech_vocab_tester_basis">Matches: %1$s</string>
+
+    <!-- Provenance footer -->
+    <string name="tech_vocab_provenance_title">Seed scope &amp; boundaries</string>
+</resources>
