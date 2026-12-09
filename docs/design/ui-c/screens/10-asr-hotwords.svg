@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+  <defs>
+    <clipPath id="screen-clip"><rect x="0" y="0" width="390" height="844" rx="0"/></clipPath>
+  </defs>
+  <g clip-path="url(#screen-clip)">
+    <rect x="0" y="0" width="390" height="844" rx="0" fill="#FFFFFF"/>
+    
+    <g id="status-bar">
+      <text x="24" y="29" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#0F172A" text-anchor="start">9:41</text>
+      <g transform="translate(304, 17)" fill="#0F172A">
+        <rect x="0" y="7" width="3" height="5" rx="1"/>
+        <rect x="5" y="5" width="3" height="7" rx="1"/>
+        <rect x="10" y="2.5" width="3" height="9.5" rx="1"/>
+        <rect x="15" y="0" width="3" height="12" rx="1"/>
+      </g>
+      <g transform="translate(329, 17)" fill="none" stroke="#0F172A" stroke-width="1.4">
+        <path d="M1 4.5 C4.5 1.2, 10.5 1.2, 14 4.5" stroke-linecap="round"/>
+        <path d="M3.5 7.5 C5.8 5.4, 9.2 5.4, 11.5 7.5" stroke-linecap="round"/>
+        <circle cx="7.5" cy="10.8" r="1.2" fill="#0F172A" stroke="none"/>
+      </g>
+      <g transform="translate(349, 18)">
+        <rect x="0" y="1" width="21" height="10" rx="2.5" fill="none" stroke="#0F172A" stroke-width="1.3"/>
+        <rect x="2" y="3" width="14" height="6" rx="1" fill="#0F172A"/>
+        <rect x="22" y="4" width="1.8" height="4" rx="0.8" fill="#0F172A"/>
+      </g>
+    </g>
+  
+    
+    <g id="top-nav">
+      <path d="M24 63 L18 69 L24 75" fill="none" stroke="#1D4ED8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="29" y="74" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#1D4ED8" text-anchor="start">返回</text>
+      <text x="195" y="74" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="19" font-weight="700" fill="#0F172A" text-anchor="middle" letter-spacing="-0.02em">模型配置</text>
+      <text x="370" y="74" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#5B6779" text-anchor="end">转写域隔离</text>
+      <line x1="0" y1="96" x2="390" y2="96" stroke="#E2E7EE" stroke-width="1"/>
+    </g>
+  <g><rect x="20" y="108" width="350" height="48" rx="10" fill="#F4F6F8"/><text x="81" y="137" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="400" fill="#334155" text-anchor="middle">文字 AI</text><text x="195" y="137" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="400" fill="#334155" text-anchor="middle">视觉识图</text><rect x="252" y="112" width="114" height="40" rx="8" fill="#FFFFFF" stroke="#E2E7EE" stroke-width="1"/><text x="309" y="137" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="700" fill="#1D4ED8" text-anchor="middle">语音转写</text></g><rect x="20" y="170" width="350" height="120" rx="10" fill="#FFF8EB"/><rect x="20" y="170" width="3.5" height="120" rx="1.5" fill="#9A5209"/><g><path d="M42 188 L48.5 200 L35.5 200 Z" fill="none" stroke="#9A5209" stroke-width="1.7" stroke-linejoin="round"/><line x1="42" y1="192.5" x2="42" y2="196.5" stroke="#9A5209" stroke-width="1.7" stroke-linecap="round"/><circle cx="42" cy="198.8" r="0.9" fill="#9A5209"/></g><text x="56" y="199" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="700" fill="#9A5209" text-anchor="start">本地离线语音模型尚未下载</text><text x="34" y="224" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#334155" text-anchor="start">仅影响离线语音转写；文字问答、简历摘要、JD OCR</text><text x="34" y="244" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#334155" text-anchor="start">与打字模拟面试均不受阻断，可正常使用。</text><text x="34" y="274" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="700" fill="#1D4ED8" text-anchor="start">下载离线模型（约 180 MB）</text><text x="356" y="274" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#334155" text-anchor="end">切换云端 ›</text><text x="20" y="322" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#0F172A" text-anchor="start">转写引擎：本机离线（优先）</text><text x="20" y="342" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#5B6779" text-anchor="start">若选云端转写，密钥与文字/视觉域严格隔离存储</text><path d="M362 318 L367.5 323.5 L362 329" fill="none" stroke="#5B6779" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><rect x="0" y="360" width="390" height="8" rx="0" fill="#F4F6F8"/><text x="20" y="398" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">本地热词管理</text><text x="370" y="397" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#0F6B4A" text-anchor="end">已启用 12 条</text><text x="20" y="422" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#5B6779" text-anchor="start">强化专业名词与项目缩写识别，词表仅保存于本机。</text><rect x="20" y="438" width="256" height="48" rx="10" fill="#F7F9FC" stroke="#CBD5E1" stroke-width="1"/><text x="34" y="467" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="400" fill="#5B6779" text-anchor="start">输入热词，如 Jetpack...</text>
+    <g>
+      <rect x="286" y="438" width="84" height="48" rx="12" fill="#EFF4FF"/>
+      
+      <text x="328" y="467.4" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="700" fill="#1D4ED8" text-anchor="middle">+ 添加</text>
+    </g>
+  <line x1="20" y1="502" x2="370" y2="502" stroke="#E2E7EE" stroke-width="1"/><text x="20" y="526" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#0F172A" text-anchor="start">Jetpack Compose</text><text x="20" y="546" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#5B6779" text-anchor="start">Android 框架 · 权重高</text><rect x="326" y="516" width="44" height="26" rx="13" fill="#1D4ED8"/><circle cx="357" cy="529" r="10" fill="#FFFFFF"/><line x1="20" y1="556" x2="370" y2="556" stroke="#E2E7EE" stroke-width="1"/><text x="20" y="580" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#0F172A" text-anchor="start">OkHttp 拦截器</text><text x="20" y="600" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#5B6779" text-anchor="start">网络层 · 权重高</text><rect x="326" y="570" width="44" height="26" rx="13" fill="#1D4ED8"/><circle cx="357" cy="583" r="10" fill="#FFFFFF"/><line x1="20" y1="610" x2="370" y2="610" stroke="#E2E7EE" stroke-width="1"/><text x="20" y="634" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#0F172A" text-anchor="start">Coroutines Flow</text><text x="20" y="654" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#5B6779" text-anchor="start">并发异步 · 权重中</text><rect x="326" y="624" width="44" height="26" rx="13" fill="#1D4ED8"/><circle cx="357" cy="637" r="10" fill="#FFFFFF"/><line x1="20" y1="664" x2="370" y2="664" stroke="#E2E7EE" stroke-width="1"/><text x="20" y="688" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#5B6779" text-anchor="start">Shizuku / 无线 ADB</text><text x="20" y="708" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#5B6779" text-anchor="start">连接工具 · 权重中</text><rect x="326" y="678" width="44" height="26" rx="13" fill="#CBD5E1"/><circle cx="339" cy="691" r="10" fill="#FFFFFF"/><line x1="20" y1="718" x2="370" y2="718" stroke="#E2E7EE" stroke-width="1"/><text x="20" y="744" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#1D4ED8" text-anchor="start">从本地 TXT 导入热词词表</text><text x="370" y="744" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#5B6779" text-anchor="end">恢复默认词表</text>
+    <g>
+      <rect x="20" y="760" width="350" height="50" rx="12" fill="#1D4ED8"/>
+      
+      <text x="195" y="791.12" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle">保存转写与热词配置</text>
+    </g>
+  <rect x="130" y="829" width="130" height="5" rx="2.5" fill="#0F172A" fill-opacity="0.22"/>
+  </g>
+</svg>

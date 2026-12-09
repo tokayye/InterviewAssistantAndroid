@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>方案 C 设计预览 · InterviewAssistantAndroid</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --canvas: #f4f6f8;
+      --tint: #f7f9fc;
+      --hairline: #e2e7ee;
+      --hairline-strong: #cbd5e1;
+      --ink: #0f172a;
+      --ink-2: #334155;
+      --muted: #5b6779;
+      --accent: #1d4ed8;
+      --accent-soft: #eff4ff;
+      --emerald: #0f6b4a;
+      --amber: #9a5209;
+      --crimson: #c62839;
+      --text-heading: 1.0625rem; /* 17px */
+      --text-body: 0.9375rem;    /* 15px */
+      --text-sm: 0.8125rem;      /* 13px */
+      --font-sans: "Microsoft YaHei", "PingFang SC", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --font-mono: "Consolas", "SFMono-Regular", ui-monospace, monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Single-line crisp top header (gemini-frontend-design discipline) */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(255, 255, 255, 0.96);
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .topbar-inner {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 0 24px;
+      height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .brand {
+      font-size: 1.1875rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      overflow-x: auto;
+    }
+
+    .nav-link {
+      border: none;
+      background: transparent;
+      color: var(--ink-2);
+      font-family: var(--font-sans);
+      font-size: var(--text-body);
+      font-weight: 600;
+      padding: 10px 14px;
+      min-height: 44px;
+      border-radius: 8px;
+      cursor: pointer;
+      white-space: nowrap;
+      text-decoration: none;
+      transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .nav-link:hover { background: var(--canvas); color: var(--ink); }
+    .nav-link.active { background: var(--accent-soft); color: var(--accent); }
+
+    .page {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 32px 24px 72px;
+    }
+
+    /* Direct opening workspace header (no marketing hero) */
+    .masthead {
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--hairline);
+      margin-bottom: 32px;
+    }
+
+    .masthead h1 {
+      margin: 0 0 10px;
+      font-size: 2rem;
+      line-height: 1.18;
+      letter-spacing: -0.03em;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .masthead p {
+      margin: 0;
+      max-width: 72ch;
+      font-size: var(--text-body);
+      color: var(--ink-2);
+    }
+
+    .meta-strip {
+      margin-top: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px 28px;
+      font-size: var(--text-sm);
+      color: var(--muted);
+    }
+
+    .meta-strip strong { color: var(--ink); font-weight: 600; }
+
+    /* Sections */
+    .section {
+      padding: 32px 0;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .section:last-of-type { border-bottom: none; }
+
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px 24px;
+      margin-bottom: 20px;
+    }
+
+    .section h2 {
+      margin: 0;
+      font-size: 1.375rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+
+    .section-note {
+      margin: 0;
+      font-size: var(--text-sm);
+      color: var(--muted);
+    }
+
+    /* Segmented toggle (non-button selection control) */
+    .segmented {
+      display: inline-flex;
+      background: var(--canvas);
+      padding: 4px;
+      border-radius: 10px;
+      gap: 4px;
+    }
+
+    .segmented button {
+      border: none;
+      background: transparent;
+      color: var(--ink-2);
+      font-family: var(--font-sans);
+      font-size: var(--text-sm);
+      font-weight: 600;
+      padding: 8px 14px;
+      min-height: 40px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .segmented button.active {
+      background: var(--bg);
+      color: var(--accent);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+
+    /* Overview Board Frame */
+    .board-frame {
+      background: var(--canvas);
+      border: 1px solid var(--hairline);
+      border-radius: 12px;
+      padding: 16px;
+      overflow: hidden;
+    }
+
+    .board-frame img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 8px;
+      cursor: zoom-in;
+    }
+
+    .board-links {
+      margin-top: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      font-size: var(--text-sm);
+    }
+
+    a.text-link {
+      color: var(--accent);
+      font-weight: 600;
+      text-decoration: none;
+    }
+    a.text-link:hover { text-decoration: underline; }
+
+    /* Screen Gallery Grid */
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 28px 22px;
+    }
+
+    .screen-item {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .screen-thumb {
+      background: var(--canvas);
+      border: 1px solid var(--hairline);
+      border-radius: 16px;
+      padding: 10px;
+      cursor: pointer;
+      transition: border-color 160ms cubic-bezier(0.22, 1, 0.36, 1), transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .screen-thumb:hover {
+      border-color: var(--accent);
+      transform: translateY(-2px);
+    }
+
+    .screen-thumb img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 10px;
+      border: 1px solid var(--hairline);
+      background: #fff;
+    }
+
+    .screen-title {
+      margin: 0;
+      font-size: var(--text-heading);
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .screen-desc {
+      margin: 0;
+      font-size: var(--text-sm);
+      color: var(--muted);
+    }
+
+    .screen-actions {
+      display: flex;
+      gap: 16px;
+      font-size: var(--text-sm);
+    }
+
+    /* Clean Architectural Tables */
+    .table-wrap {
+      overflow-x: auto;
+      border-top: 1px solid var(--hairline);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: var(--text-body);
+    }
+
+    th, td {
+      text-align: left;
+      vertical-align: top;
+      padding: 14px 14px 14px 0;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    th {
+      font-size: var(--text-sm);
+      font-weight: 700;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    td { color: var(--ink); }
+    td.muted { color: var(--ink-2); }
+    code {
+      font-family: var(--font-mono);
+      font-size: var(--text-sm);
+      background: var(--canvas);
+      padding: 2px 6px;
+      border-radius: 5px;
+      color: var(--ink);
+    }
+
+    /* Swatch row */
+    .swatches {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 16px;
+      margin-top: 16px;
+    }
+
+    .swatch {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .swatch-box {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      border: 1px solid var(--hairline-strong);
+      flex-shrink: 0;
+    }
+
+    .swatch-name {
+      font-size: var(--text-sm);
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .swatch-hex {
+      font-family: var(--font-mono);
+      font-size: var(--text-sm);
+      color: var(--muted);
+    }
+
+    /* Responsive A11y / 1.3x / English / IME Interactive Simulator */
+    .a11y-grid {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 32px;
+      align-items: start;
+    }
+
+    @media (max-width: 860px) {
+      .a11y-grid { grid-template-columns: 1fr; }
+    }
+
+    .phone-sim {
+      width: 360px;
+      max-width: 100%;
+      border: 2px solid var(--ink);
+      border-radius: 26px;
+      overflow: hidden;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .phone-sim-body {
+      padding: 18px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .phone-sim.scale-130 .sim-h { font-size: 22px; }
+    .phone-sim.scale-130 .sim-b { font-size: 19.5px; }
+    .phone-sim.scale-130 .sim-s { font-size: 16.9px; }
+    .phone-sim.scale-130 .sim-btn-row { flex-direction: column; }
+
+    .sim-h { font-size: 17px; font-weight: 700; margin: 0; color: var(--ink); line-height: 1.35; }
+    .sim-b { font-size: 15px; margin: 0; color: var(--ink-2); line-height: 1.48; }
+    .sim-s { font-size: 13px; margin: 0; color: var(--muted); line-height: 1.45; }
+
+    .sim-input {
+      background: var(--tint);
+      border: 1px solid var(--hairline-strong);
+      border-radius: 10px;
+      padding: 12px;
+      color: var(--ink);
+    }
+
+    .sim-btn-row {
+      display: flex;
+      gap: 10px;
+    }
+
+    .sim-btn-primary {
+      flex: 1;
+      min-height: 48px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: none;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 700;
+      font-family: var(--font-sans);
+      cursor: pointer;
+    }
+
+    .sim-btn-secondary {
+      flex: 1;
+      min-height: 48px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--hairline-strong);
+      background: #fff;
+      color: var(--ink);
+      font-weight: 600;
+      font-family: var(--font-sans);
+      cursor: pointer;
+    }
+
+    .sim-ime {
+      display: none;
+      background: #e2e8f0;
+      border-top: 1px solid var(--hairline-strong);
+      padding: 14px 12px;
+      text-align: center;
+      font-size: var(--text-sm);
+      color: var(--ink-2);
+    }
+
+    .phone-sim.ime-open .sim-ime { display: block; }
+
+    .rule-list {
+      margin: 0;
+      padding-left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      font-size: var(--text-body);
+      color: var(--ink-2);
+    }
+
+    /* Lightbox Modal */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(15, 23, 42, 0.86);
+      display: none;
+      flex-direction: column;
+      padding: 20px;
+    }
+
+    .lightbox.open { display: flex; }
+
+    .lb-bar {
+      max-width: 1240px;
+      width: 100%;
+      margin: 0 auto 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      color: #fff;
+    }
+
+    .lb-title {
+      font-size: var(--text-heading);
+      font-weight: 700;
+    }
+
+    .lb-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .lb-btn {
+      min-height: 42px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      font-family: var(--font-sans);
+      font-size: var(--text-sm);
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .lb-btn:hover { background: rgba(255, 255, 255, 0.2); }
+
+    .lb-stage {
+      flex: 1;
+      overflow: auto;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 8px 0 24px;
+    }
+
+    .lb-stage img {
+      max-height: calc(100vh - 110px);
+      width: auto;
+      max-width: 100%;
+      border-radius: 14px;
+      background: #fff;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+
+    .lb-stage.actual-size img {
+      max-height: none;
+      width: 390px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">InterviewAssistant · 方案 C 预览</div>
+      <nav class="nav-links" aria-label="页面导航">
+        <a class="nav-link active" href="#board">总览板</a>
+        <a class="nav-link" href="#screens">10 屏审阅</a>
+        <a class="nav-link" href="#diff-b">与 B 实质区别</a>
+        <a class="nav-link" href="#a11y">中英大字与键盘</a>
+        <a class="nav-link" href="#matrix">状态覆盖矩阵</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="masthead">
+      <h1>方案 C · 极简文档式与阅读优先移动端设计</h1>
+      <p>依据 Google 官方 gemini-frontend-design 方法重新组织 Android 面试助手界面：采用全宽纯白文档面、1px 发丝线分层、底部 3 栏主导航与 70% 纯净实时阅读区，严格执行 3 级正文字号（17 / 15 / ≥13sp）与 48dp 触控规范。本轮仅交付设计图稿与本地预览，不改源码、不装机，完整保留方案 B。</p>
+      <p>界面、资料、回答和评分均为设计示例。第 10 屏及总览的「约 180 MB」「权重高」为占位文案。热词词表用于说明本地转写后纠错的设计方向，当前 App 未接入 SenseVoice 解码器热词注入。</p>
+      <div class="meta-strip">
+        <span><strong>当前状态：</strong>待设计评审（awaiting_design_review）</span>
+        <span><strong>画布规格：</strong>8 张主要 390×844 屏 + 2 张浮窗/热词补充屏</span>
+        <span><strong>字号实测：</strong>全套最小 ≥ 13px（正文 3 级）</span>
+        <span><strong>预览模式：</strong>纯本地零 CDN，支持 PNG 与矢量 SVG 切换</span>
+      </div>
+    </section>
+
+    <!-- 1. Overview Board -->
+    <section class="section" id="board">
+      <div class="section-head">
+        <div>
+          <h2>方案 C 总览板（10 屏同览）</h2>
+          <p class="section-note">点击总览图可放大核验；支持切换本地渲染 PNG 与原稿矢量 SVG。</p>
+        </div>
+        <div class="segmented" role="group" aria-label="总览图格式">
+          <button type="button" class="active" data-format="png">PNG 实渲染</button>
+          <button type="button" data-format="svg">SVG 矢量原稿</button>
+        </div>
+      </div>
+
+      <div class="board-frame">
+        <img id="board-img" src="scheme-c-board.png" alt="方案 C 10 屏设计总览板" />
+      </div>
+      <div class="board-links">
+        <a class="text-link" href="scheme-c-board.png" target="_blank">打开高清总览 PNG</a>
+        <a class="text-link" href="scheme-c-board.svg" target="_blank">打开总览 SVG 原稿</a>
+        <a class="text-link" href="DESIGN-SUMMARY-C.md" target="_blank">阅读设计说明与矩阵 Markdown</a>
+      </div>
+
+      <div class="swatches" aria-label="方案 C 色彩令牌">
+        <div class="swatch"><div class="swatch-box" style="background:#FFFFFF"></div><div><div class="swatch-name">纯白阅读面</div><div class="swatch-hex">#FFFFFF</div></div></div>
+        <div class="swatch"><div class="swatch-box" style="background:#F4F6F8"></div><div><div class="swatch-name">冷灰槽底</div><div class="swatch-hex">#F4F6F8</div></div></div>
+        <div class="swatch"><div class="swatch-box" style="background:#0F172A"></div><div><div class="swatch-name">深石板主墨</div><div class="swatch-hex">#0F172A</div></div></div>
+        <div class="swatch"><div class="swatch-box" style="background:#1D4ED8"></div><div><div class="swatch-name">精密钴蓝主操作</div><div class="swatch-hex">#1D4ED8</div></div></div>
+        <div class="swatch"><div class="swatch-box" style="background:#0F6B4A"></div><div><div class="swatch-name">就绪与离线转写</div><div class="swatch-hex">#0F6B4A</div></div></div>
+        <div class="swatch"><div class="swatch-box" style="background:#9A5209"></div><div><div class="swatch-name">生成与非阻断提醒</div><div class="swatch-hex">#9A5209</div></div></div>
+        <div class="swatch"><div class="swatch-box" style="background:#C62839"></div><div><div class="swatch-name">仅限停止与错误</div><div class="swatch-hex">#C62839</div></div></div>
+      </div>
+    </section>
+
+    <!-- 2. 10 Individual Screens -->
+    <section class="section" id="screens">
+      <div class="section-head">
+        <div>
+          <h2>独立 390×844 界面逐屏审阅</h2>
+          <p class="section-note">点击任意屏幕进入大图检视（支持键盘左右键切换与 390px 1:1 真实宽度查看）。</p>
+        </div>
+        <div class="segmented" role="group" aria-label="筛选屏幕分类" id="filter-group">
+          <button type="button" class="active" data-filter="all">全部 10 屏</button>
+          <button type="button" data-filter="primary">8 张主要屏</button>
+          <button type="button" data-filter="supp">2 张补充状态屏</button>
+        </div>
+      </div>
+      <div class="gallery-grid" id="gallery-grid"></div>
+    </section>
+
+    <!-- 3. C vs B Substantive Differences -->
+    <section class="section" id="diff-b">
+      <div class="section-head">
+        <div>
+          <h2>方案 C 与方案 B 的实质架构区别</h2>
+          <p class="section-note">从导航结构、阅读效率与信息层次重构，而非单纯更换配色。</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>设计维度</th>
+              <th>方案 B（暖白石墨分组卡片）</th>
+              <th>方案 C（极简文档与阅读优先）</th>
+              <th>效率与可读性收益</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>主导航位置</strong></td>
+              <td class="muted">顶部胶囊分段器（准备 / 实时 / 历史），占据上方约 72dp</td>
+              <td>原生底部 3 栏 Tab（备考 / 实时 / 模拟），二级页隐藏底栏</td>
+              <td class="muted">首屏内容立即呈现，单手大屏切换更符合拇指动线</td>
+            </tr>
+            <tr>
+              <td><strong>信息分组方式</strong></td>
+              <td class="muted">暖白画布套圆角卡片，卡片内再套子框与胶囊标签</td>
+              <td>纯白文档面 + 1px 发丝线 + 8dp 冷灰槽带，零嵌套卡片笼</td>
+              <td class="muted">扫读障碍大幅降低，视觉更安静、接近 iOS 系统工具质感</td>
+            </tr>
+            <tr>
+              <td><strong>实时辅助视口</strong></td>
+              <td class="muted">顶部 3 枚状态胶囊 + 底部内嵌浮窗预览，回答正文高度受限</td>
+              <td>70% 纯净白底回答区 + 单行串联阶段条（自动识别提问提交 AI）+ 折叠式手动补救</td>
+              <td class="muted">面试中一眼看清结论、要点与代码，主次提交链路一目了然</td>
+            </tr>
+            <tr>
+              <td><strong>三域模型与热词</strong></td>
+              <td class="muted">文字单屏，视觉/转写归入状态板；无独立本地热词管理页</td>
+              <td>文字 AI（04）、视觉识图（05）、语音转写与本地热词管理（10）三域独立闭环</td>
+              <td class="muted">彻底杜绝文字与视觉配置串扰，本地热词词表随转写就近维护</td>
+            </tr>
+            <tr>
+              <td><strong>正文字号纪律</strong></td>
+              <td class="muted">最小 12sp，混用多级中间字号与装饰胶囊</td>
+              <td>严守 17 / 15 / ≥13sp 三级正文，零装饰胶囊，等宽仅限代码与 URL</td>
+              <td class="muted">1.3x 系统大字体与中英切换下更稳健，无微字疲劳</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 4. English + 1.3x Large Font + Soft Keyboard Interactive Check -->
+    <section class="section" id="a11y">
+      <div class="section-head">
+        <div>
+          <h2>中英切换、1.3x 系统大字体与软键盘适配验证</h2>
+          <p class="section-note">切换下方参数，实时验证 360dp 窄屏下方案 C 的自然折行、按钮纵向堆叠与 imePadding 避让规则。</p>
+        </div>
+        <div class="segmented" role="group" aria-label="大字与键盘模拟">
+          <button type="button" class="active" data-sim="zh-100">中文 · 1.0x</button>
+          <button type="button" data-sim="zh-130">中文 · 1.3x 大字</button>
+          <button type="button" data-sim="en-130">English · 1.3x + 键盘</button>
+        </div>
+      </div>
+      <div class="a11y-grid">
+        <div class="phone-sim" id="phone-sim">
+          <div class="phone-sim-body">
+            <h3 class="sim-h" id="sim-title">长图分段识别预览（确认后替换）</h3>
+            <p class="sim-b" id="sim-body">确认后才填入或替换原岗位描述；取消或识别失败均完整保留旧 JD。</p>
+            <div class="sim-input sim-b" id="sim-input">1. 负责 Android 架构演进与弱网缓存治理</div>
+            <p class="sim-s" id="sim-hint">窄屏或 1.3x 大字下双按钮自动切换纵向堆叠，不通过缩小字号硬塞一行。</p>
+            <div class="sim-btn-row">
+              <button type="button" class="sim-btn-primary sim-b" id="sim-btn-1">确认填入 JD</button>
+              <button type="button" class="sim-btn-secondary sim-b" id="sim-btn-2">取消并保留旧 JD</button>
+            </div>
+          </div>
+          <div class="sim-ime" id="sim-ime">Android 软键盘已弹出（safeDrawingPadding + imePadding 避让，确认键保持可见）</div>
+        </div>
+        <div>
+          <ul class="rule-list">
+            <li><strong>无截断折行：</strong>方案 C 摒弃固定高度小卡片与胶囊徽章，所有标题与说明在全宽文档面自然折行，1.3x 系统放大或英文变长时不裁切关键状态。</li>
+            <li><strong>48dp 触控与自适应纵排：</strong>窄屏（≤360dp）或 1.3x 字体下，水平双按钮（如「确认填入 JD / 取消并保旧」「重新评估 / 返回编辑」）自动切换纵向满宽堆叠，保持 48dp 最小触控高度与 8dp 间距。</li>
+            <li><strong>软键盘安全避让：</strong>资料编辑、模型搜索/手动 ID、模拟作答与热词输入页统一应用 <code>safeDrawingPadding().imePadding()</code>，确保聚焦输入行与主保存按钮始终在键盘上方可见。</li>
+            <li><strong>非仅颜色编码：</strong>收音中、离线转写、生成中、暂停收音、评分异常等状态均由几何图标 + 明确中文/英文文案 + 边框/底色三重表达。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Requirement & State Coverage Matrix -->
+    <section class="section" id="matrix">
+      <div class="section-head">
+        <div>
+          <h2>业务需求与状态覆盖矩阵</h2>
+          <p class="section-note">点击右侧「查看屏稿」可直接打开对应 390×844 高清渲染图。</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>编号</th>
+              <th>核心要求</th>
+              <th>方案 C 落位说明</th>
+              <th>对应屏稿</th>
+            </tr>
+          </thead>
+          <tbody id="matrix-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Lightbox Modal -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="设计稿大图检视">
+    <div class="lb-bar">
+      <div class="lb-title" id="lb-title">预览</div>
+      <div class="lb-controls">
+        <button type="button" class="lb-btn" id="lb-prev">上一张</button>
+        <button type="button" class="lb-btn" id="lb-next">下一张</button>
+        <button type="button" class="lb-btn" id="lb-zoom">切换 390px 1:1</button>
+        <button type="button" class="lb-btn" id="lb-fmt">切换 SVG</button>
+        <button type="button" class="lb-btn" id="lb-close">关闭 (Esc)</button>
+      </div>
+    </div>
+    <div class="lb-stage" id="lb-stage">
+      <img id="lb-img" src="" alt="" />
+    </div>
+  </div>
+
+  <script>
+    const SCREENS = [
+      { id: '01-home', type: 'primary', title: '主屏 01 · 首页', desc: '单主操作「开始实时辅助」+ 3 行扁平就绪清单 + 5 条 48dp 准备入口 + 底部 3 Tab', png: 'screens/01-home.png', svg: 'screens/01-home.svg' },
+      { id: '02-materials-ocr', type: 'primary', title: '主屏 02 · 资料与 JD / OCR', desc: '简历原文/摘要分离 + 本机 OCR / AI 识图 + 长图预览确认替换与取消保旧 + 离线模型缺失不阻断说明', png: 'screens/02-materials-ocr.png', svg: 'screens/02-materials-ocr.svg' },
+      { id: '03-live-assist', type: 'primary', title: '主屏 03 · 实时辅助', desc: '单行阶段条（自动识别提问提交 AI）+ 折叠式手动补救 + 70% 纯白阅读区 + 代码横滚 + 不抢位回到最新', png: 'screens/03-live-assist.png', svg: 'screens/03-live-assist.svg' },
+      { id: '04-model-text', type: 'primary', title: '主屏 04 · 模型配置（文字 AI）', desc: '独立文字域（零视觉文案）+ 动态搜索/缓存/刷新失败保缓存 + 手动模型 ID + 可信域名 Key 隔离', png: 'screens/04-model-text.png', svg: 'screens/04-model-text.svg' },
+      { id: '05-model-vision', type: 'primary', title: '主屏 05 · 模型配置（视觉识图）', desc: '独立视觉域不串文字 + 用户声明未自动验证 + 上传前费用提示 + 一键回退本机离线 OCR', png: 'screens/05-model-vision.png', svg: 'screens/05-model-vision.svg' },
+      { id: '06-mock-setup', type: 'primary', title: '主屏 06 · 模拟面试设置', desc: '5/10/20 题 + 独立语言 + 主动准备 ≤2 分钟可取消 + 明确 2 秒仅指题库检索降级非 AI 出题总时限', png: 'screens/06-mock-setup.png', svg: 'screens/06-mock-setup.svg' },
+      { id: '07-mock-answering', type: 'primary', title: '主屏 07 · 模拟面试作答', desc: '48dp 题号进度条 + 柔钴蓝底正常录音（红仅用于停止键与录播点）+ 本地实时转写与草稿保全', png: 'screens/07-mock-answering.png', svg: 'screens/07-mock-answering.svg' },
+      { id: '08-score-history', type: 'primary', title: '主屏 08 · 评分报告与隔离历史', desc: '焦点分/逐题依据/不编造经历提示 + 评分异常绝不造分保留草稿 + 与正式会议隔离及删前确认', png: 'screens/08-score-history.png', svg: 'screens/08-score-history.svg' },
+      { id: '09-overlay-adb', type: 'supp', title: '补充态 09 · 悬浮窗多态与 ADB 诊断', desc: '仅背景透明文字 100% 清晰、默认折叠调节、独立暂停答案更新、48dp 收起胶囊 + 无线 ADB 优先复用身份重连', png: 'screens/09-overlay-adb.png', svg: 'screens/09-overlay-adb.svg' },
+      { id: '10-asr-hotwords', type: 'supp', title: '补充态 10 · 语音转写与本地热词管理', desc: '离线语音模型未下载不阻断文字能力 + 独立转写域 Key 隔离 + 本地热词词表增删启停与 TXT 导入', png: 'screens/10-asr-hotwords.png', svg: 'screens/10-asr-hotwords.svg' }
+    ];
+
+    const MATRIX = [
+      ['C01', '语音自动识别提问提交 AI，手动仅补救，准确显示阶段', '实时页顶部串联阶段条展示自动识别提交阶段，手动补救折叠为次级抽屉', 2],
+      ['C02', '动态模型搜索、缓存、刷新失败保缓存、手动模型 ID', '文字 AI 页完整展示搜索框、只读目录刷新、已缓存项与手动模型 ID 入口', 3],
+      ['C03', '文字 / 视觉 / 转写三域独立，视觉不串文字配置', '三域独立 Tab + 独立可信 HTTPS 域名加密 Key，文字页零视觉/OCR 文案', 3],
+      ['C04', '视觉诚实声明（未自动验证）、费用提示、失败回退离线 OCR', '视觉 Tab 明确标注「用户自行声明 · 未自动验证通过」与一键离线 OCR 回退', 4],
+      ['C05', 'OCR 长图预览确认后替换，取消或失败保留旧 JD', '资料页内嵌预览确认面板，双 48dp 操作区分为「确认填入 JD」与「取消并保旧」', 1],
+      ['C06', 'ADB 优先诊断重连复用身份，不默认重配对，保留 Shizuku', '首页与会议诊断单优先主操作复用历史身份，仅身份失效才引导重配对', 8],
+      ['C07', '离线语音模型缺失不阻断文字问答、摘要与打字模拟', '资料页、模拟页、转写页明确温和提示，保持全部文字与打字路径畅通', 9],
+      ['C08', '题库准备 ≤2 分钟 + 2 秒检索降级非 AI 出题总时限', '模拟设置页独立区块清晰区隔两项时限，标注同场复用与可随时取消', 5],
+      ['C09', '正常录音非红底；评分失败不造分保留草稿；历史隔离', '作答页用柔钴蓝录音底；历史页异常态零默认分且保留草稿，删除二次确认', 7],
+      ['C10', '浮窗背景透明文字清晰、收起恢复、独立暂停答案更新', '透明深墨背景 + 100% 白字，默认折叠调节、55% 增高上限、独立暂停/恢复更新与 48dp 胶囊', 8],
+      ['C11', '保留本地热词管理入口与词表管理能力', '首页保留直达入口，转写 Tab 提供词条增删、启停开关与本地 TXT 导入', 9]
+    ];
+
+    let globalFormat = 'png';
+    let currentFilter = 'all';
+    let lbIndex = -1; // -1 means board, 0..9 means screen
+
+    const gallery = document.getElementById('gallery-grid');
+    const boardImg = document.getElementById('board-img');
+    const lightbox = document.getElementById('lightbox');
+    const lbImg = document.getElementById('lb-img');
+    const lbTitle = document.getElementById('lb-title');
+    const lbStage = document.getElementById('lb-stage');
+    const lbFmt = document.getElementById('lb-fmt');
+
+    function renderGallery() {
+      gallery.innerHTML = '';
+      SCREENS.forEach((sc, idx) => {
+        if (currentFilter !== 'all' && sc.type !== currentFilter) return;
+        const el = document.createElement('article');
+        el.className = 'screen-item';
+        const src = globalFormat === 'png' ? sc.png : sc.svg;
+        el.innerHTML = `
+          <div class="screen-thumb" data-idx="${idx}" tabindex="0" role="button" aria-label="放大查看 ${sc.title}">
+            <img src="${src}" alt="${sc.title}" loading="lazy" />
+          </div>
+          <h3 class="screen-title">${sc.title}</h3>
+          <p class="screen-desc">${sc.desc}</p>
+          <div class="screen-actions">
+            <a class="text-link" href="${sc.png}" target="_blank">PNG</a>
+            <a class="text-link" href="${sc.svg}" target="_blank">SVG 原稿</a>
+          </div>
+        `;
+        const thumb = el.querySelector('.screen-thumb');
+        thumb.addEventListener('click', () => openLightbox(idx));
+        thumb.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openLightbox(idx); } });
+        gallery.appendChild(el);
+      });
+    }
+
+    function renderMatrix() {
+      const body = document.getElementById('matrix-body');
+      body.innerHTML = '';
+      MATRIX.forEach(([code, req, note, idx]) => {
+        const tr = document.createElement('tr');
+        const sc = SCREENS[idx];
+        tr.innerHTML = `
+          <td><code>${code}</code></td>
+          <td><strong>${req}</strong></td>
+          <td class="muted">${note}</td>
+          <td><a class="text-link" href="#screens" data-jump="${idx}">查看 ${sc.id}</a></td>
+        `;
+        tr.querySelector('[data-jump]').addEventListener('click', (e) => {
+          e.preventDefault();
+          openLightbox(idx);
+        });
+        body.appendChild(tr);
+      });
+    }
+
+    function updateLightbox() {
+      if (lbIndex === -1) {
+        lbTitle.textContent = `方案 C 总览板（${globalFormat.toUpperCase()}）`;
+        lbImg.src = globalFormat === 'png' ? 'scheme-c-board.png' : 'scheme-c-board.svg';
+        lbStage.classList.remove('actual-size');
+      } else {
+        const sc = SCREENS[lbIndex];
+        lbTitle.textContent = `${sc.title}（${globalFormat.toUpperCase()}）`;
+        lbImg.src = globalFormat === 'png' ? sc.png : sc.svg;
+      }
+      lbFmt.textContent = globalFormat === 'png' ? '切换 SVG' : '切换 PNG';
+    }
+
+    function openLightbox(idx) {
+      lbIndex = idx;
+      updateLightbox();
+      lightbox.classList.add('open');
+    }
+
+    function closeLightbox() {
+      lightbox.classList.remove('open');
+    }
+
+    // Format toggle
+    document.querySelectorAll('[data-format]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        globalFormat = btn.dataset.format;
+        document.querySelectorAll('[data-format]').forEach((b) => b.classList.toggle('active', b === btn));
+        boardImg.src = globalFormat === 'png' ? 'scheme-c-board.png' : 'scheme-c-board.svg';
+        renderGallery();
+        if (lightbox.classList.contains('open')) updateLightbox();
+      });
+    });
+
+    // Filter toggle
+    document.querySelectorAll('#filter-group [data-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentFilter = btn.dataset.filter;
+        document.querySelectorAll('#filter-group [data-filter]').forEach((b) => b.classList.toggle('active', b === btn));
+        renderGallery();
+      });
+    });
+
+    // Board click zoom
+    boardImg.addEventListener('click', () => openLightbox(-1));
+
+    // Lightbox controls
+    document.getElementById('lb-close').addEventListener('click', closeLightbox);
+    document.getElementById('lb-prev').addEventListener('click', () => {
+      lbIndex = lbIndex <= 0 ? SCREENS.length - 1 : lbIndex - 1;
+      updateLightbox();
+    });
+    document.getElementById('lb-next').addEventListener('click', () => {
+      lbIndex = lbIndex < 0 || lbIndex >= SCREENS.length - 1 ? 0 : lbIndex + 1;
+      updateLightbox();
+    });
+    document.getElementById('lb-zoom').addEventListener('click', () => {
+      if (lbIndex !== -1) lbStage.classList.toggle('actual-size');
+    });
+    lbFmt.addEventListener('click', () => {
+      globalFormat = globalFormat === 'png' ? 'svg' : 'png';
+      document.querySelectorAll('[data-format]').forEach((b) => b.classList.toggle('active', b.dataset.format === globalFormat));
+      boardImg.src = globalFormat === 'png' ? 'scheme-c-board.png' : 'scheme-c-board.svg';
+      renderGallery();
+      updateLightbox();
+    });
+    lightbox.addEventListener('click', (e) => { if (e.target === lightbox || e.target === lbStage) closeLightbox(); });
+    document.addEventListener('keydown', (e) => {
+      if (!lightbox.classList.contains('open')) return;
+      if (e.key === 'Escape') closeLightbox();
+      if (e.key === 'ArrowLeft') document.getElementById('lb-prev').click();
+      if (e.key === 'ArrowRight') document.getElementById('lb-next').click();
+    });
+
+    // A11y / English / 1.3x / IME Simulator
+    const simEl = document.getElementById('phone-sim');
+    const SIM_MODES = {
+      'zh-100': {
+        scale130: false, ime: false,
+        title: '长图分段识别预览（确认后替换）',
+        body: '确认后才填入或替换原岗位描述；取消或识别失败均完整保留旧 JD。',
+        input: '1. 负责 Android 架构演进与弱网缓存治理',
+        hint: '标准字号（17 / 15 / 13sp）与 48dp 双按钮横排。',
+        b1: '确认填入 JD', b2: '取消并保留旧 JD',
+        imeText: 'Android 软键盘（imePadding 安全避让）'
+      },
+      'zh-130': {
+        scale130: true, ime: false,
+        title: '长图分段识别预览（1.3x 放大）',
+        body: '确认后才填入或替换原岗位描述；取消或失败完整保留旧 JD。',
+        input: '1. 负责 Android 架构演进与弱网缓存治理',
+        hint: '1.3x 系统大字体下双按钮自动切换纵向满宽堆叠，无裁切无重叠。',
+        b1: '确认填入 JD', b2: '取消并保留旧 JD',
+        imeText: 'Android 软键盘（imePadding 安全避让）'
+      },
+      'en-130': {
+        scale130: true, ime: true,
+        title: 'OCR Preview Before Replace',
+        body: 'Review segmented text before replacing the current JD. Cancel keeps existing JD intact.',
+        input: '1. Own Android architecture and offline-first caching.',
+        hint: '360dp + English + 1.3x font scale + IME open: actions stack cleanly above keyboard.',
+        b1: 'Apply to Job Description', b2: 'Cancel & Keep Current JD',
+        imeText: 'Soft Keyboard Open · safeDrawingPadding().imePadding() keeps CTA reachable'
+      }
+    };
+
+    document.querySelectorAll('[data-sim]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-sim]').forEach((b) => b.classList.toggle('active', b === btn));
+        const cfg = SIM_MODES[btn.dataset.sim];
+        simEl.classList.toggle('scale-130', cfg.scale130);
+        simEl.classList.toggle('ime-open', cfg.ime);
+        document.getElementById('sim-title').textContent = cfg.title;
+        document.getElementById('sim-body').textContent = cfg.body;
+        document.getElementById('sim-input').textContent = cfg.input;
+        document.getElementById('sim-hint').textContent = cfg.hint;
+        document.getElementById('sim-btn-1').textContent = cfg.b1;
+        document.getElementById('sim-btn-2').textContent = cfg.b2;
+        document.getElementById('sim-ime').textContent = cfg.imeText;
+      });
+    });
+
+    // Active nav highlight on click
+    document.querySelectorAll('.nav-link').forEach((link) => {
+      link.addEventListener('click', () => {
+        document.querySelectorAll('.nav-link').forEach((l) => l.classList.toggle('active', l === link));
+      });
+    });
+
+    renderGallery();
+    renderMatrix();
+  </script>
+</body>
+</html>

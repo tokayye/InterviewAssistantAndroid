@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+  <defs>
+    <clipPath id="screen-clip"><rect x="0" y="0" width="390" height="844" rx="0"/></clipPath>
+  </defs>
+  <g clip-path="url(#screen-clip)">
+    <rect x="0" y="0" width="390" height="844" rx="0" fill="#FFFFFF"/>
+    
+    <g id="status-bar">
+      <text x="24" y="29" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#0F172A" text-anchor="start">9:41</text>
+      <g transform="translate(304, 17)" fill="#0F172A">
+        <rect x="0" y="7" width="3" height="5" rx="1"/>
+        <rect x="5" y="5" width="3" height="7" rx="1"/>
+        <rect x="10" y="2.5" width="3" height="9.5" rx="1"/>
+        <rect x="15" y="0" width="3" height="12" rx="1"/>
+      </g>
+      <g transform="translate(329, 17)" fill="none" stroke="#0F172A" stroke-width="1.4">
+        <path d="M1 4.5 C4.5 1.2, 10.5 1.2, 14 4.5" stroke-linecap="round"/>
+        <path d="M3.5 7.5 C5.8 5.4, 9.2 5.4, 11.5 7.5" stroke-linecap="round"/>
+        <circle cx="7.5" cy="10.8" r="1.2" fill="#0F172A" stroke="none"/>
+      </g>
+      <g transform="translate(349, 18)">
+        <rect x="0" y="1" width="21" height="10" rx="2.5" fill="none" stroke="#0F172A" stroke-width="1.3"/>
+        <rect x="2" y="3" width="14" height="6" rx="1" fill="#0F172A"/>
+        <rect x="22" y="4" width="1.8" height="4" rx="0.8" fill="#0F172A"/>
+      </g>
+    </g>
+  
+    
+    <g id="top-nav">
+      <path d="M24 63 L18 69 L24 75" fill="none" stroke="#1D4ED8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="29" y="74" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#1D4ED8" text-anchor="start">返回</text>
+      <text x="195" y="74" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="19" font-weight="700" fill="#0F172A" text-anchor="middle" letter-spacing="-0.02em">模型配置</text>
+      <text x="370" y="74" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#5B6779" text-anchor="end">文字域隔离</text>
+      <line x1="0" y1="96" x2="390" y2="96" stroke="#E2E7EE" stroke-width="1"/>
+    </g>
+  <g><rect x="20" y="108" width="350" height="48" rx="10" fill="#F4F6F8"/><rect x="24" y="112" width="114" height="40" rx="8" fill="#FFFFFF" stroke="#E2E7EE" stroke-width="1"/><text x="81" y="137" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="700" fill="#1D4ED8" text-anchor="middle">文字 AI</text><text x="195" y="137" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="400" fill="#334155" text-anchor="middle">视觉识图</text><text x="309" y="137" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="400" fill="#334155" text-anchor="middle">语音转写</text></g><text x="20" y="178" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#5B6779" text-anchor="start">仅用于文字问答、简历摘要与模拟出题，不串用识图或音频。</text><text x="20" y="212" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">文字模型目录</text><text x="370" y="211" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#5B6779" text-anchor="end">7 类供应商支持</text><rect x="20" y="224" width="272" height="48" rx="10" fill="#F7F9FC" stroke="#CBD5E1" stroke-width="1"/><g fill="none" stroke="#5B6779" stroke-width="1.7" stroke-linecap="round"><circle cx="41" cy="247" r="4.8"/><line x1="44.6" y1="250.6" x2="48.2" y2="254.2"/></g><text x="58" y="253" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="400" fill="#5B6779" text-anchor="start">搜索模型 ID 或供应商...</text>
+    <g>
+      <rect x="300" y="224" width="70" height="48" rx="12" fill="#EFF4FF"/>
+      
+      <text x="335" y="253.4" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="700" fill="#1D4ED8" text-anchor="middle">刷新</text>
+    </g>
+  <text x="20" y="294" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#5B6779" text-anchor="start">刷新仅读目录不调推理；失败或取消保留旧缓存。</text><line x1="20" y1="308" x2="370" y2="308" stroke="#E2E7EE" stroke-width="1"/><rect x="20" y="309" width="350" height="50" rx="0" fill="#EFF4FF"/><path d="M30.88 334.32 L34.72 338.16 L41.44 330.48" fill="none" stroke="#1D4ED8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><text x="52" y="339" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="700" fill="#1D4ED8" text-anchor="start">DeepSeek · example-chat [示例]</text><text x="362" y="339" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#1D4ED8" text-anchor="end">当前</text><line x1="20" y1="360" x2="370" y2="360" stroke="#E2E7EE" stroke-width="1"/><text x="28" y="391" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="400" fill="#0F172A" text-anchor="start">DeepSeek · example-reasoner [示例]</text><text x="362" y="391" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#5B6779" text-anchor="end">缓存</text><line x1="20" y1="412" x2="370" y2="412" stroke="#E2E7EE" stroke-width="1"/><text x="28" y="443" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="400" fill="#0F172A" text-anchor="start">通义 / 豆包 / OpenAI 兼容 [示例]</text><text x="362" y="443" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#5B6779" text-anchor="end">缓存</text><line x1="20" y1="464" x2="370" y2="464" stroke="#E2E7EE" stroke-width="1"/><text x="20" y="495" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#1D4ED8" text-anchor="start">+ 手动输入模型 ID / 自定义兼容 HTTPS 地址</text><path d="M362 483 L367.5 488.5 L362 494" fill="none" stroke="#1D4ED8" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><rect x="0" y="514" width="390" height="8" rx="0" fill="#F4F6F8"/><text x="20" y="552" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">文字 AI 凭证（域隔离）</text><text x="20" y="584" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#5B6779" text-anchor="start">可信 HTTPS 地址</text><text x="20" y="606" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="13" font-weight="400" fill="#0F172A" text-anchor="start">https://api.example.com/v1</text><text x="20" y="628" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#5B6779" text-anchor="start">修改域名或端口后须重新输入对应文字域 Key。</text><line x1="20" y1="644" x2="370" y2="644" stroke="#E2E7EE" stroke-width="1"/><text x="20" y="676" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#0F172A" text-anchor="start">文字域 API Key · 本机加密存储</text><text x="20" y="696" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#0F6B4A" text-anchor="start">独立于视觉识图与语音转写，绝不跨供应商发送</text><text x="352" y="682" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#1D4ED8" text-anchor="end">编辑</text><path d="M361 671 L366.5 676.5 L361 682" fill="none" stroke="#1D4ED8" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><line x1="20" y1="714" x2="370" y2="714" stroke="#E2E7EE" stroke-width="1"/><text x="20" y="738" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13" font-weight="400" fill="#5B6779" text-anchor="start">支持豆包/DeepSeek/通义/OpenAI/Anthropic/Gemini</text>
+    <g>
+      <rect x="20" y="756" width="350" height="52" rx="12" fill="#1D4ED8"/>
+      
+      <text x="195" y="788.12" font-family="'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle">保存文字 AI 配置</text>
+    </g>
+  <rect x="130" y="829" width="130" height="5" rx="2.5" fill="#0F172A" fill-opacity="0.22"/>
+  </g>
+</svg>
