@@ -182,7 +182,7 @@ internal fun MockInterviewScreen(
                 .fillMaxSize()
                 .safeDrawingPadding()
                 .imePadding()
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             MockInterviewTopBar(
@@ -772,17 +772,17 @@ private fun MockInterviewSetupContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        OutlinedButton(
+        SchemeBSecondaryButton(
+            text = stringResource(if (state.isPreparingQuestionBank) R.string.mock_interview_rag_cancel_prepare
+                else R.string.mock_interview_rag_prepare),
+            irisTint = !state.isPreparingQuestionBank,
+            enabled = !state.isSubmitting,
             onClick = {
                 onAction(if (state.isPreparingQuestionBank) MockInterviewAction.CancelQuestionBankPreparation
                     else MockInterviewAction.PrepareQuestionBank)
             },
-            enabled = !state.isSubmitting,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        ) {
-            Text(stringResource(if (state.isPreparingQuestionBank) R.string.mock_interview_rag_cancel_prepare
-                else R.string.mock_interview_rag_prepare))
-        }
+            modifier = Modifier.fillMaxWidth(),
+        )
         Text(stringResource(R.string.mock_interview_rag_prepare_hint),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
@@ -794,24 +794,18 @@ private fun MockInterviewSetupContent(
             )
         }
 
-        Button(
-            onClick = { onAction(MockInterviewAction.RequestGenerateQuestions) },
+        SchemeBPrimaryButton(
+            text = if (state.isSubmitting) {
+                stringResource(R.string.mock_interview_action_generating_busy)
+            } else {
+                stringResource(
+                    R.string.mock_interview_action_generate,
+                    settings.normalizedQuestionCount,
+                )
+            },
             enabled = state.canGenerate,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 50.dp),
-        ) {
-            Text(
-                text = if (state.isSubmitting) {
-                    stringResource(R.string.mock_interview_action_generating_busy)
-                } else {
-                    stringResource(
-                        R.string.mock_interview_action_generate,
-                        settings.normalizedQuestionCount,
-                    )
-                },
-            )
-        }
+            onClick = { onAction(MockInterviewAction.RequestGenerateQuestions) },
+        )
     }
 }
 
@@ -1006,58 +1000,47 @@ private fun MockInterviewAnsweringContent(
                 onClearTranscript = { onAction(MockInterviewAction.ClearTranscriptPreview) },
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        focusManager.clearFocus()
-                        onAction(MockInterviewAction.PreviousQuestion)
-                    },
-                    enabled = state.safeQuestionIndex > 0 && !state.recording.isActive && !state.isSubmitting,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.mock_interview_action_prev_question))
-                }
-                OutlinedButton(
-                    onClick = {
-                        focusManager.clearFocus()
-                        onAction(MockInterviewAction.NextQuestion)
-                    },
-                    enabled = state.safeQuestionIndex < state.questions.lastIndex &&
-                        !state.recording.isActive &&
-                        !state.isSubmitting,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.mock_interview_action_next_question))
-                }
-            }
+            SchemeBResponsiveTwoButtons(
+                first = { mod ->
+                    SchemeBSecondaryButton(
+                        text = stringResource(R.string.mock_interview_action_prev_question),
+                        enabled = state.safeQuestionIndex > 0 && !state.recording.isActive && !state.isSubmitting,
+                        onClick = {
+                            focusManager.clearFocus()
+                            onAction(MockInterviewAction.PreviousQuestion)
+                        },
+                        modifier = mod,
+                    )
+                },
+                second = { mod ->
+                    SchemeBSecondaryButton(
+                        text = stringResource(R.string.mock_interview_action_next_question),
+                        enabled = state.safeQuestionIndex < state.questions.lastIndex &&
+                            !state.recording.isActive &&
+                            !state.isSubmitting,
+                        onClick = {
+                            focusManager.clearFocus()
+                            onAction(MockInterviewAction.NextQuestion)
+                        },
+                        modifier = mod,
+                    )
+                },
+            )
 
-            FilledTonalButton(
+            SchemeBPrimaryButton(
+                text = stringResource(
+                    if (state.safeQuestionIndex < state.questions.lastIndex) {
+                        R.string.mock_interview_action_confirm_and_next
+                    } else {
+                        R.string.mock_interview_action_confirm_answer
+                    },
+                ),
+                enabled = hasDraft && !state.recording.isActive && !state.isSubmitting,
                 onClick = {
                     focusManager.clearFocus()
                     onAction(MockInterviewAction.ConfirmCurrentAnswer(question.id))
                 },
-                enabled = hasDraft && !state.recording.isActive && !state.isSubmitting,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp),
-            ) {
-                Text(
-                    stringResource(
-                        if (state.safeQuestionIndex < state.questions.lastIndex) {
-                            R.string.mock_interview_action_confirm_and_next
-                        } else {
-                            R.string.mock_interview_action_confirm_answer
-                        },
-                    ),
-                )
-            }
+            )
         }
     }
 
@@ -1107,15 +1090,11 @@ private fun MockInterviewAnsweringContent(
             }
         }
 
-        Button(
-            onClick = onRequestEvaluateConfirmation,
+        SchemeBPrimaryButton(
+            text = stringResource(R.string.mock_interview_action_finish_evaluate),
             enabled = state.canEvaluate,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 50.dp),
-        ) {
-            Text(stringResource(R.string.mock_interview_action_finish_evaluate))
-        }
+            onClick = onRequestEvaluateConfirmation,
+        )
 
         TextButton(
             onClick = {
@@ -1125,7 +1104,7 @@ private fun MockInterviewAnsweringContent(
             enabled = !state.recording.isActive && !state.isSubmitting,
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 44.dp),
+                .heightIn(min = 48.dp),
         ) {
             Text(stringResource(R.string.mock_interview_action_back_to_setup))
         }
@@ -1163,21 +1142,24 @@ private fun QuestionNumberStrip(
                 stateDesc,
             )
 
+            val schemeB = schemeBColors()
             val containerColor = when {
-                selected -> MaterialTheme.colorScheme.primary
-                confirmed -> palette.successContainer
-                hasDraft -> MaterialTheme.colorScheme.surfaceVariant
-                else -> MaterialTheme.colorScheme.surface
+                selected -> schemeB.ctaGraphite
+                confirmed -> schemeB.semanticSuccessBg
+                hasDraft -> schemeB.accentIrisSoft
+                else -> schemeB.surfaceCard
             }
             val contentColor = when {
-                selected -> MaterialTheme.colorScheme.onPrimary
-                confirmed -> palette.onSuccessContainer
-                else -> MaterialTheme.colorScheme.onSurface
+                selected -> schemeB.onCta
+                confirmed -> schemeB.semanticSuccess
+                hasDraft -> schemeB.accentIris
+                else -> schemeB.inkPrimary
             }
-            val border = if (selected) {
-                null
-            } else {
-                BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant)
+            val border = when {
+                selected -> null
+                confirmed -> BorderStroke(1.dp, schemeB.semanticSuccessBorder)
+                hasDraft -> BorderStroke(1.dp, schemeB.accentIrisBorder)
+                else -> BorderStroke(1.dp, schemeB.borderHairline)
             }
 
             Surface(
@@ -1186,8 +1168,8 @@ private fun QuestionNumberStrip(
                 shape = RoundedCornerShape(12.dp),
                 border = border,
                 modifier = Modifier
-                    .widthIn(min = 46.dp)
-                    .heightIn(min = 44.dp)
+                    .widthIn(min = 48.dp)
+                    .heightIn(min = 48.dp)
                     .selectable(
                         selected = selected,
                         enabled = enabled,
@@ -1204,18 +1186,19 @@ private fun QuestionNumberStrip(
                     Text(
                         text = "${index + 1}",
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                     )
-                    if (confirmed || hasDraft) {
+                    if (confirmed) {
+                        SchemeBCheckIcon(
+                            tint = if (selected) schemeB.onCta else schemeB.semanticSuccess,
+                            size = 13.dp,
+                        )
+                    } else if (hasDraft) {
                         Box(
                             modifier = Modifier
                                 .size(6.dp)
                                 .background(
-                                    color = when {
-                                        selected -> MaterialTheme.colorScheme.onPrimary
-                                        confirmed -> palette.successAccent
-                                        else -> MaterialTheme.colorScheme.primary
-                                    },
+                                    color = if (selected) schemeB.onCta else schemeB.accentIris,
                                     shape = CircleShape,
                                 ),
                         )
@@ -1268,10 +1251,25 @@ private fun VoiceDictationPanel(
         effectiveStatus == MockInterviewRecordingStatus.MEETING_CAPTURE_BUSY ||
         effectiveStatus == MockInterviewRecordingStatus.ERROR
 
+    val schemeB = schemeBColors()
+    val panelColor = when {
+        isWarningState -> schemeB.semanticDangerBg
+        recording.isActive -> schemeB.accentIrisSoft
+        else -> schemeB.surfaceSubtle
+    }
+    val panelBorder = when {
+        isWarningState -> schemeB.semanticDangerBorder
+        recording.isActive -> schemeB.accentIrisBorder
+        else -> schemeB.borderHairline
+    }
+
+    // Scheme B rule: Normal recording uses soft iris surface (#F5F2FA) + iris waveform (#625492).
+    // Danger red (#C43E4B) is strictly limited to Stop Recording button, small recording dot, and real errors.
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        color = panelColor,
+        border = BorderStroke(1.dp, panelBorder),
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -1282,20 +1280,25 @@ private fun VoiceDictationPanel(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                MicIcon(
-                    tint = if (isRecordingNow) palette.recordingRed else MaterialTheme.colorScheme.primary,
-                    size = 18.dp,
-                )
+                if (isWarningState) {
+                    SchemeBAlertTriangleIcon(tint = schemeB.semanticDangerInk, size = 18.dp)
+                } else {
+                    MicIcon(
+                        tint = schemeB.accentIris,
+                        size = 18.dp,
+                    )
+                }
                 Text(
                     text = stringResource(R.string.mock_interview_voice_section_title),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
+                    color = if (isWarningState) schemeB.semanticDangerInk else schemeB.inkPrimary,
                     modifier = Modifier.weight(1f),
                 )
                 if (isRecordingNow) {
                     Box(
                         modifier = Modifier
-                            .size(10.dp)
+                            .size(8.dp)
                             .background(palette.recordingRed, CircleShape),
                     )
                 }
@@ -1305,9 +1308,9 @@ private fun VoiceDictationPanel(
                 text = statusText,
                 style = MaterialTheme.typography.bodySmall,
                 color = when {
-                    isRecordingNow -> palette.recordingRed
-                    isWarningState -> MaterialTheme.colorScheme.error
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    isWarningState -> schemeB.semanticDangerInk
+                    isRecordingNow -> schemeB.accentIris
+                    else -> schemeB.inkSecondary
                 },
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
@@ -1323,75 +1326,52 @@ private fun VoiceDictationPanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .semantics { contentDescription = levelDesc },
-                    color = palette.recordingRed,
+                    color = schemeB.accentIris,
+                    trackColor = schemeB.accentIrisBorder,
                 )
             }
 
             if (recording.isActive) {
-                Button(
-                    onClick = onStopRecording,
+                SchemeBDangerButton(
+                    text = stringResource(R.string.mock_interview_action_stop_recording),
                     enabled = recording.status != MockInterviewRecordingStatus.STOPPING,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = palette.recordingRed,
-                        contentColor = Color.White,
-                    ),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        StopSquareIcon(tint = Color.White, size = 14.dp)
-                        Text(stringResource(R.string.mock_interview_action_stop_recording))
-                    }
-                }
+                    filled = true,
+                    onClick = onStopRecording,
+                    leadingIcon = { c -> StopSquareIcon(tint = c, size = 14.dp) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
             } else {
-                OutlinedButton(
-                    onClick = onStartRecording,
+                SchemeBSecondaryButton(
+                    text = stringResource(R.string.mock_interview_action_start_recording),
                     enabled = canStartRecording,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        MicIcon(
-                            tint = if (canStartRecording) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            size = 18.dp,
-                        )
-                        Text(stringResource(R.string.mock_interview_action_start_recording))
-                    }
-                }
+                    irisTint = true,
+                    onClick = onStartRecording,
+                    leadingIcon = { c -> MicIcon(tint = c, size = 18.dp) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
 
             if (recording.hasTranscriptPreview) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant),
+                    color = schemeB.surfaceCard,
+                    border = BorderStroke(1.dp, schemeB.borderHairline),
                 ) {
                     Column(
                         modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
                             text = stringResource(R.string.mock_interview_partial_transcript_label),
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = schemeB.accentIris,
                         )
                         if (recording.committedTranscript.isNotBlank()) {
                             Text(
                                 text = recording.committedTranscript,
                                 style = MaterialTheme.typography.bodyMedium,
+                                color = schemeB.inkPrimary,
                             )
                         }
                         if (recording.partialTranscript.isNotBlank()) {
@@ -1399,32 +1379,32 @@ private fun VoiceDictationPanel(
                                 text = recording.partialTranscript,
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontStyle = FontStyle.Italic,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = schemeB.inkSecondary,
                             )
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            FilledTonalButton(
-                                onClick = {
-                                    val combined = recording.combinedTranscriptPreview
-                                    if (combined.isNotBlank() && questionId.isNotBlank()) {
-                                        onInsertTranscript(combined)
-                                    }
-                                },
-                                enabled = recording.combinedTranscriptPreview.isNotBlank(),
-                                modifier = Modifier.heightIn(min = 44.dp),
-                            ) {
-                                Text(stringResource(R.string.mock_interview_action_insert_transcript))
-                            }
-                            TextButton(
-                                onClick = onClearTranscript,
-                                modifier = Modifier.heightIn(min = 44.dp),
-                            ) {
-                                Text(stringResource(R.string.mock_interview_action_clear_transcript))
-                            }
-                        }
+                        SchemeBResponsiveTwoButtons(
+                            first = { mod ->
+                                SchemeBSecondaryButton(
+                                    text = stringResource(R.string.mock_interview_action_insert_transcript),
+                                    irisTint = true,
+                                    enabled = recording.combinedTranscriptPreview.isNotBlank(),
+                                    onClick = {
+                                        val combined = recording.combinedTranscriptPreview
+                                        if (combined.isNotBlank() && questionId.isNotBlank()) {
+                                            onInsertTranscript(combined)
+                                        }
+                                    },
+                                    modifier = mod,
+                                )
+                            },
+                            second = { mod ->
+                                SchemeBSecondaryButton(
+                                    text = stringResource(R.string.mock_interview_action_clear_transcript),
+                                    onClick = onClearTranscript,
+                                    modifier = mod,
+                                )
+                            },
+                        )
                     }
                 }
             }
@@ -1439,28 +1419,24 @@ private fun MockInterviewReportContent(
 ) {
     val report = state.report
     if (report == null || !report.isValidated) {
-        MockSectionCard(
+        val schemeB = schemeBColors()
+        SchemeBCard(
             title = stringResource(R.string.mock_interview_report_missing_title),
             subtitle = stringResource(R.string.mock_interview_report_missing_body),
+            containerColor = schemeB.semanticDangerBg,
+            borderColor = schemeB.semanticDangerBorder,
         ) {
-            Button(
-                onClick = { onAction(MockInterviewAction.RequestReEvaluate) },
+            SchemeBPrimaryButton(
+                text = stringResource(R.string.mock_interview_action_re_evaluate),
                 enabled = !state.isSubmitting && state.settings.textProviderReady,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp),
-            ) {
-                Text(stringResource(R.string.mock_interview_action_re_evaluate))
-            }
-            OutlinedButton(
-                onClick = { onAction(MockInterviewAction.ReturnToAnswering) },
+                onClick = { onAction(MockInterviewAction.RequestReEvaluate) },
+            )
+            SchemeBSecondaryButton(
+                text = stringResource(R.string.mock_interview_action_back_to_answers),
                 enabled = !state.isSubmitting,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp),
-            ) {
-                Text(stringResource(R.string.mock_interview_action_back_to_answers))
-            }
+                onClick = { onAction(MockInterviewAction.ReturnToAnswering) },
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
         return
     }
@@ -1878,38 +1854,30 @@ private fun MockInterviewHistoryContent(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                FilledTonalButton(
-                                    onClick = { onResume(item.sessionId) },
-                                    enabled = !busy,
-                                    modifier = Modifier.heightIn(min = 44.dp),
-                                ) {
-                                    Text(
-                                        stringResource(
+                            SchemeBResponsiveTwoButtons(
+                                first = { mod ->
+                                    SchemeBPrimaryButton(
+                                        text = stringResource(
                                             if (item.hasReport) {
                                                 R.string.mock_interview_action_view_report
                                             } else {
                                                 R.string.mock_interview_action_resume_session
                                             },
                                         ),
+                                        enabled = !busy,
+                                        onClick = { onResume(item.sessionId) },
+                                        modifier = mod,
                                     )
-                                }
-                                Spacer(modifier = Modifier.weight(1f))
-                                TextButton(
-                                    onClick = { onRequestDelete(item.sessionId) },
-                                    enabled = !busy,
-                                    modifier = Modifier.heightIn(min = 44.dp),
-                                ) {
-                                    Text(
-                                        stringResource(R.string.mock_interview_action_delete_session),
-                                        color = MaterialTheme.colorScheme.error,
+                                },
+                                second = { mod ->
+                                    SchemeBDangerButton(
+                                        text = stringResource(R.string.mock_interview_action_delete_session),
+                                        enabled = !busy,
+                                        onClick = { onRequestDelete(item.sessionId) },
+                                        modifier = mod,
                                     )
-                                }
-                            }
+                                },
+                            )
                         }
                     }
                 }
@@ -2091,32 +2059,11 @@ private fun MockSectionCard(
     subtitle: String,
     content: @Composable () -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    SchemeBCard(
+        title = title,
+        subtitle = subtitle,
     ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (title.isNotBlank()) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.semantics { heading() },
-                )
-            }
-            if (subtitle.isNotBlank()) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            content()
-        }
+        content()
     }
 }
 
@@ -2127,48 +2074,12 @@ private fun MockSegmentedControl(
     enabled: Boolean = true,
     onSelect: (String) -> Unit,
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier.padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            options.forEach { (key, label) ->
-                val isSelected = selected == key
-                Surface(
-                    color = if (isSelected) MaterialTheme.colorScheme.surface else Color.Transparent,
-                    shape = RoundedCornerShape(9.dp),
-                    shadowElevation = if (isSelected) 1.dp else 0.dp,
-                    modifier = Modifier
-                        .weight(1f)
-                        .selectable(
-                            selected = isSelected,
-                            enabled = enabled,
-                            role = Role.Tab,
-                            onClick = { onSelect(key) },
-                        ),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .heightIn(min = 44.dp)
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-    }
+    SchemeBSegmentedControl(
+        options = options,
+        selected = selected,
+        enabled = enabled,
+        onSelect = onSelect,
+    )
 }
 
 @Composable
@@ -2238,25 +2149,16 @@ private data class ScoreColorSet(
 )
 
 @Composable
-private fun mockSemanticColors(): MockSemanticColors = if (isSystemInDarkTheme()) {
-    MockSemanticColors(
-        successAccent = Color(0xFF32D74B),
-        successContainer = Color(0xFF14351C),
-        onSuccessContainer = Color(0xFFA7F3B5),
-        warningAccent = Color(0xFFFFD60A),
-        warningContainer = Color(0xFF3A2D0B),
-        onWarningContainer = Color(0xFFFFE58F),
-        recordingRed = Color(0xFFFF453A),
-    )
-} else {
-    MockSemanticColors(
-        successAccent = Color(0xFF1B873F),
-        successContainer = Color(0xFFE7F6EC),
-        onSuccessContainer = Color(0xFF0E5325),
-        warningAccent = Color(0xFFB26A00),
-        warningContainer = Color(0xFFFFF4E0),
-        onWarningContainer = Color(0xFF6A3D00),
-        recordingRed = Color(0xFFD70015),
+private fun mockSemanticColors(): MockSemanticColors {
+    val schemeB = schemeBColors()
+    return MockSemanticColors(
+        successAccent = schemeB.semanticSuccess,
+        successContainer = schemeB.semanticSuccessBg,
+        onSuccessContainer = schemeB.semanticSuccess,
+        warningAccent = schemeB.semanticWarning,
+        warningContainer = schemeB.semanticWarningBg,
+        onWarningContainer = schemeB.semanticWarning,
+        recordingRed = schemeB.semanticDanger,
     )
 }
 

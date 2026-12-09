@@ -1,0 +1,247 @@
+package com.interviewassistant.android
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+
+/**
+ * Scheme B (Warm-white / Graphite / Low-saturation Iris) design tokens.
+ * Directly mapped from docs/design/ui-b/DESIGN-TOKENS.md.
+ */
+@Immutable
+internal data class SchemeBColorPalette(
+    val bgCanvas: Color,
+    val surfaceCard: Color,
+    val surfaceSubtle: Color,
+    val surfaceTrack: Color,
+    val borderHairline: Color,
+    val ctaGraphite: Color,
+    val onCta: Color,
+    val accentIris: Color,
+    val accentIrisSoft: Color,
+    val accentIrisSoftAlt: Color,
+    val accentIrisBorder: Color,
+    val inkPrimary: Color,
+    val inkSecondary: Color,
+    val inkMuted: Color,
+    val semanticSuccess: Color,
+    val semanticSuccessBg: Color,
+    val semanticSuccessBorder: Color,
+    val semanticWarning: Color,
+    val semanticWarningBg: Color,
+    val semanticWarningBorder: Color,
+    val semanticDanger: Color,
+    val semanticDangerInk: Color,
+    val semanticDangerBg: Color,
+    val semanticDangerBorder: Color,
+    val codeSurface: Color,
+    val codeText: Color,
+    val codeKeyword: Color,
+    val isDark: Boolean,
+)
+
+internal val SchemeBLightPalette = SchemeBColorPalette(
+    bgCanvas = Color(0xFFF6F4EF),
+    surfaceCard = Color(0xFFFFFEFC),
+    surfaceSubtle = Color(0xFFFAF8F4),
+    surfaceTrack = Color(0xFFEAE6DD),
+    borderHairline = Color(0xFFE3DED4),
+    ctaGraphite = Color(0xFF22232A),
+    onCta = Color(0xFFFFFEFC),
+    accentIris = Color(0xFF625492),
+    accentIrisSoft = Color(0xFFF5F2FA),
+    accentIrisSoftAlt = Color(0xFFEFEBF7),
+    accentIrisBorder = Color(0xFFD7CEE8),
+    inkPrimary = Color(0xFF1C1D22),
+    inkSecondary = Color(0xFF52505A),
+    inkMuted = Color(0xFF716E78),
+    semanticSuccess = Color(0xFF1E563E),
+    semanticSuccessBg = Color(0xFFE8F3EE),
+    semanticSuccessBorder = Color(0xFFA6D4BD),
+    semanticWarning = Color(0xFF83490E),
+    semanticWarningBg = Color(0xFFFBF5EC),
+    semanticWarningBorder = Color(0xFFE7CEA8),
+    semanticDanger = Color(0xFFC43E4B),
+    semanticDangerInk = Color(0xFF8E2430),
+    semanticDangerBg = Color(0xFFFDF3F4),
+    semanticDangerBorder = Color(0xFFEBBCC2),
+    codeSurface = Color(0xFF1E1D24),
+    codeText = Color(0xFFF3F0F8),
+    codeKeyword = Color(0xFFC4B5FD),
+    isDark = false,
+)
+
+internal val SchemeBDarkPalette = SchemeBColorPalette(
+    bgCanvas = Color(0xFF16151A),
+    surfaceCard = Color(0xFF201F26),
+    surfaceSubtle = Color(0xFF27252F),
+    surfaceTrack = Color(0xFF2F2D38),
+    borderHairline = Color(0xFF3A3745),
+    ctaGraphite = Color(0xFFF3F0E8),
+    onCta = Color(0xFF1C1D22),
+    accentIris = Color(0xFFB5A7E6),
+    accentIrisSoft = Color(0xFF2A253A),
+    accentIrisSoftAlt = Color(0xFF332C47),
+    accentIrisBorder = Color(0xFF54487D),
+    inkPrimary = Color(0xFFF5F3EF),
+    inkSecondary = Color(0xFFC7C4CE),
+    inkMuted = Color(0xFFA09CA8),
+    semanticSuccess = Color(0xFF7AD6A8),
+    semanticSuccessBg = Color(0xFF173126),
+    semanticSuccessBorder = Color(0xFF2F6B50),
+    semanticWarning = Color(0xFFF5C478),
+    semanticWarningBg = Color(0xFF332714),
+    semanticWarningBorder = Color(0xFF705226),
+    semanticDanger = Color(0xFFE56B76),
+    semanticDangerInk = Color(0xFFFFB4BC),
+    semanticDangerBg = Color(0xFF381C21),
+    semanticDangerBorder = Color(0xFF7D343E),
+    codeSurface = Color(0xFF121117),
+    codeText = Color(0xFFF3F0F8),
+    codeKeyword = Color(0xFFC4B5FD),
+    isDark = true,
+)
+
+internal val LocalSchemeBColors = staticCompositionLocalOf { SchemeBLightPalette }
+
+/**
+ * Scheme B typography scale with a hard minimum floor of 12sp across all styles.
+ */
+internal val SchemeBTypography = Typography(
+    headlineMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold,
+        fontSize = 23.sp,
+        lineHeight = 30.sp,
+    ),
+    titleLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold,
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
+    ),
+    titleMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold,
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
+    ),
+    titleSmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 15.sp,
+        lineHeight = 21.sp,
+    ),
+    bodyLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 15.sp,
+        lineHeight = 22.sp,
+    ),
+    bodyMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 14.sp,
+        lineHeight = 21.sp,
+    ),
+    bodySmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.5.sp,
+        lineHeight = 18.sp,
+    ),
+    labelLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+    ),
+    labelMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.5.sp,
+        lineHeight = 18.sp,
+    ),
+    labelSmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.sp,
+        lineHeight = 17.sp,
+    ),
+)
+
+@Composable
+internal fun schemeBColors(): SchemeBColorPalette = LocalSchemeBColors.current
+
+@Composable
+internal fun SchemeBTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit,
+) {
+    val palette = if (darkTheme) SchemeBDarkPalette else SchemeBLightPalette
+    val colorScheme = if (darkTheme) {
+        darkColorScheme(
+            primary = palette.accentIris,
+            onPrimary = Color(0xFF1C1D22),
+            primaryContainer = palette.accentIrisSoft,
+            onPrimaryContainer = palette.inkPrimary,
+            secondary = palette.accentIris,
+            onSecondary = palette.onCta,
+            secondaryContainer = palette.accentIrisSoftAlt,
+            onSecondaryContainer = palette.inkPrimary,
+            background = palette.bgCanvas,
+            onBackground = palette.inkPrimary,
+            surface = palette.surfaceCard,
+            onSurface = palette.inkPrimary,
+            surfaceVariant = palette.surfaceSubtle,
+            onSurfaceVariant = palette.inkSecondary,
+            outline = palette.borderHairline,
+            outlineVariant = palette.borderHairline,
+            error = palette.semanticDanger,
+            onError = Color.White,
+            errorContainer = palette.semanticDangerBg,
+            onErrorContainer = palette.semanticDangerInk,
+        )
+    } else {
+        lightColorScheme(
+            primary = palette.accentIris,
+            onPrimary = Color.White,
+            primaryContainer = palette.accentIrisSoft,
+            onPrimaryContainer = palette.accentIris,
+            secondary = palette.ctaGraphite,
+            onSecondary = palette.onCta,
+            secondaryContainer = palette.accentIrisSoftAlt,
+            onSecondaryContainer = palette.inkPrimary,
+            background = palette.bgCanvas,
+            onBackground = palette.inkPrimary,
+            surface = palette.surfaceCard,
+            onSurface = palette.inkPrimary,
+            surfaceVariant = palette.surfaceSubtle,
+            onSurfaceVariant = palette.inkSecondary,
+            outline = palette.borderHairline,
+            outlineVariant = palette.borderHairline,
+            error = palette.semanticDanger,
+            onError = Color.White,
+            errorContainer = palette.semanticDangerBg,
+            onErrorContainer = palette.semanticDangerInk,
+        )
+    }
+    CompositionLocalProvider(LocalSchemeBColors provides palette) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = SchemeBTypography,
+            content = content,
+        )
+    }
+}
