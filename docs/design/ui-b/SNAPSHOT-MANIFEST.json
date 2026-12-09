@@ -30,7 +30,8 @@
       "sourceSizeBytes": 4733,
       "sourceModifiedAtUtc": "2026-12-09T08:16:38.739Z",
       "adaptedInSnapshot": true,
-      "snapshotSizeBytes": 4866
+      "snapshotSizeBytes": 4866,
+      "sizeBytes": 4866
     },
     {
       "source": "DESIGN-TOKENS.md",
@@ -320,14 +321,16 @@
       "sourceSizeBytes": 7348,
       "sourceModifiedAtUtc": "2026-12-09T08:16:38.531Z",
       "adaptedInSnapshot": true,
-      "snapshotSizeBytes": 3810
+      "snapshotSizeBytes": 3810,
+      "sizeBytes": 3810
     },
     {
       "path": "README.md",
       "source": "created-for-repository-snapshot",
       "sha256": "ce8178e8395fb508f258cdca3510268f521e44d27481f01a48f9dc0d3fd6f95d",
       "snapshotSizeBytes": 1050,
-      "generatedForSnapshot": true
+      "generatedForSnapshot": true,
+      "sizeBytes": 1050
     }
   ],
   "finalIndexSource": {
