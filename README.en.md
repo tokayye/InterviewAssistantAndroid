@@ -58,7 +58,7 @@ Download the APK and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/
 
 An upgrade also requires a higher `versionCode` than the installed build. Changing display-version numbering must not reset this counter. Check the version code and certificate before proceeding; do not uninstall or clear data to work around a lower version code.
 
-`v0.0.5` is the display version for this formal release, with `versionCode` 31. The previously accepted `0.0.7` was a test build (code 30). Android checks the increasing `versionCode` for in-place upgrades, so code 31 can upgrade code 30 even though the display version was renumbered.
+`v0.0.6` is the display version for this formal release, with `versionCode` 35. The previous merged test build was `0.0.8` (code 34). Android checks the increasing `versionCode` for in-place upgrades, so code 35 can upgrade code 34 and earlier builds even though the display version was renumbered.
 
 ## ⚙️ Configure a real interview session
 
