@@ -15,8 +15,9 @@ internal object JdAiNetwork {
     private const val MAX_PROMPT_CHARS = 12_000
 
     internal fun buildVisionRequest(credentials: Credentials, prompt: String, images: List<JdAiImage>): Request {
-        val provider = selectedTextProvider(credentials)
-            ?: throw IllegalArgumentException("请先配置并选择文本 AI 服务商和模型")
+        val deepSeekVision = credentials.visionProviderId.ifBlank { credentials.activeProviderId } == DEEPSEEK_PROVIDER_ID
+        val provider = selectedVisionProvider(credentials)
+            ?: throw IllegalArgumentException("请先配置并选择视觉 AI 服务商和模型")
         require(provider.supportsImages) { "当前所选模型未标记支持图片输入，请在服务设置中确认并开启该能力" }
         require(provider.protocol != ProviderProtocol.UNKNOWN) { "当前服务协议不支持图片输入" }
         require(images.isNotEmpty() && images.size <= MAX_IMAGES) { "一次最多发送 $MAX_IMAGES 张图片" }
@@ -41,9 +42,9 @@ internal object JdAiNetwork {
                     .put("messages", JSONArray().put(JSONObject().put("role", "system").put("content", jdAiSystemPrompt()))
                         .put(JSONObject().put("role", "user").put("content", parts)))
                     .put("stream", true).put("max_tokens",
-                        if (credentials.activeProviderId == DEEPSEEK_PROVIDER_ID) 8_192 else 3_000)
+                        if (deepSeekVision) 8_192 else 3_000)
                     .apply {
-                        if (credentials.activeProviderId == DEEPSEEK_PROVIDER_ID) {
+                        if (deepSeekVision) {
                             put("thinking", JSONObject().put("type", "disabled"))
                         }
                     }

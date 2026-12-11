@@ -80,6 +80,29 @@ class JdAiPreviewTest {
         assertTrue(selection.error.contains("取消"))
     }
 
+    @Test fun cancellingOcrPreviewForBackgroundOrPageNavigationPreservesTheEditedDraft() {
+        val preview = JdOcrState.Preview(
+            draft = "用户编辑后的原始 OCR 草稿",
+            imageCount = 1,
+            aiProcessing = true,
+            aiDraft = "尚未确认的 AI 结果",
+        )
+
+        val preserved = cancelJdOcrState(preview, preserveDraft = true) as JdOcrState.Preview
+
+        assertEquals("用户编辑后的原始 OCR 草稿", preserved.draft)
+        assertEquals(false, preserved.aiProcessing)
+        assertNull(preserved.aiDraft)
+    }
+
+    @Test fun cancellingLocalOcrForBackgroundPreservesSelectedScreenshots() {
+        val processing = JdOcrState.Processing(1, 3)
+
+        val preserved = cancelJdOcrState(processing, preserveDraft = true) as JdOcrState.Selection
+
+        assertEquals(processing.images, preserved.images)
+    }
+
 
     @Test fun truncatedVisionRetainsVisibleTextAndWarningForManualReview() {
         val processing = JdOcrState.VisionProcessing(emptyList(), "DeepSeek")

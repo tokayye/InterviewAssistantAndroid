@@ -1,0 +1,1762 @@
+{
+    "schemaVersion":  1,
+    "purpose":  "本地技术词候选词库（用于识别后保守纠错与词条管理，不是 SenseVoice 模型级 hotword 配置）",
+    "verificationNote":  "词库整理自管理方种子清单与常见技术领域标准命名，未宣称对全部 158 条词条逐条完成网页核验；默认不包含任何同音或拼写别名，所有别名均需用户人工确认。",
+    "sourceScope":  {
+                        "collectedAt":  "2026-12-09T20:19:07.0875258+08:00",
+                        "referenceUrls":  [
+                                              "https://spring.io/projects/spring-cloud/",
+                                              "https://redis.io/docs/latest/develop/data-types/",
+                                              "https://kubernetes.io/docs/concepts/overview/components/"
+                                          ],
+                        "domains":  [
+                                        "ai",
+                                        "backend",
+                                        "cloud",
+                                        "database",
+                                        "frontend",
+                                        "mobile"
+                                    ]
+                    },
+    "termCount":  158,
+    "terms":  [
+                  {
+                      "id":  "builtin:ai",
+                      "term":  "AI",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:llm",
+                      "term":  "LLM",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:rag",
+                      "term":  "RAG",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:agent",
+                      "term":  "Agent",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:langchain",
+                      "term":  "LangChain",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:langgraph",
+                      "term":  "LangGraph",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:milvus",
+                      "term":  "Milvus",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:pgvector",
+                      "term":  "pgvector",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:embedding",
+                      "term":  "Embedding",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:reranker",
+                      "term":  "Reranker",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:tokenizer",
+                      "term":  "Tokenizer",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:transformer",
+                      "term":  "Transformer",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:attention",
+                      "term":  "Attention",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:lora",
+                      "term":  "LoRA",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:qlora",
+                      "term":  "QLoRA",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:fine-tuning",
+                      "term":  "Fine-tuning",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:function-calling",
+                      "term":  "Function Calling",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:tool-calling",
+                      "term":  "Tool Calling",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:mcp",
+                      "term":  "MCP",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:ollama",
+                      "term":  "Ollama",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:vllm",
+                      "term":  "vLLM",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:pytorch",
+                      "term":  "PyTorch",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:tensorflow",
+                      "term":  "TensorFlow",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:onnx",
+                      "term":  "ONNX",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:whisper",
+                      "term":  "Whisper",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:paraformer",
+                      "term":  "Paraformer",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:zipformer",
+                      "term":  "Zipformer",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:deepseek",
+                      "term":  "DeepSeek",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:qwen",
+                      "term":  "Qwen",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:gemini",
+                      "term":  "Gemini",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:claude",
+                      "term":  "Claude",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:openai",
+                      "term":  "OpenAI",
+                      "category":  "ai",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:java",
+                      "term":  "Java",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:jvm",
+                      "term":  "JVM",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:jdk",
+                      "term":  "JDK",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:jit",
+                      "term":  "JIT",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:gc",
+                      "term":  "GC",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:spring",
+                      "term":  "Spring",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:spring-boot",
+                      "term":  "Spring Boot",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:spring-cloud",
+                      "term":  "Spring Cloud",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:spring-mvc",
+                      "term":  "Spring MVC",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:spring-security",
+                      "term":  "Spring Security",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:mybatis",
+                      "term":  "MyBatis",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:hibernate",
+                      "term":  "Hibernate",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:maven",
+                      "term":  "Maven",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:gradle",
+                      "term":  "Gradle",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:python",
+                      "term":  "Python",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:fastapi",
+                      "term":  "FastAPI",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:django",
+                      "term":  "Django",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:flask",
+                      "term":  "Flask",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:go",
+                      "term":  "Go",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:goroutine",
+                      "term":  "Goroutine",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:rust",
+                      "term":  "Rust",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:node-js",
+                      "term":  "Node.js",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:rest",
+                      "term":  "REST",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:rest-api",
+                      "term":  "REST API",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:graphql",
+                      "term":  "GraphQL",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:grpc",
+                      "term":  "gRPC",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:jwt",
+                      "term":  "JWT",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:oauth",
+                      "term":  "OAuth",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:oauth-2-0",
+                      "term":  "OAuth 2.0",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:openid-connect",
+                      "term":  "OpenID Connect",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:websocket",
+                      "term":  "WebSocket",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:sse",
+                      "term":  "SSE",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:http",
+                      "term":  "HTTP",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:https",
+                      "term":  "HTTPS",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:tcp",
+                      "term":  "TCP",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:udp",
+                      "term":  "UDP",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:tls",
+                      "term":  "TLS",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:dns",
+                      "term":  "DNS",
+                      "category":  "backend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:docker",
+                      "term":  "Docker",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:kubernetes",
+                      "term":  "Kubernetes",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:kubectl",
+                      "term":  "kubectl",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:pod",
+                      "term":  "Pod",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:deployment",
+                      "term":  "Deployment",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:statefulset",
+                      "term":  "StatefulSet",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:daemonset",
+                      "term":  "DaemonSet",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:ingress",
+                      "term":  "Ingress",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:service",
+                      "term":  "Service",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:configmap",
+                      "term":  "ConfigMap",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:secret",
+                      "term":  "Secret",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:helm",
+                      "term":  "Helm",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:nginx",
+                      "term":  "Nginx",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:linux",
+                      "term":  "Linux",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:git",
+                      "term":  "Git",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:github-actions",
+                      "term":  "GitHub Actions",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:ci-cd",
+                      "term":  "CI/CD",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:prometheus",
+                      "term":  "Prometheus",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:grafana",
+                      "term":  "Grafana",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:opentelemetry",
+                      "term":  "OpenTelemetry",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:kafka",
+                      "term":  "Kafka",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:rabbitmq",
+                      "term":  "RabbitMQ",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:rocketmq",
+                      "term":  "RocketMQ",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:zookeeper",
+                      "term":  "ZooKeeper",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:etcd",
+                      "term":  "etcd",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:consul",
+                      "term":  "Consul",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:nacos",
+                      "term":  "Nacos",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:sentinel",
+                      "term":  "Sentinel",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:seata",
+                      "term":  "Seata",
+                      "category":  "cloud",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:mysql",
+                      "term":  "MySQL",
+                      "category":  "database",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:redis",
+                      "term":  "Redis",
+                      "category":  "database",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:postgresql",
+                      "term":  "PostgreSQL",
+                      "category":  "database",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:sqlite",
+                      "term":  "SQLite",
+                      "category":  "database",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:mongodb",
+                      "term":  "MongoDB",
+                      "category":  "database",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:elasticsearch",
+                      "term":  "Elasticsearch",
+                      "category":  "database",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:innodb",
+                      "term":  "InnoDB",
+                      "category":  "database",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:b-plus-tree",
+                      "term":  "B+ Tree",
+                      "category":  "database",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:mvcc",
+                      "term":  "MVCC",
+                      "category":  "database",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:acid",
+                      "term":  "ACID",
+                      "category":  "database",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:wal",
+                      "term":  "WAL",
+                      "category":  "database",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:binlog",
+                      "term":  "Binlog",
+                      "category":  "database",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:aof",
+                      "term":  "AOF",
+                      "category":  "database",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:rdb",
+                      "term":  "RDB",
+                      "category":  "database",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:redis-streams",
+                      "term":  "Redis Streams",
+                      "category":  "database",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:sql",
+                      "term":  "SQL",
+                      "category":  "database",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:nosql",
+                      "term":  "NoSQL",
+                      "category":  "database",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:orm",
+                      "term":  "ORM",
+                      "category":  "database",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:hikaricp",
+                      "term":  "HikariCP",
+                      "category":  "database",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:javascript",
+                      "term":  "JavaScript",
+                      "category":  "frontend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:typescript",
+                      "term":  "TypeScript",
+                      "category":  "frontend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:react",
+                      "term":  "React",
+                      "category":  "frontend",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:vue",
+                      "term":  "Vue",
+                      "category":  "frontend",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:vue-3",
+                      "term":  "Vue 3",
+                      "category":  "frontend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:vite",
+                      "term":  "Vite",
+                      "category":  "frontend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:webpack",
+                      "term":  "Webpack",
+                      "category":  "frontend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:next-js",
+                      "term":  "Next.js",
+                      "category":  "frontend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:nuxt",
+                      "term":  "Nuxt",
+                      "category":  "frontend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:html",
+                      "term":  "HTML",
+                      "category":  "frontend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:css",
+                      "term":  "CSS",
+                      "category":  "frontend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:dom",
+                      "term":  "DOM",
+                      "category":  "frontend",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:ssr",
+                      "term":  "SSR",
+                      "category":  "frontend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:csr",
+                      "term":  "CSR",
+                      "category":  "frontend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:pinia",
+                      "term":  "Pinia",
+                      "category":  "frontend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:redux",
+                      "term":  "Redux",
+                      "category":  "frontend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:tailwind-css",
+                      "term":  "Tailwind CSS",
+                      "category":  "frontend",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:android",
+                      "term":  "Android",
+                      "category":  "mobile",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:kotlin",
+                      "term":  "Kotlin",
+                      "category":  "mobile",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:jetpack-compose",
+                      "term":  "Jetpack Compose",
+                      "category":  "mobile",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:coroutine",
+                      "term":  "Coroutine",
+                      "category":  "mobile",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:flow",
+                      "term":  "Flow",
+                      "category":  "mobile",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:stateflow",
+                      "term":  "StateFlow",
+                      "category":  "mobile",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:sharedflow",
+                      "term":  "SharedFlow",
+                      "category":  "mobile",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:room",
+                      "term":  "Room",
+                      "category":  "mobile",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:okhttp",
+                      "term":  "OkHttp",
+                      "category":  "mobile",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:retrofit",
+                      "term":  "Retrofit",
+                      "category":  "mobile",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:viewmodel",
+                      "term":  "ViewModel",
+                      "category":  "mobile",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:lifecycle",
+                      "term":  "Lifecycle",
+                      "category":  "mobile",
+                      "status":  "builtin",
+                      "ambiguous":  true,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条（存在常见英文或上下文歧义，仅在技术语境下保守匹配；不自动生成同音替换规则）"
+                  },
+                  {
+                      "id":  "builtin:workmanager",
+                      "term":  "WorkManager",
+                      "category":  "mobile",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:adb",
+                      "term":  "ADB",
+                      "category":  "mobile",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:shizuku",
+                      "term":  "Shizuku",
+                      "category":  "mobile",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:mediaprojection",
+                      "term":  "MediaProjection",
+                      "category":  "mobile",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:audiorecord",
+                      "term":  "AudioRecord",
+                      "category":  "mobile",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:pcm",
+                      "term":  "PCM",
+                      "category":  "mobile",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:vad",
+                      "term":  "VAD",
+                      "category":  "mobile",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:asr",
+                      "term":  "ASR",
+                      "category":  "mobile",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:sensevoice",
+                      "term":  "SenseVoice",
+                      "category":  "mobile",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:sherpa-onnx",
+                      "term":  "sherpa-onnx",
+                      "category":  "mobile",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  },
+                  {
+                      "id":  "builtin:onnx-runtime",
+                      "term":  "ONNX Runtime",
+                      "category":  "mobile",
+                      "status":  "builtin",
+                      "ambiguous":  false,
+                      "aliases":  [
+
+                                  ],
+                      "note":  "标准词条；不自动生成同音替换规则"
+                  }
+              ]
+}

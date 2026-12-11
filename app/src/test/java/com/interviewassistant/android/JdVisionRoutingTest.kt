@@ -41,6 +41,51 @@ class JdVisionRoutingTest {
     }
 
     @Test
+    fun selectingVisionProviderAndModelDoesNotChangeTextProviderOrModel() {
+        val textProfile = ProviderProfile(
+            id = "text-provider", name = "Text", baseUrl = "https://text.example/v1", apiKey = "text-key",
+            models = listOf("text-model", "text-model-2"), selectedModel = "text-model",
+        )
+        val visionProfile = ProviderProfile(
+            id = "vision-provider", name = "Vision", baseUrl = "https://vision.example/v1", apiKey = "vision-key",
+            models = listOf("vision-model"), selectedModel = "vision-model", supportsImages = true,
+        )
+        val original = Credentials(
+            providers = listOf(textProfile, visionProfile),
+            activeProviderId = CUSTOM_PROVIDER_ID,
+            activeCustomProviderId = textProfile.id,
+        )
+
+        val selected = selectVisionModel(original, visionProfile.id, "vision-model")
+
+        assertEquals(selectedTextProvider(original), selectedTextProvider(selected))
+        assertEquals(original.activeProviderId, selected.activeProviderId)
+        assertTrue(jdImageVisionUnavailableReason(selected) != null)
+        val saved = credentialsFromJson(credentialsToJson(selected))
+        assertEquals(selectedTextProvider(original), selectedTextProvider(saved))
+        assertEquals(visionProfile.id, saved.visionCustomProviderId)
+        assertEquals("vision-model", saved.visionModel)
+    }
+
+    @Test
+    fun explicitlySelectedVisionProviderWithoutModelCannotRouteToAiVision() {
+        val profile = ProviderProfile(
+            id = "vision-provider", name = "Vision", baseUrl = "https://vision.example/v1", apiKey = "vision-key",
+            models = listOf("vision-model"), selectedModel = "vision-model", supportsImages = true,
+        )
+        val credentials = Credentials(
+            providers = listOf(profile), activeProviderId = DEEPSEEK_PROVIDER_ID,
+            deepSeekKey = "text-key", model = DEFAULT_DEEPSEEK_MODEL, deepSeekSupportsImages = true,
+            visionProviderId = CUSTOM_PROVIDER_ID, visionCustomProviderId = profile.id,
+            visionSupportsImages = true,
+        )
+
+        assertEquals(JdImageVisionUnavailableReason.MODEL_IMAGE_INPUT_NOT_ENABLED,
+            jdImageVisionUnavailableReason(credentials))
+        assertEquals(JdImagePrimaryAction.LOCAL_OCR, jdImagePrimaryAction(credentials))
+    }
+
+    @Test
     fun textOnlyEmptyKeyAndUnsupportedProtocolKeepLocalOcrFirst() {
         val textOnly = Credentials(deepSeekKey = "test-key", model = DEFAULT_DEEPSEEK_MODEL)
         val emptyKey = Credentials(model = DEFAULT_DEEPSEEK_MODEL, deepSeekSupportsImages = true)

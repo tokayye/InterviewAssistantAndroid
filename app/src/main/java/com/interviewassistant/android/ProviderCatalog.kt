@@ -82,6 +82,26 @@ internal fun selectTextModel(credentials: Credentials, providerId: String, model
     )
 }
 
+internal fun selectVisionModel(credentials: Credentials, providerId: String, model: String): Credentials {
+    val previous = selectedVisionProvider(credentials)
+    val currentProviderId = credentials.visionProviderId.ifBlank { credentials.activeProviderId }
+    val currentCustomProviderId = credentials.visionCustomProviderId.ifBlank { credentials.activeCustomProviderId }
+    val sameProvider = if (providerId == DEEPSEEK_PROVIDER_ID) {
+        currentProviderId == DEEPSEEK_PROVIDER_ID
+    } else {
+        currentProviderId == CUSTOM_PROVIDER_ID && currentCustomProviderId == providerId
+    }
+    val sameSelection = sameProvider && previous?.model == model
+    val profile = if (providerId == DEEPSEEK_PROVIDER_ID) null else editableProvider(credentials, providerId)
+    if (providerId != DEEPSEEK_PROVIDER_ID && profile == null) return credentials
+    return credentials.copy(
+        visionProviderId = if (providerId == DEEPSEEK_PROVIDER_ID) DEEPSEEK_PROVIDER_ID else CUSTOM_PROVIDER_ID,
+        visionCustomProviderId = if (providerId == DEEPSEEK_PROVIDER_ID) "" else providerId,
+        visionModel = model,
+        visionSupportsImages = sameSelection && previous?.supportsImages == true,
+    )
+}
+
 internal fun editableProvider(credentials: Credentials, providerId: String): ProviderProfile? =
     credentials.providers.firstOrNull { it.id == providerId } ?: PROVIDER_PRESETS.firstOrNull { it.id == providerId }?.let {
         ProviderProfile(it.id, it.displayName, it.baseUrl, "", it.models, it.models.first(), it.protocol)

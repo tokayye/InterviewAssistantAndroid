@@ -78,6 +78,10 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
     private var resumeRequest: Call? = null
     private var resumeRequestId = 0L
     private val questions = QuestionQueue().apply { baseline(TranscriptStore.state.value.finalizedCount) }
+    private val transcriptQuestionDispatcher = TranscriptQuestionDispatcher(questions, diagnostics = { event ->
+        // Debug-only, privacy-safe: enums, counters and timings only (no transcript/question/resume/key/audio).
+        if (BuildConfig.DEBUG) android.util.Log.d("InterviewAutoQuestion", event.toLogLine())
+    })
     private var observedTranscriptCount = TranscriptStore.state.value.finalizedCount
     private var jdOcrJob: kotlinx.coroutines.Job? = null
     private var jdOcrRequestId = 0L
@@ -95,14 +99,29 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                     val newFinalizedSpeech = transcript.finalizedCount > observedTranscriptCount
                     observedTranscriptCount = transcript.finalizedCount
-                    questions.collectCorrected(transcript.finalized, transcript.finalizedCount, normalizationHints())
-                    mutable.value = mutable.value.copy(queuedQuestions = questions.size)
-                    if (newFinalizedSpeech) {
-                        mutable.value = mutable.value.copy(pipelineStage = if (questions.size > 0)
-                            AssistPipelineStage.ANSWER_PENDING else AssistPipelineStage.NOT_QUESTION)
-                    } else if (!mutable.value.generating && questions.size == 0) {
-                        mutable.value = mutable.value.copy(pipelineStage = transcript.stage)
-                    }
+                    val classifications = transcriptQuestionDispatcher.collect(
+                        transcript,
+                        autoAssist = true,
+                        contextHints = normalizationHints(),
+                        isGenerating = { mutable.value.generating },
+                        canSubmit = { mutable.value.answerError.isBlank() },
+                        vocabularyEntries = technicalVocabulary().activeEntries(),
+                        submitAnswer = ::startAnswer,
+                    )
+                    val updated = mutable.value
+                    mutable.value = updated.copy(
+                        queuedQuestions = questions.size,
+                        pipelineStage = resolveAutoAssistPipelineStage(
+                            currentStage = updated.pipelineStage,
+                            transcriptStage = transcript.stage,
+                            newFinalizedSpeech = newFinalizedSpeech,
+                            generating = updated.generating,
+                            hasAnswerError = updated.answerError.isNotBlank(),
+                            queuedQuestions = questions.size,
+                            lastDecision = classifications.lastOrNull()?.decision,
+                            hasActiveQuestion = updated.activeQuestion.isNotBlank(),
+                        ),
+                    )
                     drain()
                 }
             }
@@ -126,6 +145,8 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             profile.copy(name = profile.name.trim(), baseUrl = profile.baseUrl.trim(), apiKey = profile.apiKey.trim(), models = models)
         }
         check(value.activeProviderId != CUSTOM_PROVIDER_ID || profiles.any { it.id == value.activeCustomProviderId }) { "请选择有效的自定义服务商" }
+        check(value.visionProviderId != CUSTOM_PROVIDER_ID ||
+            profiles.any { it.id == value.visionCustomProviderId }) { "请选择有效的视觉服务商" }
         settings.save(value.copy(deepSeekKey = value.deepSeekKey.trim(),
             deepSeekAsrKey = value.deepSeekAsrKey.trim(),
             model = value.model.trim().ifBlank { DEFAULT_DEEPSEEK_MODEL }, doubaoAppId = value.doubaoAppId.trim(),
@@ -253,8 +274,11 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             .joinToString(" ")
     }
 
+    private fun technicalVocabulary(): TechnicalVocabularyController =
+        getApplication<InterviewApplication>().technicalVocabularyController
+
     internal fun correctedFinalized(transcript: TranscriptState): List<String> =
-        transcript.finalized.map { normalizeTechnicalTerms(it, normalizationHints()) }
+        transcript.finalized.map { normalizeTechnicalTerms(it, normalizationHints(), technicalVocabulary().activeEntries()) }
 
     fun setJd(value: String) {
         mutable.value = mutable.value.copy(jd = value)
@@ -289,14 +313,14 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
         if (selection.images.isEmpty() || jdOcrJob?.isActive == true) return
         val requestId = ++jdOcrRequestId
         val images = selection.images
-        mutable.value = mutable.value.copy(jdOcr = JdOcrState.Processing(0, 0))
+        mutable.value = mutable.value.copy(jdOcr = JdOcrState.Processing(0, 0, images))
         jdOcrJob = viewModelScope.launch {
             try {
                 val text = LocalJdOcrEngine(getApplication<Application>().contentResolver).recognize(images.map { it.uri }) { completed, total ->
                     main.post {
                         if (canApplyOcrResult(requestId, jdOcrRequestId, cancelled = false) &&
                             mutable.value.jdOcr is JdOcrState.Processing) {
-                            mutable.value = mutable.value.copy(jdOcr = JdOcrState.Processing(completed, total))
+                            mutable.value = mutable.value.copy(jdOcr = JdOcrState.Processing(completed, total, images))
                         }
                     }
                 }
@@ -394,9 +418,9 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             mutable.value = mutable.value.copy(jdOcr = selection.copy(error = message))
             return
         }
-        val provider = selectedTextProvider(secrets)
+        val provider = selectedVisionProvider(secrets)
         if (provider == null) {
-            mutable.value = mutable.value.copy(jdOcr = selection.copy(error = "请先在服务设置中配置并选择 AI 服务商和模型。"))
+            mutable.value = mutable.value.copy(jdOcr = selection.copy(error = "请先在服务设置中配置并选择视觉 AI 服务商和模型。"))
             return
         }
         val id = ++jdOcrRequestId
@@ -459,14 +483,14 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
         cancelJdOcr()
     }
 
-    fun cancelJdOcr() {
+    fun cancelJdOcr(preserveDraft: Boolean = false) {
         val current = mutable.value.jdOcr
         jdOcrRequestId += 1
         jdOcrJob?.cancel()
         jdOcrJob = null
         jdAiCall?.cancel()
         jdAiCall = null
-        mutable.value = mutable.value.copy(jdOcr = cancelJdOcrState(current))
+        mutable.value = mutable.value.copy(jdOcr = cancelJdOcrState(current, preserveDraft))
     }
 
     fun setQuestion(value: String) { mutable.value = mutable.value.copy(question = value) }
@@ -563,7 +587,12 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             questions.enqueue(latest)
             mutable.value = mutable.value.copy(pipelineStage = AssistPipelineStage.ANSWER_PENDING)
         } else {
-            questions.collectCorrected(transcript.finalized, transcript.finalizedCount, normalizationHints())
+            questions.collectCorrected(
+                transcript.finalized,
+                transcript.finalizedCount,
+                normalizationHints(),
+                technicalVocabulary().activeEntries(),
+            )
         }
         if (questions.size == 0 && !mutable.value.generating) {
             val typed = mutable.value.question.trim()
@@ -575,13 +604,20 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun drain() {
-        if (mutable.value.generating || mutable.value.answerError.isNotBlank()) return
-        val question = questions.next() ?: return
-        startAnswer(question)
+        if (mutable.value.answerError.isNotBlank()) return
+        transcriptQuestionDispatcher.drain(
+            isGenerating = { mutable.value.generating },
+            canSubmit = { mutable.value.answerError.isBlank() },
+            submitAnswer = ::startAnswer,
+        )
     }
+    internal fun exportAutoQuestionDiagnostics(): String =
+        if (BuildConfig.DEBUG) transcriptQuestionDispatcher.exportDiagnostics() else ""
+
     internal fun retryAnswer() {
         val current = mutable.value
         if (current.generating || current.answerError.isBlank() || current.activeQuestion.isBlank() || !configured()) return
+        transcriptQuestionDispatcher.onAnswerRetry()
         startAnswer(current.activeQuestion, preservePartial = true)
     }
 
@@ -642,11 +678,13 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                                 question = if (completed.question == question) "" else completed.question)
                             drain()
                         } else {
+                            transcriptQuestionDispatcher.onAnswerFailed()
                             mutable.value = completed.withAnswerFailure(error)
                         }
                     }
                 } })
             }.getOrElse {
+            transcriptQuestionDispatcher.onAnswerFailed()
             mutable.value = mutable.value.withAnswerFailure("请求配置无效，请检查模型和凭证")
             null
             }
@@ -663,6 +701,27 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
         mutable.value = mutable.value.copy(generating = false, autoAssist = false, queuedQuestions = 0, answerError = "",
             pipelineStage = AssistPipelineStage.WAITING_FOR_SPEECH,
             remoteQuestionSources = emptyList(), remoteQuestionStatus = "", notice = "已停止回答")
+    }
+
+    /** Stops the current answer request while keeping the live capture/assistant session running. */
+    fun stopAnswerGeneration() {
+        answerRequests.invalidate()
+        transcriptQuestionDispatcher.onAnswerStopped()
+        retrievalJob?.cancel()
+        retrievalJob = null
+        healthCheckJob?.cancel()
+        healthCheckJob = null
+        request?.cancel()
+        request = null
+        val transcript = TranscriptStore.state.value
+        mutable.value = mutable.value.copy(
+            generating = false,
+            answerError = "",
+            pipelineStage = if (mutable.value.autoAssist) transcript.stage else AssistPipelineStage.WAITING_FOR_SPEECH,
+            remoteQuestionSources = emptyList(),
+            remoteQuestionStatus = "",
+            notice = "已停止回答",
+        )
     }
 
     fun resetInterview() {

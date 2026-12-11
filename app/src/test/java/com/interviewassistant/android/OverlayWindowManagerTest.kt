@@ -29,13 +29,13 @@ class OverlayWindowManagerTest {
 
     @Test
     fun automaticHeight_growsFromBaselineAndResetsForShortAnswers() {
-        assertEquals(700, OverlayCustomization.automaticHeight(500, 400, 200, 900))
-        assertEquals(500, OverlayCustomization.automaticHeight(500, 100, 200, 900))
+        assertEquals(495, OverlayCustomization.automaticHeight(500, 400, 200, 900))
+        assertEquals(495, OverlayCustomization.automaticHeight(500, 100, 200, 900))
     }
 
     @Test
     fun automaticHeight_respectsScreenCapManualModeAndCollapse() {
-        assertEquals(650, OverlayCustomization.automaticHeight(500, 600, 200, 650))
+        assertEquals(357, OverlayCustomization.automaticHeight(500, 600, 200, 650))
         assertEquals(500, OverlayCustomization.automaticHeight(500, 600, 200, 900, enabled = false))
         assertEquals(52, OverlayCustomization.automaticHeight(
             500, 600, 200, 900, collapsed = true, collapsedHeight = 52,
@@ -82,5 +82,20 @@ class OverlayWindowManagerTest {
         assertEquals("hide_overlay", OverlayService.ACTION_HIDE)
         assertEquals("stop_overlay", OverlayService.ACTION_STOP)
         assertEquals("update_overlay", OverlayService.ACTION_UPDATE)
+        assertEquals("stop_generation", OverlayService.ACTION_STOP_GENERATION)
+    }
+
+    @Test
+    fun overlayState_distinguishesAnswerUpdatePauseFromCapturePause() {
+        val state = OverlayState(answerUpdatesPaused = true, hasPendingAnswer = true)
+
+        assertTrue(state.answerUpdatesPaused)
+        assertTrue(state.hasPendingAnswer)
+    }
+
+    @Test
+    fun automaticHeight_isCappedAtAbout55PercentOfAvailableScreen() {
+        assertEquals(550, OverlayCustomization.automaticHeightLimit(1_000))
+        assertEquals(440, OverlayCustomization.automaticHeightLimit(800))
     }
 }

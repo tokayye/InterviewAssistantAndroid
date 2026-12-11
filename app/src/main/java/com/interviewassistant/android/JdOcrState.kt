@@ -7,7 +7,11 @@ internal data class JdOcrImage(val uri: Uri, val label: String)
 internal sealed interface JdOcrState {
     data object Hidden : JdOcrState
     data class Selection(val images: List<JdOcrImage>, val error: String = "") : JdOcrState
-    data class Processing(val completedSlices: Int, val totalSlices: Int) : JdOcrState
+    data class Processing(
+        val completedSlices: Int,
+        val totalSlices: Int,
+        val images: List<JdOcrImage> = emptyList(),
+    ) : JdOcrState
     data class Preview(
         val draft: String,
         val imageCount: Int,

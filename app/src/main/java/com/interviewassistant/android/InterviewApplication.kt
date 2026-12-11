@@ -13,6 +13,10 @@ class InterviewApplication : Application(), ViewModelStoreOwner {
         ViewModelProvider(this, ViewModelProvider.AndroidViewModelFactory.getInstance(this))
             .get(InterviewViewModel::class.java)
     }
+
+    internal val technicalVocabularyController by lazy {
+        TechnicalVocabularyController.create(this)
+    }
 }
 
 internal val Context.interviewSession: InterviewViewModel
