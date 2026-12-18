@@ -160,6 +160,9 @@ internal data class Credentials(
     val activeCustomProviderId: String = "",
     val speechProviderId: String = DEEPSEEK_ASR_ID,
     val deepSeekAsrKey: String = deepSeekKey,
+    /** AI-14: independent Bailian/DashScope realtime ASR credentials; never shared with text Qwen keys. */
+    val dashScopeAsrKey: String = "",
+    val dashScopeAsrEndpoint: String = DEFAULT_DASHSCOPE_REALTIME_URL,
     val offlineAsrLanguage: String = "auto",
     val deepSeekDiscoveredModels: List<String> = emptyList(),
     val deepSeekDiscoveryCacheKey: String = "",
@@ -170,8 +173,16 @@ internal data class Credentials(
     val visionSupportsImages: Boolean = false,
     /** LIVE-13 explicit route mode; blank preserves the legacy single-provider selection. */
     val speechRouteMode: String = "",
+    /** AI-15: independent DashScope Fun-ASR Inference endpoint; reuses dashScopeAsrKey. */
+    val dashScopeFunAsrEndpoint: String = DEFAULT_DASHSCOPE_FUN_ASR_URL,
+    /** AI-16: independent Tencent Cloud realtime ASR credentials; never shared with text providers. */
+    val tencentAsrAppId: String = "",
+    val tencentAsrSecretId: String = "",
+    val tencentAsrSecretKey: String = "",
+    /** Optional engine override; blank auto-selects from interview language. */
+    val tencentAsrEngineModel: String = "",
 ) {
-    override fun toString() = "Credentials(deepSeekKey=[REDACTED], model=$model, doubaoAppId=[REDACTED], doubaoToken=[REDACTED], doubaoResource=$doubaoResource, providers=${providers.size}, activeProviderId=$activeProviderId)"
+    override fun toString() = "Credentials(deepSeekKey=[REDACTED], model=$model, doubaoAppId=[REDACTED], doubaoToken=[REDACTED], doubaoResource=$doubaoResource, dashScopeAsrKey=[REDACTED], dashScopeAsrEndpoint=[REDACTED], dashScopeFunAsrEndpoint=[REDACTED], tencentAsrAppId=[REDACTED], tencentAsrSecretId=[REDACTED], tencentAsrSecretKey=[REDACTED], tencentAsrEngineModel=$tencentAsrEngineModel, providers=${providers.size}, activeProviderId=$activeProviderId)"
 }
 
 internal fun credentialsFromJson(json: JSONObject): Credentials = Credentials(
@@ -195,6 +206,8 @@ internal fun credentialsFromJson(json: JSONObject): Credentials = Credentials(
             json.optString("doubaoResource").isNotBlank()) DOUBAO_ASR_ID else DEEPSEEK_ASR_ID
     },
     json.optString("deepSeekAsrKey", json.optString("deepSeekKey")),
+    json.optString("dashScopeAsrKey"),
+    json.optString("dashScopeAsrEndpoint").trim().ifBlank { DEFAULT_DASHSCOPE_REALTIME_URL },
     json.optString("offlineAsrLanguage", "auto").takeIf { it in setOf("auto", "zh", "en", "ko", "ja", "yue") } ?: "auto",
     json.optJSONArray("deepSeekDiscoveredModels")?.let { models -> List(models.length()) { models.getString(it) } }.orEmpty(),
     json.optString("deepSeekDiscoveryCacheKey"),
@@ -204,6 +217,11 @@ internal fun credentialsFromJson(json: JSONObject): Credentials = Credentials(
     json.optString("visionModel"),
     json.optBoolean("visionSupportsImages", false),
     SpeechRouteMode.parse(json.optString("speechRouteMode"))?.wire.orEmpty(),
+    json.optString("dashScopeFunAsrEndpoint").trim().ifBlank { DEFAULT_DASHSCOPE_FUN_ASR_URL },
+    json.optString("tencentAsrAppId"),
+    json.optString("tencentAsrSecretId"),
+    json.optString("tencentAsrSecretKey"),
+    json.optString("tencentAsrEngineModel"),
 )
 
 internal fun credentialsToJson(value: Credentials): JSONObject = JSONObject()
@@ -218,6 +236,8 @@ internal fun credentialsToJson(value: Credentials): JSONObject = JSONObject()
     } }).put("activeProviderId", value.activeProviderId).put("activeCustomProviderId", value.activeCustomProviderId)
     .put("speechProviderId", value.speechProviderId)
     .put("deepSeekAsrKey", value.deepSeekAsrKey)
+    .put("dashScopeAsrKey", value.dashScopeAsrKey)
+    .put("dashScopeAsrEndpoint", value.dashScopeAsrEndpoint.trim().ifBlank { DEFAULT_DASHSCOPE_REALTIME_URL })
     .put("offlineAsrLanguage", value.offlineAsrLanguage)
     .put("deepSeekDiscoveredModels", org.json.JSONArray(value.deepSeekDiscoveredModels))
     .put("deepSeekDiscoveryCacheKey", value.deepSeekDiscoveryCacheKey)
@@ -228,6 +248,11 @@ internal fun credentialsToJson(value: Credentials): JSONObject = JSONObject()
     .put("visionSupportsImages", value.visionSupportsImages &&
         (value.visionProviderId != DEEPSEEK_PROVIDER_ID || supportsDeepSeekVision(value.visionModel)))
     .put("speechRouteMode", SpeechRouteMode.parse(value.speechRouteMode)?.wire.orEmpty())
+    .put("dashScopeFunAsrEndpoint", value.dashScopeFunAsrEndpoint.trim().ifBlank { DEFAULT_DASHSCOPE_FUN_ASR_URL })
+    .put("tencentAsrAppId", value.tencentAsrAppId)
+    .put("tencentAsrSecretId", value.tencentAsrSecretId)
+    .put("tencentAsrSecretKey", value.tencentAsrSecretKey)
+    .put("tencentAsrEngineModel", value.tencentAsrEngineModel)
 
 internal class CredentialStore(context: Context) {
     private val prefs = context.getSharedPreferences("provider_credentials", Context.MODE_PRIVATE)
