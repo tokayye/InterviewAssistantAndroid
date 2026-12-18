@@ -12,6 +12,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check bilingual README release notes
+        run: python3 tools/check_readme_release.py
+      - name: Test README release gate
+        run: python3 -m unittest discover -s tools/tests -p "test_*.py"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

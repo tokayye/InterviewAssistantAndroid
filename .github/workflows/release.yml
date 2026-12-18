@@ -30,6 +30,8 @@ jobs:
       is_prerelease: ${{ steps.version.outputs.is_prerelease }}
     steps:
       - uses: actions/checkout@v4
+      - name: Check bilingual README release notes
+        run: python3 tools/check_readme_release.py
       - name: Resolve and check tag
         id: version
         env:
