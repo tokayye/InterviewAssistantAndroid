@@ -414,6 +414,8 @@ internal fun InterviewScreen(
         SpeechRouteMode.DUAL_COMPARE -> stringResource(R.string.speech_route_dual)
         SpeechRouteMode.ONLINE_ONLY -> when (onlineSpeechProviderId(credentials)) {
             DOUBAO_ASR_ID -> stringResource(R.string.asr_option_doubao)
+            QWEN_ASR_ID -> stringResource(R.string.asr_option_qwen)
+            FUN_ASR_ID -> stringResource(R.string.asr_option_fun)
             else -> "DeepSeek ASR"
         }
     }
