@@ -152,7 +152,7 @@ Gradle 首次构建需要下载依赖；离线构建仅适用于依赖已缓存�
 
 每个 Pull Request 都会自动运行离线双语 README 发布门禁、单元测试、lint 并构建 Debug APK：
 
-- 离线门禁会以 `app/build.gradle.kts` 的 `versionName`/`versionCode` 为准，校验两份 README 的当前版本区块、版本码和本版变更说明；缺失、陈旧或为空时阻止检查通过。
+- 离线门禁会以 `app/build.gradle.kts` 的 `versionName`/`versionCode` 为准，分别校验 `README.md` 的中文当前版本标题/版本声明/`本版变更`标题和 `README.en.md` 的英文对应标题/声明；两份 README 的当前版本区块版本码必须与 Gradle 一致，本版变更说明不能为空或占位，缺失、陈旧或中英文标题/声明互换混用时阻止检查通过。
 
 - 打开 PR 页面 → **Checks** → **Android CI** → 找到 **Artifacts**，下载 `InterviewAssistantAndroid-<版本名>-<提交短哈希>`（内含重命名后的 APK、`build-info.txt`、`SHA256SUMS.txt`）。
 - 附件保留 **14 天**，过期后需重新触发构建。
@@ -163,7 +163,7 @@ Gradle 首次构建需要下载依赖；离线构建仅适用于依赖已缓存�
 
 1. 在 `app/build.gradle.kts` 里提高 `versionName`（如 `0.2.0-beta.3`）和 `versionCode`（每次发布 +1），**同时按下方发布清单更新 `README.md` 与 `README.en.md`**，提交到 main。
 2. 打标签并推送：`git tag v<versionName>`，例如 `git tag v0.2.0-beta.3`，再 `git push origin v0.2.0-beta.3`。
-3. GitHub Actions 在 `validate` 阶段先运行离线双语 README 门禁，再校验标签与 Gradle 版本一致，构建同一提交的 APK，创建发布（版本号带 `-beta` 等后缀时发布为预发布，无后缀时发布为正式发布），附件为版本化 APK、`-offline.apk`、`SHA256SUMS.txt`、`third-party-licenses.zip`、`THIRD_PARTY_NOTICES.md`、`build-info.txt`。
+3. GitHub Actions 在 `validate` 阶段先以完整标签历史运行离线双语 README 门禁与已发布 `versionCode` 基线校验，再校验标签与 Gradle 版本一致，构建同一提交的 APK，创建发布（版本号带 `-beta` 等后缀时发布为预发布，无后缀时发布为正式发布），附件为版本化 APK、`-offline.apk`、`SHA256SUMS.txt`、`third-party-licenses.zip`、`THIRD_PARTY_NOTICES.md`、`build-info.txt`。
 4. 发布和手机安装用的是**同一个 APK**：发布流程只构建一次，构建产物直接用于发布附件。
 
 ### 发布清单（每次版本更新同步双语 README）
@@ -171,7 +171,7 @@ Gradle 首次构建需要下载依赖；离线构建仅适用于依赖已缓存�
 每次提高 `versionName` / `versionCode` 时，必须在同一提交中同步更新 `README.md` 与 `README.en.md`；否则 PR 检查和 Release 前置检查都会失败：
 
 1. 确认 `app/build.gradle.kts` 的真实 `versionName` 与 `versionCode`，不要以文档中的旧值反推版本。
-2. 同时更新两份 README 的 `## 📦 当前版本` / `## 📦 Current release` 区块：`当前版本` / `Current version` 声明的版本和 `versionCode` 必须与 Gradle 完全一致；`### 本版变更` / `### Changes in this release` 必须至少有一条本版真实变更说明，不能为空或占位文字。
+2. 同时更新两份 README 的当前版本区块：`README.md` 只能使用中文标题 `## 📦 当前版本`、声明 `当前版本` 和变更标题 `### 本版变更`；`README.en.md` 只能使用英文标题 `## 📦 Current release`、声明 `Current version` 和变更标题 `### Changes in this release`，禁止互换或混用。声明的版本和 `versionCode` 必须与 Gradle 完全一致；本版变更必须至少有一条真实变更说明，不能为空或占位文字。
 3. 同步检查两份 README 的下载附件名、升级来源版本、验证范围、隐私与联网边界，并保持中英文内容一致；只有当前版本区块受门禁约束，其他位置可以保留历史版本说明或历史记录。
 4. 本地运行离线检查（Windows 可用 `py -3` 替代 `python3`）：
 
@@ -180,14 +180,14 @@ Gradle 首次构建需要下载依赖；离线构建仅适用于依赖已缓存�
    python3 -m unittest discover -s tools/tests -p "test_*.py"
    ```
 
-5. Android CI 与 Release workflow 的 `validate` 阶段都会运行同一门禁；缺失当前版本、版本码不一致、沿用旧版本说明或变更说明为空/占位时阻止 PR 检查和发布，不会创建标签、构建或发布附件。门禁只读取仓库内 Gradle 与两份 README，不访问网络，不改变签名、Secrets 或工作流权限。
+5. Android CI 运行离线双语 README 门禁；Release workflow 的 `validate` 阶段在创建标签、构建和发布前运行同一门禁，并额外执行 `--check-published-baseline`：以仓库 `v*` 发布标签及标签内 `app/build.gradle.kts` 的版本码为可信基线（包含 `v0.0.9` / `versionCode 38`）。新 `versionName` 的 `versionCode` 必须严格高于历史最高已发布基线；复用或降低版本码、已有同版标签的版本码与当前源码不一致、基线标签缺失或无法解析时都会失败关闭。当前版本文档修订及已有同标签版本码一致的合法重跑允许通过。门禁不访问网络，不改变签名、Secrets 或工作流权限。
 
 版本规则：
 
 - 标签必须等于 `v` + `versionName`（如 `v0.2.0-beta.3`），不一致时发布流程直接失败，不创建发布。
 - 版本号带 `-beta`、`-rc` 等后缀时发布为预发布；无后缀的版本号（如 `0.0.1`）发布为正式版本。
 - 同一标签已有发布时，流程拒绝覆盖；不要删除已有发布再重发同一标签。
-- `versionCode` 每次发布必须递增，否则手机系统可能拒绝覆盖安装。
+- `versionCode` 每次发布必须严格高于已发布基线，否则手机系统可能拒绝覆盖安装；Release 前置检查会读取完整 Git 标签历史并拦截降低或复用，浅克隆或标签不可用时会失败而不会静默通过。
 
 ### 签名配置（维护者）
 

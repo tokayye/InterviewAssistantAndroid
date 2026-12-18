@@ -152,7 +152,7 @@ The first Gradle build downloads dependencies; offline builds work only after th
 
 Every pull request automatically runs the offline bilingual README release gate, unit tests, lint, and a Debug APK build:
 
-- The offline gate uses `versionName`/`versionCode` from `app/build.gradle.kts` as the source of truth and checks both READMEs' current-release block, version code, and non-empty release notes; missing, stale, or empty content fails the check.
+- The offline gate uses `versionName`/`versionCode` from `app/build.gradle.kts` as the source of truth and strictly checks `README.md` with the Chinese current-release heading/declaration/`本版变更` heading and `README.en.md` with the matching English headings/declaration; both READMEs' version codes must match Gradle and release notes must not be empty or placeholders. Missing, stale, swapped, or mixed-language headings/declarations fail the check.
 
 - Open the PR → **Checks** → **Android CI** → **Artifacts**, and download `InterviewAssistantAndroid-<versionName>-<short-sha>` (contains the renamed APK, `build-info.txt`, and `SHA256SUMS.txt`).
 - Artifacts are kept for **14 days**; after expiry, re-run the build.
@@ -163,7 +163,7 @@ Every pull request automatically runs the offline bilingual README release gate,
 
 1. Bump `versionName` (for example `0.2.0-beta.3`) and `versionCode` (+1 per release) in `app/build.gradle.kts` and **update `README.md` and `README.en.md` according to the release checklist below in the same commit**, then merge to main.
 2. Create and push the tag: `git tag v<versionName>`, for example `git tag v0.2.0-beta.3`, then `git push origin v0.2.0-beta.3`.
-3. GitHub Actions runs the offline bilingual README gate in `validate`, verifies the tag matches the Gradle version, builds the APK from that exact commit, and creates a release (a prerelease when the version carries a suffix such as `-beta`, a formal release otherwise) with the versioned APK, `-offline.apk`, `SHA256SUMS.txt`, `third-party-licenses.zip`, `THIRD_PARTY_NOTICES.md`, and `build-info.txt`.
+3. GitHub Actions runs the offline bilingual README gate and published `versionCode` baseline check in `validate` with full tag history, verifies the tag matches the Gradle version, builds the APK from that exact commit, and creates a release (a prerelease when the version carries a suffix such as `-beta`, a formal release otherwise) with the versioned APK, `-offline.apk`, `SHA256SUMS.txt`, `third-party-licenses.zip`, `THIRD_PARTY_NOTICES.md`, and `build-info.txt`.
 4. The release and the phone install use the **same APK**: the release pipeline builds once and publishes that exact artifact.
 
 Version rules:
@@ -171,14 +171,14 @@ Version rules:
 - The tag must equal `v` + `versionName` (for example `v0.2.0-beta.3`); a mismatch fails the workflow and no release is created.
 - A version with a suffix such as `-beta` or `-rc` is published as a prerelease; a version without a suffix (for example `0.0.1`) is published as a formal release.
 - If a release already exists for the tag, the workflow refuses to overwrite it; do not delete an existing release to republish the same tag.
-- `versionCode` must increase with every release, or Android may refuse the overlay install.
+- `versionCode` must be strictly higher than the published baseline for every release, or Android may refuse the overlay install; the Release preflight reads full Git tag history and rejects rollback or reuse, failing closed if tags are unavailable or unverifiable.
 
 ### Release checklist (sync both READMEs for every version update)
 
 Whenever `versionName` / `versionCode` is bumped, `README.md` and `README.en.md` must be updated in the same commit; otherwise both PR checks and the Release preflight fail:
 
 1. Confirm the real `versionName` and `versionCode` in `app/build.gradle.kts`; do not infer the release version from old documentation.
-2. Update the `## 📦 当前版本` / `## 📦 Current release` block in both READMEs: the `当前版本` / `Current version` declaration must match the Gradle version and `versionCode` exactly; `### 本版变更` / `### Changes in this release` must contain at least one real change for this release, never empty or placeholder text.
+2. Update the current-release block in both READMEs: `README.md` may use only the Chinese heading `## 📦 当前版本`, declaration `当前版本`, and release-notes heading `### 本版变更`; `README.en.md` may use only the English heading `## 📦 Current release`, declaration `Current version`, and release-notes heading `### Changes in this release`. Do not swap or mix them. The declared version and `versionCode` must match Gradle exactly; the release notes must contain at least one real change for this release, never empty or placeholder text.
 3. Also review download asset names, upgrade-from versions, verification scope, and privacy/network boundaries in both READMEs and keep Chinese and English consistent. Only the current-release block is enforced; historical version notes or history sections elsewhere are allowed.
 4. Run the offline checks locally (on Windows use `py -3` instead of `python3`):
 
@@ -187,7 +187,7 @@ Whenever `versionName` / `versionCode` is bumped, `README.md` and `README.en.md`
    python3 -m unittest discover -s tools/tests -p "test_*.py"
    ```
 
-5. Android CI and the Release workflow `validate` job run the same gate. Missing current-version data, mismatched version codes, stale notes, or empty/placeholder release notes block PR checks and publication without creating tags, building, or publishing assets. The gate reads only the repository Gradle file and both READMEs, uses no network, and does not change signing, Secrets, or workflow permissions.
+5. Android CI runs the offline bilingual README gate. The Release workflow `validate` job runs the same gate plus `--check-published-baseline` before tag creation, build, or publication: it uses the repository's `v*` release tags and their `app/build.gradle.kts` version codes as the trusted baseline (including `v0.0.9` / `versionCode 38`). A new `versionName` must use a strictly higher `versionCode` than the highest published baseline; reusing or lowering the code, an existing same-version tag whose code differs from current source, or missing/unparseable baseline tags fail closed. Current-release documentation commits and legitimate same-tag reruns with the same published code remain allowed. The gate uses no network and does not change signing, Secrets, or workflow permissions.
 
 ### Signing setup (maintainer)
 

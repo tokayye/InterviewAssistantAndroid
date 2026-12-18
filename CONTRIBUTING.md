@@ -16,11 +16,13 @@ Please describe the behavior changed and the verification run in your pull reque
 
 Pull-request builds and version releases are described in the “Continuous integration and releases” section of [README.md](README.md) and [README.en.md](README.en.md). A pull request produces a downloadable test APK; a version is published by pushing a `v<versionName>` tag, which must match `versionName` in `app/build.gradle.kts`.
 
-Whenever you change `versionName` or `versionCode`, update the `## 📦 当前版本` / `## 📦 Current release` block in both `README.md` and `README.en.md` in the same commit and run the offline release gate before opening a PR:
+Whenever you change `versionName` or `versionCode`, update the current-release block in both `README.md` and `README.en.md` in the same commit and run the offline release gate before opening a PR:
 
 ```sh
 python3 tools/check_readme_release.py
 python3 -m unittest discover -s tools/tests -p "test_*.py"
 ```
 
-The same gate runs in Android CI and in the Release workflow `validate` job; missing current-version data, mismatched version codes, or empty/placeholder release notes fail the check and block publication. Historical version notes elsewhere in the READMEs are allowed.
+`README.md` must use only the Chinese current-release heading, version declaration, and `本版变更` heading; `README.en.md` must use only the English equivalents (`Current release`, `Current version`, `Changes in this release`). Swapping or mixing languages fails the gate.
+
+The offline gate runs in Android CI and validates Gradle's `versionName`/`versionCode` against both READMEs, rejecting missing, stale, wrong-language, empty, or placeholder content while allowing historical version notes elsewhere. The Release workflow `validate` job additionally runs `python3 tools/check_readme_release.py --check-published-baseline` with full Git history and tags (`fetch-depth: 0`) before resolving the tag, building, or publishing. It compares against trusted `v*` release tags and their `app/build.gradle.kts` version codes (including `v0.0.9` / `versionCode 38`), rejects lower or reused `versionCode` for a new version and mismatched existing tags, and fails closed when baseline tags are missing or unreadable. Current-release documentation commits and legitimate same-tag reruns with the matching published code remain allowed. You can run the baseline check locally in a full clone with `--check-published-baseline`.

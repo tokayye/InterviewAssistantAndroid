@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import io
+import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -75,6 +76,49 @@ def write_repo(root: Path, *, version: str = "0.0.9", code: int = 38,
         en = EN_README_TEMPLATE.format(version=version, code=code, bullets=en_bullets)
     (root / "README.md").write_text(zh, encoding="utf-8")
     (root / "README.en.md").write_text(en, encoding="utf-8")
+
+
+def run_git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", *args], cwd=root, check=True, capture_output=True,
+        text=True, encoding="utf-8", errors="replace",
+    )
+
+
+def init_git(root: Path) -> None:
+    run_git(root, "init", "-q")
+    run_git(root, "config", "user.name", "Test User")
+    run_git(root, "config", "user.email", "test@example.com")
+    run_git(root, "config", "commit.gpgsign", "false")
+    run_git(root, "config", "tag.gpgsign", "false")
+
+
+def commit_gradle(root: Path, version: str, code: int, message: str) -> None:
+    (root / "app").mkdir(parents=True, exist_ok=True)
+    (root / "app" / "build.gradle.kts").write_text(
+        GRADLE_TEMPLATE.format(version=version, code=code), encoding="utf-8"
+    )
+    run_git(root, "add", "-A")
+    run_git(root, "commit", "-q", "-m", message)
+
+
+def init_history(
+    root: Path,
+    releases: list[tuple[str, int]],
+    *,
+    current: tuple[str, int] | None = None,
+    tag_current: bool = False,
+) -> None:
+    init_git(root)
+    for version, code in releases:
+        commit_gradle(root, version, code, f"release {version}")
+        run_git(root, "tag", f"v{version}")
+    if current is not None:
+        write_repo(root, version=current[0], code=current[1])
+        run_git(root, "add", "-A")
+        run_git(root, "commit", "-q", "-m", "current release docs")
+        if tag_current:
+            run_git(root, "tag", f"v{current[0]}")
 
 
 class ReadmeReleaseGateTests(unittest.TestCase):
@@ -230,6 +274,186 @@ class ReadmeReleaseGateTests(unittest.TestCase):
             with redirect_stdout(out), redirect_stderr(err):
                 self.assertEqual(gate.main(["--root", str(root)]), 1)
             self.assertIn("README release gate FAILED", err.getvalue())
+
+    # Bilingual language pairing (P2).
+
+    def test_chinese_readme_rejects_english_current_section_markers(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            english = EN_README_TEMPLATE.format(
+                version="0.0.9", code=38, bullets="- Local knowledge base update")
+            write_repo(root, zh=english)
+            result = gate.check_release(root)
+            self.assertTrue(any("README.md" in e and "wrong-language heading" in e
+                                for e in result.errors), result.errors)
+
+    def test_english_readme_rejects_chinese_current_section_markers(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            chinese = ZH_README_TEMPLATE.format(
+                version="0.0.9", code=38, bullets="- 本地知识库更新")
+            write_repo(root, en=chinese)
+            result = gate.check_release(root)
+            self.assertTrue(any("README.en.md" in e and "wrong-language heading" in e
+                                for e in result.errors), result.errors)
+
+    def test_swapped_language_readmes_fail_both_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            chinese = ZH_README_TEMPLATE.format(
+                version="0.0.9", code=38, bullets="- 本地知识库更新")
+            english = EN_README_TEMPLATE.format(
+                version="0.0.9", code=38, bullets="- Local knowledge base update")
+            write_repo(root, zh=english, en=chinese)
+            result = gate.check_release(root)
+            self.assertTrue(any("README.md" in e and "wrong-language" in e
+                                for e in result.errors), result.errors)
+            self.assertTrue(any("README.en.md" in e and "wrong-language" in e
+                                for e in result.errors), result.errors)
+
+    def test_wrong_language_version_declaration_fails_for_each_readme(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            zh = ZH_README_TEMPLATE.format(
+                version="0.0.9", code=38, bullets="- 本地知识库更新"
+            ).replace("- **当前版本**：`0.0.9`（versionCode `38`）",
+                      "- **Current version**: `0.0.9` (versionCode `38`)")
+            en = EN_README_TEMPLATE.format(
+                version="0.0.9", code=38, bullets="- Local knowledge base update"
+            ).replace("- **Current version**: `0.0.9` (versionCode `38`)",
+                      "- **当前版本**：`0.0.9`（versionCode `38`）")
+            write_repo(root, zh=zh, en=en)
+            result = gate.check_release(root)
+            self.assertTrue(any("README.md" in e and "wrong-language current version declaration" in e
+                                for e in result.errors), result.errors)
+            self.assertTrue(any("README.en.md" in e and "wrong-language current version declaration" in e
+                                for e in result.errors), result.errors)
+
+    def test_wrong_language_changelog_heading_fails_for_each_readme(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            zh = ZH_README_TEMPLATE.format(
+                version="0.0.9", code=38, bullets="- 本地知识库更新"
+            ).replace("### 本版变更", "### Changes in this release")
+            en = EN_README_TEMPLATE.format(
+                version="0.0.9", code=38, bullets="- Local knowledge base update"
+            ).replace("### Changes in this release", "### 本版变更")
+            write_repo(root, zh=zh, en=en)
+            result = gate.check_release(root)
+            self.assertTrue(any("README.md" in e and "wrong-language release notes heading" in e
+                                for e in result.errors), result.errors)
+            self.assertTrue(any("README.en.md" in e and "wrong-language release notes heading" in e
+                                for e in result.errors), result.errors)
+
+    def test_mixed_language_markers_in_same_readme_fail(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            zh = ZH_README_TEMPLATE.format(
+                version="0.0.9", code=38, bullets="- 本地知识库更新"
+            ) + "\n## 📦 Current release\n\n- **Current version**: `0.0.9` (versionCode `38`)\n"
+            write_repo(root, zh=zh)
+            result = gate.check_release(root)
+            self.assertTrue(any("README.md" in e and "wrong-language current-release heading" in e
+                                for e in result.errors), result.errors)
+
+    # Published versionCode baseline (P1).
+
+    def test_baseline_allows_current_version_docs_and_same_tag_rerun(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            init_history(root, [("0.0.8", 37), ("0.0.9", 38)], current=("0.0.9", 38))
+            result = gate.check_release(root, check_published_baseline=True)
+            self.assertEqual(result.errors, [])
+
+    def test_baseline_allows_new_version_increment_with_new_tag(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            init_history(root, [("0.0.9", 38)], current=("0.1.0", 39), tag_current=True)
+            result = gate.check_release(root, check_published_baseline=True)
+            self.assertEqual(result.errors, [])
+
+    def test_baseline_allows_manual_release_before_tag_exists(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            init_history(root, [("0.0.9", 38)], current=("0.1.0", 39))
+            result = gate.check_release(root, check_published_baseline=True)
+            self.assertEqual(result.errors, [])
+
+    def test_baseline_rejects_version_code_rollback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            init_history(root, [("0.0.9", 38)], current=("0.1.0", 37), tag_current=True)
+            result = gate.check_release(root, check_published_baseline=True)
+            self.assertTrue(any("rollback is not allowed" in e for e in result.errors),
+                            result.errors)
+
+    def test_baseline_rejects_version_code_reuse_for_new_version(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            init_history(root, [("0.0.9", 38)], current=("0.1.0", 38), tag_current=True)
+            result = gate.check_release(root, check_published_baseline=True)
+            self.assertTrue(any("reuses versionCode 38" in e for e in result.errors),
+                            result.errors)
+
+    def test_baseline_rejects_existing_tag_version_code_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            init_history(root, [("0.0.8", 37), ("0.0.9", 38)])
+            write_repo(root, version="0.0.9", code=39)
+            result = gate.check_release(root, check_published_baseline=True)
+            self.assertTrue(any("existing release tag v0.0.9" in e and "versionCode 38" in e
+                                for e in result.errors), result.errors)
+
+    def test_baseline_rejects_missing_tags(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            init_history(root, [], current=("0.0.9", 38))
+            result = gate.check_release(root, check_published_baseline=True)
+            self.assertTrue(any("no trusted published release baseline tags" in e
+                                for e in result.errors), result.errors)
+
+    def test_baseline_rejects_non_git_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_repo(root)
+            result = gate.check_release(root, check_published_baseline=True)
+            self.assertTrue(any("unable to list published release tags" in e
+                                for e in result.errors), result.errors)
+
+    def test_baseline_rejects_unreadable_tag_baseline(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            init_git(root)
+            (root / "README.md").write_text("# Demo\n", encoding="utf-8")
+            run_git(root, "add", "-A")
+            run_git(root, "commit", "-q", "-m", "tag without gradle")
+            run_git(root, "tag", "v0.0.9")
+            write_repo(root, version="0.1.0", code=39)
+            result = gate.check_release(root, check_published_baseline=True)
+            self.assertTrue(any("published baseline tag v0.0.9 cannot be verified" in e
+                                for e in result.errors), result.errors)
+
+    def test_cli_published_baseline_flag_positive_and_negative(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            init_history(root, [("0.0.9", 38)], current=("0.1.0", 39))
+            out = io.StringIO()
+            err = io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                self.assertEqual(
+                    gate.main(["--root", str(root), "--check-published-baseline"]), 0
+                )
+            self.assertIn("published release versionCode baseline verified", out.getvalue())
+
+            write_repo(root, version="0.1.0", code=38)
+            out = io.StringIO()
+            err = io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                self.assertEqual(
+                    gate.main(["--root", str(root), "--check-published-baseline"]), 1
+                )
+            self.assertIn("README release gate FAILED", err.getvalue())
+            self.assertIn("reuses versionCode 38", out.getvalue())
 
 
 if __name__ == "__main__":
