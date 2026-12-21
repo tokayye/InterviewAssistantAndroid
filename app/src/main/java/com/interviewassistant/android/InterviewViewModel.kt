@@ -101,6 +101,8 @@ internal data class InterviewState(
     val stopAssistArchivePending: Boolean = false,
     val stopAssistAwaitingConfirmation: Boolean = false,
     val stopAssistHomeEventId: Long = 0L,
+    /** AI-110/111: per-session token usage and cost estimate summary for the current live session. */
+    val sessionUsage: SessionUsageSummary = SessionUsageSummary(),
 ) {
     val resume get() = resumes.firstOrNull { it.id == selectedResumeId }?.contextText.orEmpty()
     val answerStatus get() = when {
@@ -1394,6 +1396,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
     private var stopAssistFinalSequence: Long? = null
     internal var answerRequesterForTest: LiveAnswerRequester? = null
     internal var translationRequesterForTest: LiveAnswerRequester? = null
+    private var oralUsageReport: AnswerUsageReport? = null
     internal var retrievalSuspendHookForTest: (suspend () -> Unit)? = null
     internal var preSendHookForTest: (() -> Unit)? = null
     private class TurnTranslationScope(
@@ -1638,20 +1641,45 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
 
     internal fun credentials(): Credentials = runCatching { settings.load() }.getOrDefault(Credentials())
     internal fun loadCredentialsForMigration(): CredentialLoadResult = settings.loadForMigration()
+
+    /**
+     * AI-109: toggles explicit fallback authorization without waiting for an idle generator, so
+     * revoking authorization takes effect immediately for pending switches/sends. Enabling requires
+     * a valid configured fallback provider and model.
+     */
+    internal fun setFallbackAuthorization(enabled: Boolean): Boolean = runCatching {
+        val latest = settings.load()
+        if (enabled) {
+            val candidate = latest.copy(fallbackEnabled = true)
+            check(fallbackTextProvider(candidate) != null) { "请先选择有效的备用模型服务商和模型" }
+        }
+        settings.save(latest.copy(fallbackEnabled = enabled))
+    }.isSuccess
     internal fun saveCredentials(value: Credentials): Boolean = runCatching {
         check(!mutable.value.generating && mutable.value.resumeAiId == null && !InterviewNetwork.hasActiveRequests()) { "请先停止正在进行的文本生成" }
         val profiles = value.providers.map { profile ->
             val models = availableProviderModels(profile)
             check(profile.name.isNotBlank() && models.isNotEmpty()) { "请填写服务商名称和至少一个模型" }
+            val lanEngine = profile.lanEngine.trim()
+            if (lanEngine.isNotBlank()) {
+                check(LanEngine.parseOrNull(lanEngine) != null) { "局域网引擎仅支持 Ollama 或 vLLM" }
+            }
+            if (profile.lanExplicitApproval) {
+                check(profile.protocol == ProviderProtocol.OPENAI_COMPATIBLE) { "仅 OpenAI 兼容端点可启用局域网显式批准" }
+                val uri = runCatching { java.net.URI(profile.baseUrl.trim()) }.getOrNull()
+                check(uri != null && isPrivateLanHost(uri.host.orEmpty())) { "局域网端点仅限私有或本地地址" }
+            }
             when (profile.protocol) {
-                ProviderProtocol.OPENAI_COMPATIBLE -> normalizeChatCompletionsUrl(profile.baseUrl)
+                ProviderProtocol.OPENAI_COMPATIBLE ->
+                    normalizeChatCompletionsUrl(profile.baseUrl, profile.lanExplicitApproval)
                 ProviderProtocol.ANTHROPIC_MESSAGES -> normalizeAnthropicMessagesUrl(profile.baseUrl)
                 ProviderProtocol.GEMINI_GENERATE_CONTENT -> normalizeGeminiGenerateContentUrl(profile.baseUrl,
                     profile.selectedModel, streaming = true)
                 ProviderProtocol.UNKNOWN -> Unit // Preserve configurations from newer versions without sending their credentials.
             }
             check(profile.selectedModel in models) { "所选模型必须在模型列表中" }
-            profile.copy(name = profile.name.trim(), baseUrl = profile.baseUrl.trim(), apiKey = profile.apiKey.trim(), models = models)
+            profile.copy(name = profile.name.trim(), baseUrl = profile.baseUrl.trim(), apiKey = profile.apiKey.trim(),
+                models = models, lanEngine = lanEngine)
         }
         check(value.activeProviderId != CUSTOM_PROVIDER_ID || profiles.any { it.id == value.activeCustomProviderId }) { "请选择有效的自定义服务商" }
         check(value.visionProviderId != CUSTOM_PROVIDER_ID ||
@@ -1671,6 +1699,32 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
         } else {
             ""
         }
+        val providerModelsById = profiles.associate { it.id to availableProviderModels(it) }
+        fun checkModelRef(providerId: String, model: String, label: String) {
+            val trimmedModel = model.trim()
+            check(providerId.isNotBlank() && trimmedModel.isNotBlank()) { "$label 服务商和模型不能为空" }
+            if (providerId == DEEPSEEK_PROVIDER_ID) return
+            val models = providerModelsById[providerId]
+            check(models != null) { "$label 服务商不存在" }
+            check(trimmedModel in models) { "$label 所选模型必须在模型列表中" }
+        }
+        val sceneModels = value.sceneModels.mapNotNull { entry ->
+            val scene = AnswerScene.parseOrNull(entry.scene)
+            check(scene != null) { "场景模型配置包含无效场景" }
+            checkModelRef(entry.providerId.trim(), entry.model, "场景模型")
+            SceneModelConfig(scene!!.wire, entry.providerId.trim(), entry.model.trim())
+        }.distinctBy { it.scene }
+        val fallbackProviderId = value.fallbackProviderId.trim()
+        val fallbackModel = value.fallbackModel.trim()
+        if (value.fallbackEnabled) {
+            check(fallbackProviderId == DEEPSEEK_PROVIDER_ID || providerModelsById.containsKey(fallbackProviderId)) {
+                "请选择有效的备用模型服务商"
+            }
+            checkModelRef(fallbackProviderId, fallbackModel, "备用模型")
+        }
+        val answerStyle = AnswerStyle.parseOrNull(value.answerStyle)?.wire ?: AnswerStyle.NATURAL.wire
+        val answerDuration = AnswerDuration.parseOrNull(value.answerDuration)?.wire ?: AnswerDuration.SECONDS_60.wire
+        val customPrompt = cleanCustomPrompt(value.customPrompt)
         settings.save(value.copy(deepSeekKey = value.deepSeekKey.trim(),
             deepSeekAsrKey = value.deepSeekAsrKey.trim(),
             dashScopeAsrKey = value.dashScopeAsrKey.trim(),
@@ -1688,7 +1742,14 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                 null -> value.speechProviderId.takeIf { it in setOf(DOUBAO_ASR_ID, QWEN_ASR_ID, FUN_ASR_ID, TENCENT_ASR_ID, LOCAL_ASR_ID) } ?: DEEPSEEK_ASR_ID
             },
             speechRouteMode = SpeechRouteMode.parse(value.speechRouteMode)?.wire.orEmpty(),
-            offlineAsrLanguage = value.offlineAsrLanguage.takeIf { it in setOf("auto", "zh", "en", "ko", "ja", "yue") } ?: "auto"))
+            offlineAsrLanguage = value.offlineAsrLanguage.takeIf { it in setOf("auto", "zh", "en", "ko", "ja", "yue") } ?: "auto",
+            answerStyle = answerStyle,
+            answerDuration = answerDuration,
+            customPrompt = customPrompt,
+            sceneModels = sceneModels,
+            fallbackEnabled = value.fallbackEnabled,
+            fallbackProviderId = fallbackProviderId,
+            fallbackModel = fallbackModel))
     }.isSuccess
 
     internal fun selectLocalTranscription(): Boolean = runCatching {
@@ -2463,8 +2524,13 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    private fun syncOralHistory(state: InterviewState = mutable.value): InterviewState =
-        state.copy(oralHistory = oralSession.history.map { it.toHistoryItem() })
+    private fun syncOralHistory(state: InterviewState = mutable.value): InterviewState {
+        val records = oralSession.history
+        return state.copy(
+            oralHistory = records.map { it.toHistoryItem() },
+            sessionUsage = buildSessionUsageSummary(records),
+        )
+    }
 
     private fun cancelInFlightForOralChange(questionId: Long, revision: Int, now: Long) {
         val current = mutable.value
@@ -3631,6 +3697,11 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
         val candidateOralId = if (oralQuestionIdParam != null) oralQuestionIdParam else dispatchedQuestion?.questionId
         val boundOralRevision = if (oralQuestionIdParam != null) oralRevisionParam else dispatchedQuestion?.revision ?: 1
         val requestCredentials = credentials()
+        val requestAnswerStyle = AnswerStyle.parseOrNull(requestCredentials.answerStyle) ?: AnswerStyle.NATURAL
+        val requestAnswerDuration = AnswerDuration.parseOrNull(requestCredentials.answerDuration) ?: AnswerDuration.SECONDS_60
+        val requestCustomPrompt = requestCredentials.customPrompt
+        val usageReportRef = java.util.concurrent.atomic.AtomicReference<AnswerUsageReport?>(null)
+        oralUsageReport = null
         val cancelHealthCheck = healthCheckJob?.isActive == true
         val oralRecord = candidateOralId?.let { oralSession.recordFor(it) }
         val started = oralAnswers.begin(
@@ -3925,6 +3996,9 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                     preserveTerms,
                     semanticNonQuestionGuard = semanticGuard,
                     localKnowledgeContext = localInjection.context,
+                    answerStyle = requestAnswerStyle,
+                    answerDuration = requestAnswerDuration,
+                    customPrompt = requestCustomPrompt,
                 )
                 return RenderedAnswerPrompt(
                     prompt = prompt,
@@ -4437,6 +4511,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                                 postError = ""
                             }
 
+                            oralUsageReport = usageReportRef.get()
                             val oralAccepted = if (effectiveOralQuestionId != null && startedOralRequestId != null) {
                                 if (finalParsed.questionTranslation.isNotBlank()) {
                                     oralAnswers.updateQuestionTranslation(effectiveOralQuestionId, boundOralRevision, finalParsed.questionTranslation)
@@ -4643,7 +4718,8 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             translationAuthGate = TranslationAuthorizationGate(localController) {
                 attemptAuthorizationGate.currentProvenance()
             }
-            val requester: LiveAnswerRequester = answerRequesterForTest ?: { creds, prompt, q, onTok, onDone ->
+            val requester: LiveAnswerRequester = answerRequesterForTest ?: requester@{ creds, prompt, q, onTok, onDone ->
+                val fallbackSnapshot = fallbackTextProvider(creds)
                 oralAnswers.requestAnswer(
                     creds,
                     prompt,
@@ -4653,6 +4729,14 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                     onRetry = onRetryCallback,
                     beforeAttempt = { attempt -> attemptAuthorizationGate.prepareAttempt(attempt) },
                     attemptSendLock = attemptAuthorizationGate.sendLock,
+                    scene = AnswerScene.LIVE_ANSWER,
+                    onUsage = { report -> usageReportRef.set(report) },
+                    fallbackAuthorized = {
+                        val latest = runCatching { credentials() }.getOrDefault(Credentials())
+                        val liveFallback = fallbackTextProvider(latest)
+                        fallbackSnapshot != null && liveFallback != null &&
+                            sameProviderRoute(liveFallback, fallbackSnapshot)
+                    },
                 )
             }
             var dispatched = false
@@ -5383,10 +5467,32 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun estimateOralUsage(prompt: String, answer: String): OralUsage {
-        // Local estimate only; no extra provider call is made to obtain usage numbers.
+        // Prefer provider-reported usage when the request captured it; otherwise keep the local
+        // character estimate and mark it as estimated with a missing-usage count (AI-110).
         val input = (prompt.length / 4).coerceAtLeast(1)
         val output = (answer.length / 4).coerceAtLeast(1)
-        return OralUsage(inputTokens = input, outputTokens = output)
+        val report = oralUsageReport
+        if (report != null && report.attempts.isNotEmpty()) {
+            val real = report.toOralUsage()
+            if (real.reported) {
+                return real.copy(estimated = false, missingUsageCount = report.missingAttempts)
+            }
+            return real.copy(
+                inputTokens = input,
+                outputTokens = output,
+                totalTokens = input + output,
+                reported = false,
+                estimated = true,
+                missingUsageCount = report.attempts.count { !it.reported }.coerceAtLeast(1),
+            )
+        }
+        return OralUsage(
+            inputTokens = input,
+            outputTokens = output,
+            reported = false,
+            estimated = true,
+            missingUsageCount = 1,
+        )
     }
 
     private fun resolveRawQuestionAndCorrections(correctedDisplayQuestion: String): Pair<String, List<AsrCorrectionSpan>> {

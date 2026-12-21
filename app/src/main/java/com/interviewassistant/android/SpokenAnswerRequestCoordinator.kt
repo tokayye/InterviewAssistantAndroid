@@ -182,6 +182,9 @@ internal class SpokenAnswerRequestCoordinator(
         onRetry: ((retryAttempt: Int, maxRetries: Int, errorClass: String) -> Unit)? = null,
         beforeAttempt: ((attemptIndex: Int) -> String?)? = null,
         attemptSendLock: Any? = null,
+        scene: AnswerScene? = null,
+        onUsage: ((AnswerUsageReport) -> Unit)? = null,
+        fallbackAuthorized: (() -> Boolean)? = null,
     ): Call = InterviewNetwork.requestAnswer(
         credentials = credentials,
         system = systemPrompt,
@@ -195,5 +198,8 @@ internal class SpokenAnswerRequestCoordinator(
         onRetry = onRetry,
         beforeAttempt = beforeAttempt,
         attemptSendLock = attemptSendLock,
+        scene = scene,
+        onUsage = onUsage,
+        fallbackAuthorized = fallbackAuthorized,
     )
 }

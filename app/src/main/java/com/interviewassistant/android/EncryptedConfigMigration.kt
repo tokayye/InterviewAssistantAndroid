@@ -508,6 +508,7 @@ internal fun normalizeImportedCredentials(value: Credentials): Credentials {
             discoveredModels = cleanModelList(profile.discoveredModels),
             discoveryCacheKey = profile.discoveryCacheKey.trim(),
             unrecognizedProtocol = profile.unrecognizedProtocol?.trim(),
+            lanEngine = profile.lanEngine.trim(),
         )
         normalized.copy(models = availableProviderModels(normalized))
     }
@@ -534,6 +535,18 @@ internal fun normalizeImportedCredentials(value: Credentials): Credentials {
         visionProviderId = value.visionProviderId.trim(),
         visionCustomProviderId = value.visionCustomProviderId.trim(),
         speechRouteMode = mode?.wire.orEmpty(),
+        answerStyle = AnswerStyle.parseOrNull(value.answerStyle)?.wire ?: AnswerStyle.NATURAL.wire,
+        answerDuration = AnswerDuration.parseOrNull(value.answerDuration)?.wire ?: AnswerDuration.SECONDS_60.wire,
+        customPrompt = cleanCustomPrompt(value.customPrompt),
+        sceneModels = value.sceneModels.mapNotNull { entry ->
+            val scene = AnswerScene.parseOrNull(entry.scene) ?: return@mapNotNull null
+            val providerId = entry.providerId.trim()
+            val model = entry.model.trim()
+            if (providerId.isBlank() || model.isBlank()) null
+            else SceneModelConfig(scene.wire, providerId, model)
+        }.distinctBy { it.scene },
+        fallbackProviderId = value.fallbackProviderId.trim(),
+        fallbackModel = value.fallbackModel.trim(),
     )
     val speechProviderId = when (mode) {
         SpeechRouteMode.LOCAL_ONLY -> LOCAL_ASR_ID
@@ -576,6 +589,18 @@ internal fun validateImportedCredentials(value: Credentials) {
     checkText(value.tencentAsrSecretId, CONFIG_MIGRATION_MAX_SECRET_CHARS, allowBlank = true)
     checkText(value.tencentAsrSecretKey, CONFIG_MIGRATION_MAX_SECRET_CHARS, allowBlank = true)
     checkText(value.tencentAsrEngineModel, 128, allowBlank = true)
+    if (AnswerStyle.parseOrNull(value.answerStyle) == null) invalid()
+    if (AnswerDuration.parseOrNull(value.answerDuration) == null) invalid()
+    checkText(value.customPrompt, CUSTOM_PROMPT_MAX_CHARS, allowBlank = true)
+    if (value.sceneModels.size > AnswerScene.configurable.size) invalid()
+    if (value.sceneModels.map { it.scene }.distinct().size != value.sceneModels.size) invalid()
+    value.sceneModels.forEach { entry ->
+        if (AnswerScene.parseOrNull(entry.scene) == null) invalid()
+        checkText(entry.providerId, 128)
+        checkText(entry.model, 256)
+    }
+    checkText(value.fallbackProviderId, 128, allowBlank = true)
+    checkText(value.fallbackModel, 256, allowBlank = true)
     checkModels(value.deepSeekDiscoveredModels, CONFIG_MIGRATION_MAX_DISCOVERED_MODELS, allowEmpty = true)
     checkText(value.deepSeekDiscoveryCacheKey, 512, allowBlank = true)
     if (value.providers.size > CONFIG_MIGRATION_MAX_PROVIDERS) invalid()
@@ -592,9 +617,15 @@ internal fun validateImportedCredentials(value: Credentials) {
         checkModels(profile.discoveredModels, CONFIG_MIGRATION_MAX_DISCOVERED_MODELS, allowEmpty = true)
         checkText(profile.discoveryCacheKey, 512, allowBlank = true)
         profile.unrecognizedProtocol?.let { checkText(it, 64, allowBlank = true) }
+        if (profile.lanEngine.isNotBlank() && LanEngine.parseOrNull(profile.lanEngine) == null) invalid()
+        if (profile.lanExplicitApproval) {
+            if (profile.protocol != ProviderProtocol.OPENAI_COMPATIBLE) invalid()
+            val host = runCatching { java.net.URI(profile.baseUrl.trim()).host.orEmpty() }.getOrDefault("")
+            if (!isPrivateLanHost(host)) invalid()
+        }
         when (profile.protocol) {
             ProviderProtocol.OPENAI_COMPATIBLE ->
-                runCatching { normalizeChatCompletionsUrl(profile.baseUrl) }.getOrElse { invalid() }
+                runCatching { normalizeChatCompletionsUrl(profile.baseUrl, profile.lanExplicitApproval) }.getOrElse { invalid() }
             ProviderProtocol.ANTHROPIC_MESSAGES ->
                 runCatching { normalizeAnthropicMessagesUrl(profile.baseUrl) }.getOrElse { invalid() }
             ProviderProtocol.GEMINI_GENERATE_CONTENT ->
@@ -605,6 +636,16 @@ internal fun validateImportedCredentials(value: Credentials) {
     }
     if (value.activeProviderId == CUSTOM_PROVIDER_ID && value.activeCustomProviderId !in providerIds) invalid()
     if (value.visionProviderId == CUSTOM_PROVIDER_ID && value.visionCustomProviderId !in providerIds) invalid()
+    fun validProviderModel(providerId: String, model: String): Boolean {
+        if (providerId.isBlank() || model.isBlank()) return false
+        if (providerId == DEEPSEEK_PROVIDER_ID) return true
+        val profile = value.providers.firstOrNull { it.id == providerId } ?: return false
+        return model in profile.models || model in profile.manualModels
+    }
+    value.sceneModels.forEach { entry ->
+        if (!validProviderModel(entry.providerId, entry.model)) invalid()
+    }
+    if (value.fallbackEnabled && !validProviderModel(value.fallbackProviderId, value.fallbackModel)) invalid()
 }
 
 private fun previewOf(

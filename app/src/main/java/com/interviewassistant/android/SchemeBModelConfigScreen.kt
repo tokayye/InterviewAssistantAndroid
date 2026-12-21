@@ -104,6 +104,15 @@ internal fun SchemeBModelConfigScreen(
     var visionDeclarationExpanded by rememberSaveable { mutableStateOf(false) }
     var speechPrivacyExpanded by rememberSaveable { mutableStateOf(false) }
     var generalSettingsExpanded by rememberSaveable { mutableStateOf(false) }
+    var answerEnhanceExpanded by rememberSaveable { mutableStateOf(true) }
+    var sceneModelsExpanded by rememberSaveable { mutableStateOf(false) }
+    var fallbackExpanded by rememberSaveable { mutableStateOf(false) }
+    var lanEndpointsExpanded by rememberSaveable { mutableStateOf(false) }
+    var usageExpanded by rememberSaveable { mutableStateOf(false) }
+    var sceneEditorScene by remember { mutableStateOf<String?>(null) }
+    var fallbackEditorOpen by remember { mutableStateOf(false) }
+    var lanResults by remember { mutableStateOf<Map<String, LanCheckResult>>(emptyMap()) }
+    var lanBusyProvider by remember { mutableStateOf<String?>(null) }
     BackHandler(
         enabled = textCredentialsExpanded || visionDeclarationExpanded ||
             speechPrivacyExpanded || generalSettingsExpanded,
@@ -195,6 +204,18 @@ internal fun SchemeBModelConfigScreen(
             }
         } else {
             error = context.getString(R.string.error_save_settings_failed)
+        }
+    }
+
+    fun runLanCheck(profile: ProviderProfile, generation: Boolean) {
+        if (lanBusyProvider != null) return
+        lanBusyProvider = profile.id
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                if (generation) LanEndpointTester.testGeneration(profile) else LanEndpointTester.checkConnection(profile)
+            }
+            lanResults = lanResults + (profile.id to result)
+            lanBusyProvider = null
         }
     }
 
@@ -333,6 +354,413 @@ internal fun SchemeBModelConfigScreen(
                                     savedNotice = ""
                                 },
                             )
+                        }
+
+                        SchemeBCollapsibleCard(
+                            title = stringResource(R.string.ui_b_model_answer_enhance_title),
+                            subtitle = stringResource(R.string.ui_b_model_answer_enhance_subtitle),
+                            expanded = answerEnhanceExpanded,
+                            onToggle = { answerEnhanceExpanded = !answerEnhanceExpanded },
+                        ) {
+                            val currentStyle = AnswerStyle.parseOrNull(credentials.answerStyle) ?: AnswerStyle.NATURAL
+                            val currentDuration = AnswerDuration.parseOrNull(credentials.answerDuration) ?: AnswerDuration.SECONDS_60
+                            Text(
+                                text = stringResource(R.string.ui_b_model_answer_style_label),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = palette.inkSecondary,
+                            )
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                listOf(
+                                    AnswerStyle.NATURAL to R.string.ui_b_model_answer_style_natural,
+                                    AnswerStyle.CONCISE to R.string.ui_b_model_answer_style_concise,
+                                    AnswerStyle.PROFESSIONAL to R.string.ui_b_model_answer_style_professional,
+                                    AnswerStyle.STRUCTURED to R.string.ui_b_model_answer_style_structured,
+                                ).forEach { (style, labelRes) ->
+                                    FilterChip(
+                                        selected = currentStyle == style,
+                                        onClick = { credentials = credentials.copy(answerStyle = style.wire) },
+                                        label = { Text(stringResource(labelRes)) },
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    )
+                                }
+                            }
+                            Text(
+                                text = stringResource(R.string.ui_b_model_answer_duration_label),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = palette.inkSecondary,
+                            )
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                listOf(
+                                    AnswerDuration.SECONDS_30 to R.string.ui_b_model_answer_duration_30,
+                                    AnswerDuration.SECONDS_60 to R.string.ui_b_model_answer_duration_60,
+                                    AnswerDuration.SECONDS_120 to R.string.ui_b_model_answer_duration_120,
+                                ).forEach { (duration, labelRes) ->
+                                    FilterChip(
+                                        selected = currentDuration == duration,
+                                        onClick = { credentials = credentials.copy(answerDuration = duration.wire) },
+                                        label = { Text(stringResource(labelRes)) },
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    )
+                                }
+                            }
+                            OutlinedTextField(
+                                value = credentials.customPrompt,
+                                onValueChange = { input ->
+                                    credentials = credentials.copy(
+                                        customPrompt = input.take(CUSTOM_PROMPT_MAX_CHARS),
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text(stringResource(R.string.ui_b_model_answer_custom_prompt_label)) },
+                                supportingText = {
+                                    Text(
+                                        stringResource(
+                                            R.string.ui_b_model_answer_custom_prompt_counter,
+                                            credentials.customPrompt.length,
+                                            CUSTOM_PROMPT_MAX_CHARS,
+                                        ),
+                                    )
+                                },
+                                minLines = 3,
+                                maxLines = 6,
+                            )
+                            Text(
+                                text = stringResource(R.string.ui_b_model_answer_custom_prompt_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.inkSecondary,
+                            )
+                        }
+
+                        val configuredSceneCount = AnswerScene.configurable.count { scene ->
+                            sceneModelConfig(credentials, scene)?.let { config ->
+                                textProviderFor(credentials, config.providerId, config.model) != null
+                            } == true
+                        }
+                        SchemeBCollapsibleCard(
+                            title = stringResource(R.string.ui_b_model_scene_models_title),
+                            subtitle = stringResource(R.string.ui_b_model_scene_models_subtitle, configuredSceneCount),
+                            expanded = sceneModelsExpanded,
+                            onToggle = { sceneModelsExpanded = !sceneModelsExpanded },
+                        ) {
+                            AnswerScene.configurable.forEach { scene ->
+                                val config = sceneModelConfig(credentials, scene)
+                                val resolved = config?.let { textProviderFor(credentials, it.providerId, it.model) }
+                                val subtitle = if (resolved != null) {
+                                    "${resolved.name} · ${resolved.model}"
+                                } else {
+                                    stringResource(R.string.ui_b_model_scene_inherit)
+                                }
+                                SchemeBNavigationRow(
+                                    title = answerSceneLabel(scene),
+                                    subtitle = subtitle,
+                                    onClick = { sceneEditorScene = scene.wire },
+                                )
+                            }
+                            Text(
+                                text = stringResource(R.string.ui_b_model_scene_dialog_note),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.inkSecondary,
+                            )
+                        }
+
+                        val fallbackCandidate = fallbackTextProvider(credentials.copy(fallbackEnabled = true))
+                        val fallbackOn = credentials.fallbackEnabled && fallbackCandidate != null
+                        SchemeBCollapsibleCard(
+                            title = stringResource(R.string.ui_b_model_fallback_title),
+                            subtitle = stringResource(
+                                if (fallbackOn) R.string.ui_b_model_fallback_subtitle_on
+                                else R.string.ui_b_model_fallback_subtitle_off,
+                            ),
+                            expanded = fallbackExpanded,
+                            onToggle = { fallbackExpanded = !fallbackExpanded },
+                        ) {
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        if (credentials.fallbackEnabled) {
+                                            credentials = credentials.copy(fallbackEnabled = false)
+                                            if (!interview.setFallbackAuthorization(false)) {
+                                                error = context.getString(R.string.error_save_settings_failed)
+                                            }
+                                        } else {
+                                            val next = credentials.copy(fallbackEnabled = true)
+                                            if (fallbackTextProvider(next) == null) {
+                                                error = context.getString(R.string.error_fallback_required)
+                                            } else if (interview.saveCredentials(next)) {
+                                                credentials = next
+                                                savedNotice = context.getString(R.string.ui_b_settings_saved_notice)
+                                            } else {
+                                                error = context.getString(R.string.error_save_settings_failed)
+                                            }
+                                        }
+                                    },
+                                shape = RoundedCornerShape(12.dp),
+                                color = palette.surfaceSubtle,
+                                border = BorderStroke(1.dp, palette.borderHairline),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 56.dp)
+                                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.ui_b_model_fallback_toggle),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = palette.inkPrimary,
+                                        )
+                                        Text(
+                                            text = stringResource(
+                                                if (credentials.fallbackEnabled) R.string.ui_b_model_fallback_subtitle_on
+                                                else R.string.ui_b_model_fallback_subtitle_off,
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (fallbackOn) palette.semanticSuccess else palette.inkSecondary,
+                                        )
+                                    }
+                                    Switch(
+                                        checked = credentials.fallbackEnabled,
+                                        onCheckedChange = { checked ->
+                                            if (!checked) {
+                                                credentials = credentials.copy(fallbackEnabled = false)
+                                                if (!interview.setFallbackAuthorization(false)) {
+                                                    error = context.getString(R.string.error_save_settings_failed)
+                                                }
+                                            } else {
+                                                val next = credentials.copy(fallbackEnabled = true)
+                                                if (fallbackTextProvider(next) == null) {
+                                                    error = context.getString(R.string.error_fallback_required)
+                                                } else if (interview.saveCredentials(next)) {
+                                                    credentials = next
+                                                    savedNotice = context.getString(R.string.ui_b_settings_saved_notice)
+                                                } else {
+                                                    error = context.getString(R.string.error_save_settings_failed)
+                                                }
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                            SchemeBNavigationRow(
+                                title = stringResource(R.string.ui_b_model_fallback_provider),
+                                subtitle = fallbackCandidate?.let { "${it.name} · ${it.model}" }
+                                    ?: stringResource(R.string.ui_b_model_fallback_unset),
+                                onClick = { fallbackEditorOpen = true },
+                            )
+                            Text(
+                                text = stringResource(R.string.ui_b_model_fallback_note),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.inkSecondary,
+                            )
+                        }
+
+                        val lanProfiles = credentials.providers.filter { it.lanExplicitApproval }
+                        SchemeBCollapsibleCard(
+                            title = stringResource(R.string.ui_b_model_lan_title),
+                            subtitle = stringResource(R.string.ui_b_model_lan_subtitle, lanProfiles.size),
+                            expanded = lanEndpointsExpanded,
+                            onToggle = { lanEndpointsExpanded = !lanEndpointsExpanded },
+                        ) {
+                            if (lanProfiles.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.ui_b_model_lan_empty),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.inkSecondary,
+                                )
+                            } else {
+                                lanProfiles.forEach { profile ->
+                                    val busy = lanBusyProvider == profile.id
+                                    val result = lanResults[profile.id]
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = "${profile.name} · ${profile.selectedModel}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = palette.inkPrimary,
+                                        )
+                                        Text(
+                                            text = "${profile.baseUrl} · ${profile.lanEngine.ifBlank { LanEngine.OLLAMA.wire }}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = palette.inkSecondary,
+                                        )
+                                        FlowRow(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            SchemeBSecondaryButton(
+                                                text = if (busy) stringResource(R.string.editor_lan_testing)
+                                                else stringResource(R.string.ui_b_model_lan_check),
+                                                enabled = lanBusyProvider == null,
+                                                irisTint = true,
+                                                onClick = { runLanCheck(profile, generation = false) },
+                                            )
+                                            SchemeBSecondaryButton(
+                                                text = stringResource(R.string.ui_b_model_lan_generate),
+                                                enabled = lanBusyProvider == null,
+                                                onClick = { runLanCheck(profile, generation = true) },
+                                            )
+                                        }
+                                        if (result != null) {
+                                            Text(
+                                                text = result.message,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = if (result.ok) palette.semanticSuccess else palette.semanticDangerInk,
+                                            )
+                                        }
+                                    }
+                                    HorizontalDivider(color = palette.borderHairline)
+                                }
+                            }
+                            Text(
+                                text = stringResource(R.string.ui_b_model_lan_note),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.inkSecondary,
+                            )
+                        }
+
+                        val usageSummary = session.sessionUsage
+                        SchemeBCollapsibleCard(
+                            title = stringResource(R.string.ui_b_model_usage_title),
+                            subtitle = if (usageSummary.hasData) {
+                                stringResource(
+                                    R.string.ui_b_model_usage_subtitle,
+                                    usageSummary.totalTokens,
+                                    usageSummary.reportedRequestCount,
+                                    usageSummary.missingUsageCount,
+                                )
+                            } else {
+                                stringResource(R.string.ui_b_model_usage_empty)
+                            },
+                            expanded = usageExpanded,
+                            onToggle = { usageExpanded = !usageExpanded },
+                        ) {
+                            if (!usageSummary.hasData) {
+                                Text(
+                                    text = stringResource(R.string.ui_b_model_usage_empty),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.inkSecondary,
+                                )
+                            } else {
+                                Text(
+                                    text = stringResource(
+                                        R.string.ui_b_model_usage_total,
+                                        usageSummary.totalTokens,
+                                        usageSummary.inputTokens,
+                                        usageSummary.outputTokens,
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.inkPrimary,
+                                )
+                                if (usageSummary.missingUsageCount > 0) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.ui_b_model_usage_missing,
+                                            usageSummary.missingUsageCount,
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.semanticWarning,
+                                    )
+                                }
+                                if (usageSummary.estimatedInputTokens > 0 || usageSummary.estimatedOutputTokens > 0) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.ui_b_model_usage_estimated,
+                                            usageSummary.estimatedInputTokens,
+                                            usageSummary.estimatedOutputTokens,
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.inkSecondary,
+                                    )
+                                }
+                                usageSummary.byModel.zip(usageSummary.cost.byModel).forEach { (model, cost) ->
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = stringResource(
+                                                R.string.ui_b_model_usage_model_line,
+                                                model.provider.ifBlank { "—" },
+                                                model.model.ifBlank { "—" },
+                                                model.inputTokens,
+                                                model.outputTokens,
+                                                model.totalTokens,
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = palette.inkPrimary,
+                                        )
+                                        val extras = buildList {
+                                            if (model.missingUsageCount > 0) {
+                                                add(
+                                                    stringResource(
+                                                        R.string.ui_b_model_usage_model_missing,
+                                                        model.missingUsageCount,
+                                                    ),
+                                                )
+                                            }
+                                            add(
+                                                when {
+                                                    !cost.known -> stringResource(R.string.ui_b_model_usage_unknown_price)
+                                                    model.localEndpoint -> stringResource(R.string.ui_b_model_usage_local)
+                                                    else -> formatUsdEstimate(cost.amountUsd ?: 0.0)
+                                                },
+                                            )
+                                        }.joinToString(" · ")
+                                        Text(
+                                            text = extras,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (!cost.known) palette.semanticWarning else palette.inkSecondary,
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = stringResource(
+                                        R.string.ui_b_model_usage_currency_source,
+                                        usageSummary.cost.currency,
+                                        usageSummary.cost.source,
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.inkSecondary,
+                                )
+                                usageSummary.cost.knownUsd?.let { known ->
+                                    Text(
+                                        text = stringResource(
+                                            R.string.ui_b_model_usage_known_total,
+                                            "${formatUsdEstimate(known)} ${usageSummary.cost.currency}",
+                                        ),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = palette.inkPrimary,
+                                    )
+                                }
+                                if (usageSummary.cost.hasUnknownPrice) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.ui_b_model_usage_unknown,
+                                            usageSummary.cost.unknownModels.joinToString(", "),
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.semanticWarning,
+                                    )
+                                }
+                            }
                         }
 
                         SchemeBCollapsibleCard(
@@ -1247,6 +1675,48 @@ internal fun SchemeBModelConfigScreen(
         }
     }
 
+    sceneEditorScene?.let { sceneWire ->
+        AnswerScene.parseOrNull(sceneWire)?.let { scene ->
+            SchemeBModelPickerDialog(
+                title = stringResource(R.string.ui_b_model_scene_dialog_title, answerSceneLabel(scene)),
+                note = stringResource(R.string.ui_b_model_scene_dialog_note),
+                initialProviderId = sceneModelConfig(credentials, scene)?.providerId.orEmpty(),
+                initialModel = sceneModelConfig(credentials, scene)?.model.orEmpty(),
+                credentials = credentials,
+                clearLabel = stringResource(R.string.ui_b_model_scene_inherit),
+                onDismiss = { sceneEditorScene = null },
+                onClear = {
+                    credentials = credentials.copy(
+                        sceneModels = credentials.sceneModels.filterNot { it.scene.equals(scene.wire, ignoreCase = true) },
+                    )
+                    sceneEditorScene = null
+                },
+                onPick = { providerId, model ->
+                    credentials = credentials.copy(
+                        sceneModels = credentials.sceneModels.filterNot { it.scene.equals(scene.wire, ignoreCase = true) } +
+                            SceneModelConfig(scene.wire, providerId, model),
+                    )
+                    sceneEditorScene = null
+                },
+            )
+        }
+    }
+
+    if (fallbackEditorOpen) {
+        SchemeBModelPickerDialog(
+            title = stringResource(R.string.ui_b_model_fallback_provider),
+            note = stringResource(R.string.ui_b_model_fallback_note),
+            initialProviderId = credentials.fallbackProviderId,
+            initialModel = credentials.fallbackModel,
+            credentials = credentials,
+            onDismiss = { fallbackEditorOpen = false },
+            onPick = { providerId, model ->
+                credentials = credentials.copy(fallbackProviderId = providerId, fallbackModel = model)
+                fallbackEditorOpen = false
+            },
+        )
+    }
+
     // Text-only profile editor (no vision checkbox!)
     editingTextProfileId?.let { profileId ->
         if (profileId == DEEPSEEK_PROVIDER_ID) {
@@ -1595,6 +2065,7 @@ private fun ModelDropdownCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SchemeBProviderEditorDialog(
     profile: ProviderProfile,
@@ -1608,7 +2079,35 @@ private fun SchemeBProviderEditorDialog(
     var advanced by remember { mutableStateOf(preset == null || profile.baseUrl.contains(QWEN_WORKSPACE_PLACEHOLDER)) }
     var modelsText by remember(profile.id) { mutableStateOf(profile.manualModels.joinToString("\n")) }
     var error by remember { mutableStateOf("") }
+    var lanResult by remember(profile.id) { mutableStateOf<LanCheckResult?>(null) }
+    var lanTesting by remember(profile.id) { mutableStateOf(false) }
     val context = LocalContext.current
+    val lanScope = rememberCoroutineScope()
+
+    fun runLanTest(generation: Boolean) {
+        if (lanTesting) return
+        lanTesting = true
+        lanResult = null
+        val snapshot = draft.copy(
+            baseUrl = draft.baseUrl.trim(),
+            selectedModel = draft.selectedModel.trim(),
+            apiKey = draft.apiKey.trim(),
+            lanEngine = (LanEngine.parseOrNull(draft.lanEngine) ?: LanEngine.OLLAMA).wire,
+        )
+        lanScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                if (generation) LanEndpointTester.testGeneration(snapshot)
+                else LanEndpointTester.checkConnection(snapshot)
+            }
+            lanResult = result
+            if (!generation && result.ok && result.discoveredModels.isNotEmpty()) {
+                val merged = (modelsText.lineSequence().map(String::trim).filter(String::isNotBlank).toList() +
+                    result.discoveredModels).distinct()
+                modelsText = merged.joinToString("\n")
+            }
+            lanTesting = false
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1674,12 +2173,15 @@ private fun SchemeBProviderEditorDialog(
                             draft = draft.copy(name = it)
                         }
                     }
-                    SchemeBEditorField("HTTPS Base URL", draft.baseUrl) {
-                        if (schemeBProviderOrigin(draft.baseUrl) != schemeBProviderOrigin(it) && draft.apiKey.isNotEmpty()) {
-                            draft = draft.copy(baseUrl = it, apiKey = "")
-                            error = context.getString(R.string.error_origin_changed_reenter_key)
+                    SchemeBEditorField(stringResource(R.string.editor_base_url_label), draft.baseUrl) {
+                        if (schemeBProviderOrigin(draft.baseUrl) != schemeBProviderOrigin(it)) {
+                            val hadKey = draft.apiKey.isNotEmpty()
+                            draft = draft.copy(baseUrl = it, apiKey = "", lanExplicitApproval = false, lanEngine = "")
+                            lanResult = null
+                            if (hadKey) error = context.getString(R.string.error_origin_changed_reenter_key)
                         } else {
                             draft = draft.copy(baseUrl = it)
+                            lanResult = null
                         }
                     }
                     SchemeBEditorField(stringResource(R.string.label_current_model_id), draft.selectedModel) {
@@ -1693,6 +2195,94 @@ private fun SchemeBProviderEditorDialog(
                     }
                     preset?.modelHint?.takeIf(String::isNotBlank)?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = palette.inkSecondary)
+                    }
+                }
+                if (draft.protocol == ProviderProtocol.OPENAI_COMPATIBLE) {
+                    HorizontalDivider(color = palette.borderHairline)
+                    Text(
+                        text = stringResource(R.string.editor_lan_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = palette.inkPrimary,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable {
+                                draft = draft.copy(lanExplicitApproval = !draft.lanExplicitApproval)
+                                lanResult = null
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Checkbox(
+                            checked = draft.lanExplicitApproval,
+                            onCheckedChange = {
+                                draft = draft.copy(lanExplicitApproval = it)
+                                lanResult = null
+                            },
+                        )
+                        Text(
+                            text = stringResource(R.string.editor_lan_approval),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.inkPrimary,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (draft.lanExplicitApproval) {
+                        Text(
+                            text = stringResource(R.string.editor_lan_engine),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.inkSecondary,
+                        )
+                        val currentEngine = LanEngine.parseOrNull(draft.lanEngine) ?: LanEngine.OLLAMA
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            LanEngine.entries.forEach { engine ->
+                                FilterChip(
+                                    selected = currentEngine == engine,
+                                    onClick = {
+                                        draft = draft.copy(lanEngine = engine.wire)
+                                        lanResult = null
+                                    },
+                                    label = { Text(engine.wire) },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                )
+                            }
+                        }
+                        Text(
+                            text = stringResource(R.string.editor_lan_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.inkSecondary,
+                        )
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            SchemeBSecondaryButton(
+                                text = if (lanTesting) stringResource(R.string.editor_lan_testing)
+                                else stringResource(R.string.editor_lan_check_connection),
+                                enabled = !lanTesting,
+                                irisTint = true,
+                                onClick = { runLanTest(generation = false) },
+                            )
+                            SchemeBSecondaryButton(
+                                text = stringResource(R.string.editor_lan_test_generation),
+                                enabled = !lanTesting,
+                                onClick = { runLanTest(generation = true) },
+                            )
+                        }
+                        lanResult?.let { result ->
+                            Text(
+                                text = result.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (result.ok) palette.semanticSuccess else palette.semanticDangerInk,
+                            )
+                        }
                     }
                 }
                 if (error.isNotBlank()) {
@@ -1712,6 +2302,13 @@ private fun SchemeBProviderEditorDialog(
                         baseUrl = draft.baseUrl.trim(),
                         selectedModel = selected,
                         manualModels = manualModels,
+                        lanExplicitApproval = draft.lanExplicitApproval &&
+                            draft.protocol == ProviderProtocol.OPENAI_COMPATIBLE,
+                        lanEngine = if (draft.protocol == ProviderProtocol.OPENAI_COMPATIBLE) {
+                            (LanEngine.parseOrNull(draft.lanEngine) ?: LanEngine.OLLAMA).wire
+                        } else {
+                            ""
+                        },
                     )
                     val validUrl = runCatching {
                         when (updated.protocol) {
@@ -1719,15 +2316,27 @@ private fun SchemeBProviderEditorDialog(
                             ProviderProtocol.GEMINI_GENERATE_CONTENT -> normalizeGeminiGenerateContentUrl(
                                 updated.baseUrl, updated.selectedModel, streaming = true,
                             )
-                            ProviderProtocol.OPENAI_COMPATIBLE -> normalizeChatCompletionsUrl(updated.baseUrl)
+                            ProviderProtocol.OPENAI_COMPATIBLE -> normalizeChatCompletionsUrl(
+                                updated.baseUrl, allowLanCleartext = updated.lanExplicitApproval,
+                            )
                             ProviderProtocol.UNKNOWN -> throw IllegalArgumentException(context.getString(R.string.error_unknown_protocol))
                         }
                     }.isSuccess
-                    if (!validUrl || updated.baseUrl.contains(QWEN_WORKSPACE_PLACEHOLDER, true) ||
+                    val lanProtocolInvalid = updated.lanExplicitApproval &&
+                        updated.protocol != ProviderProtocol.OPENAI_COMPATIBLE
+                    val lanUrl = updated.baseUrl.trim().startsWith("http://", ignoreCase = true)
+                    val lanKeyOptional = updated.protocol == ProviderProtocol.OPENAI_COMPATIBLE &&
+                        updated.lanExplicitApproval
+                    if (lanProtocolInvalid || !validUrl || updated.baseUrl.contains(QWEN_WORKSPACE_PLACEHOLDER, true) ||
                         schemeBProviderOrigin(updated.baseUrl)?.first == "api.example.com"
                     ) {
-                        error = context.getString(R.string.error_invalid_https_base_url)
-                    } else if (updated.name.isBlank() || updated.apiKey.isBlank() || updated.selectedModel.isBlank()) {
+                        error = context.getString(
+                            if (lanProtocolInvalid || lanUrl || updated.lanExplicitApproval) R.string.error_invalid_lan_endpoint
+                            else R.string.error_invalid_https_base_url,
+                        )
+                    } else if (updated.name.isBlank() || updated.selectedModel.isBlank() ||
+                        (updated.apiKey.isBlank() && !lanKeyOptional)
+                    ) {
                         error = context.getString(R.string.error_incomplete_provider_fields)
                     } else if ((manualModels - profile.manualModels.toSet()).any { !isDirectoryModelId(it) } ||
                         (selected != profile.selectedModel && !isDirectoryModelId(selected))
@@ -1941,6 +2550,151 @@ private fun SchemeBEditorField(
     )
 }
 
+@Composable
+private fun answerSceneLabel(scene: AnswerScene): String = stringResource(
+    when (scene) {
+        AnswerScene.LIVE_ANSWER -> R.string.ui_b_model_scene_live
+        AnswerScene.MOCK_INTERVIEW -> R.string.ui_b_model_scene_mock
+        AnswerScene.BILINGUAL_TRANSLATION -> R.string.ui_b_model_scene_translation
+        AnswerScene.SCREENSHOT_QA -> R.string.ui_b_model_scene_screenshot
+        AnswerScene.HISTORY_REVIEW -> R.string.ui_b_model_scene_history
+    },
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SchemeBModelPickerDialog(
+    title: String,
+    note: String,
+    initialProviderId: String,
+    initialModel: String,
+    credentials: Credentials,
+    onDismiss: () -> Unit,
+    onPick: (String, String) -> Unit,
+    clearLabel: String? = null,
+    onClear: (() -> Unit)? = null,
+) {
+    val palette = schemeBColors()
+    val options = remember(credentials) {
+        searchProviderModels("", credentials).filter { option ->
+            if (option.providerId == DEEPSEEK_PROVIDER_ID) {
+                credentials.deepSeekKey.isNotBlank()
+            } else {
+                val profile = credentials.providers.firstOrNull { it.id == option.providerId }
+                profile != null && (profile.lanExplicitApproval || profile.apiKey.isNotBlank())
+            }
+        }
+    }
+    val providerIds = options.map { it.providerId }.distinct()
+    val initialProvider = initialProviderId.takeIf { it in providerIds } ?: providerIds.firstOrNull().orEmpty()
+    var selectedProviderId by remember(credentials, initialProviderId) { mutableStateOf(initialProvider) }
+    var selectedModel by remember(credentials, initialProviderId, initialModel) {
+        val modelsForInitial = options.filter { it.providerId == initialProvider }.map { it.model }.distinct()
+        mutableStateOf(initialModel.takeIf { it in modelsForInitial } ?: modelsForInitial.firstOrNull().orEmpty())
+    }
+    val models = options.filter { it.providerId == selectedProviderId }.map { it.model }.distinct()
+    val providerName = { id: String -> options.firstOrNull { it.providerId == id }?.providerName ?: id }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 520.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.inkSecondary,
+                )
+                if (options.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.ui_b_model_fallback_unset),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.semanticWarning,
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.ui_b_model_pick_provider),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = palette.inkSecondary,
+                    )
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        providerIds.forEach { providerId ->
+                            FilterChip(
+                                selected = selectedProviderId == providerId,
+                                onClick = {
+                                    selectedProviderId = providerId
+                                    selectedModel = options.firstOrNull { it.providerId == providerId }?.model.orEmpty()
+                                },
+                                label = { Text(providerName(providerId)) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            )
+                        }
+                    }
+                    Text(
+                        text = stringResource(R.string.ui_b_model_pick_model),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = palette.inkSecondary,
+                    )
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        models.forEach { model ->
+                            FilterChip(
+                                selected = selectedModel == model,
+                                onClick = { selectedModel = model },
+                                label = { Text(model) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = selectedProviderId.isNotBlank() && selectedModel.isNotBlank(),
+                modifier = Modifier.heightIn(min = 48.dp),
+                onClick = { onPick(selectedProviderId, selectedModel) },
+            ) {
+                Text(stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (clearLabel != null && onClear != null) {
+                    TextButton(
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        onClick = onClear,
+                    ) {
+                        Text(clearLabel)
+                    }
+                }
+                TextButton(
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    onClick = onDismiss,
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        },
+    )
+}
+
 private fun schemeBProviderOrigin(url: String): Pair<String, Int>? = runCatching { URI(url.trim()) }.getOrNull()
-    ?.takeIf { it.scheme.equals("https", true) }
-    ?.let { uri -> uri.host?.lowercase()?.let { it to if (uri.port < 0) 443 else uri.port } }
+    ?.takeIf { it.scheme.equals("https", true) || (it.scheme.equals("http", true) && isPrivateLanHost(it.host.orEmpty())) }
+    ?.let { uri ->
+        uri.host?.lowercase()?.let {
+            it to if (uri.port < 0) (if (uri.scheme.equals("https", true)) 443 else 80) else uri.port
+        }
+    }
