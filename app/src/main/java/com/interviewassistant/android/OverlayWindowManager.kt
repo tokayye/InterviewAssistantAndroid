@@ -151,6 +151,7 @@ class OverlayWindowManager(
     private var historyIndicatorControl: TextView? = null
     private var historyNextControl: TextView? = null
     private var answerScrollView: ScrollView? = null
+    private var answerHeightUpdatePending: Boolean = false
     private var pauseAnswerUpdatesControl: TextView? = null
     private val resizeForAnswer = Runnable { updateHeightForAnswer() }
     private val answerLayoutListener = ViewTreeObserver.OnGlobalLayoutListener {
@@ -169,6 +170,7 @@ class OverlayWindowManager(
         normalBoundsSnapshot = null
         preCollapseBounds = null
         holdRestoredBounds = false
+        answerHeightUpdatePending = false
         moreMenuOpen = false
         immediateAnswerRequestPending = false
         immediateBusyRendered = null
@@ -610,6 +612,11 @@ class OverlayWindowManager(
                 orientation = LinearLayout.VERTICAL
                 layoutParams = FrameLayout.LayoutParams(-1, -2)
             }
+            val answerEdgeLayoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                refreshFullAnswerEdgeButton()
+            }
+            scrollView.addOnLayoutChangeListener(answerEdgeLayoutListener)
+            answerContentContainer.addOnLayoutChangeListener(answerEdgeLayoutListener)
             answerText = TextView(context).apply {
                 text = context.getString(R.string.overlay_waiting_answer)
                 textSize = answerFontSizeSp
@@ -618,6 +625,7 @@ class OverlayWindowManager(
                 setTextIsSelectable(false)
                 layoutParams = LinearLayout.LayoutParams(-1, -2)
             }
+            answerText?.addOnLayoutChangeListener(answerEdgeLayoutListener)
             answerContentContainer.addView(answerText)
             chineseSectionContainer = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
@@ -907,22 +915,75 @@ class OverlayWindowManager(
 
     private fun refreshFullAnswerEdgeButton() {
         val control = fullAnswerToggleControl ?: return
-        val content = latestContent
-        val full = content?.answer.orEmpty()
-        val short = content?.answerShort.orEmpty()
-        val show = !isCollapsed && viewedQuestionId == null &&
-            content?.historyTurnId == null &&
-            OverlayDisplayPolicy.showFullAnswerEdgeButton(
-                fullAnswer = full,
-                shortAnswer = short,
-                showFullAnswer = content?.showFullAnswer == true,
-                maximized = isMaximized,
-                truncated = full.isNotBlank() && full != short,
-            )
-        control.isVisible = show
         val label = context.getString(R.string.overlay_action_expand_full_text)
         if (control.text.toString() != label) control.text = label
         control.contentDescription = label
+
+        val content = latestContent
+        val full = content?.answer.orEmpty()
+        val short = content?.answerShort.orEmpty()
+        val showFull = content?.showFullAnswer == true
+        // Terminal states hide immediately without waiting for a layout pass: collapsed,
+        // history review, full answer already shown, or maximized (scrolls the full answer).
+        val eligible = !isCollapsed && viewedQuestionId == null && content?.historyTurnId == null &&
+            content != null && full.isNotBlank() && !showFull && !isMaximized &&
+            OverlayDisplayPolicy.showFullAnswerEdgeButton(
+                fullAnswer = full,
+                shortAnswer = short,
+                showFullAnswer = showFull,
+                maximized = false,
+                truncated = true,
+            )
+        if (!eligible) {
+            if (control.isVisible) control.isVisible = false
+            return
+        }
+        // Auto-height may still grow the viewport to fit this content. Keep the current state
+        // while that resize is pending, then updateHeightForAnswer/layout recomputes once the
+        // viewport settles, avoiding a show/hide flicker on every streaming token.
+        if (answerHeightUpdatePending) return
+        val scroll = answerScrollView ?: return
+        val text = answerText ?: return
+        val layout = text.layout ?: return
+        val expectedText = OverlayMarkdown.parse(
+            OverlayDisplayPolicy.displayAnswer(
+                fullAnswer = full,
+                shortAnswer = short,
+                showFullAnswer = showFull || isMaximized,
+            ),
+        ).text
+        // Wait for the layout that matches the newly set text/size instead of using stale
+        // metrics (for example the maximized full answer during restore, or streaming growth);
+        // layout listeners below and the root global-layout listener recompute.
+        if (text.text.toString() != expectedText ||
+            layout.text.toString() != expectedText ||
+            text.isLayoutRequested || scroll.isLayoutRequested
+        ) {
+            return
+        }
+        val ellipsizedLines = (0 until layout.lineCount).count { line ->
+            layout.getEllipsisCount(line) > 0
+        }
+        val contentHeight = scroll.getChildAt(0)?.height ?: 0
+        val viewportHeight = (scroll.height - scroll.paddingTop - scroll.paddingBottom)
+            .coerceAtLeast(0)
+        val truncated = OverlayDisplayPolicy.answerBodyTruncated(
+            layoutHeightPx = layout.height,
+            layoutLineCount = layout.lineCount,
+            ellipsizedLineCount = ellipsizedLines,
+            textViewHeightPx = (text.height - text.paddingTop - text.paddingBottom)
+                .coerceAtLeast(0),
+            contentHeightPx = contentHeight,
+            viewportHeightPx = viewportHeight,
+        )
+        val show = OverlayDisplayPolicy.showFullAnswerEdgeButton(
+            fullAnswer = full,
+            shortAnswer = short,
+            showFullAnswer = showFull,
+            maximized = isMaximized,
+            truncated = truncated,
+        )
+        if (control.isVisible != show) control.isVisible = show
     }
 
     private fun refreshChineseToggleState() {
@@ -1842,6 +1903,7 @@ class OverlayWindowManager(
         val hasChinese = lastBilingualVisible && !chineseAnswerText?.text.isNullOrBlank()
         chineseSectionContainer?.isVisible = hasChinese && showChineseNow
         chineseAnswerText?.isVisible = showChineseNow && !chineseAnswerText?.text.isNullOrBlank()
+        refreshFullAnswerEdgeButton()
         scheduleAnswerHeightUpdate()
     }
 
@@ -1994,11 +2056,16 @@ class OverlayWindowManager(
         if (!automaticHeight || isCollapsed || isMaximized || holdRestoredBounds || !isVisible) return
         val view = overlayView ?: return
         view.removeCallbacks(resizeForAnswer)
+        answerHeightUpdatePending = true
         view.postOnAnimation(resizeForAnswer)
     }
 
     private fun updateHeightForAnswer() {
-        if (!automaticHeight || isCollapsed || isMaximized || holdRestoredBounds || !isVisible) return
+        answerHeightUpdatePending = false
+        if (!automaticHeight || isCollapsed || isMaximized || holdRestoredBounds || !isVisible) {
+            refreshFullAnswerEdgeButton()
+            return
+        }
         val root = overlayView ?: return
         val panel = fullPanel ?: return
         val text = answerText ?: return
@@ -2044,7 +2111,10 @@ class OverlayWindowManager(
             baselineAnswerHeight = minimumHeight - fixedHeight,
             availableHeight = bounds.second,
         )
-        if (desired == renderedPanelHeight && !widthChanged) return
+        if (desired == renderedPanelHeight && !widthChanged) {
+            refreshFullAnswerEdgeButton()
+            return
+        }
         renderedPanelHeight = desired
         current.height = desired
         applyCompactLayout()
@@ -2104,6 +2174,7 @@ class OverlayWindowManager(
             it.removeCallbacks(resizeForAnswer)
             windowManager.removeView(it)
         }
+        answerHeightUpdatePending = false
         overlayView = null
         isVisible = false
     }

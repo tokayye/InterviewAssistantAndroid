@@ -571,6 +571,61 @@ class OverlayWindowManagerTest {
     }
 
     @Test
+    fun v3ExpandFullAnswerUsesActualLaidOutOverflowInsteadOfShortAnswerDifference() {
+        val full = "First sentence.\nSecond sentence.\nThird sentence."
+        val short = "First sentence."
+        // Unlaid-out metrics (zero height/line/viewport) must never show the button.
+        assertFalse(OverlayDisplayPolicy.answerBodyTruncated(0, 0, 0, 0, 0, 300))
+        assertFalse(OverlayDisplayPolicy.answerBodyTruncated(60, 2, 0, 60, 60, 0))
+        // A short answer fully visible in the viewport hides the button even though full != short.
+        assertFalse(OverlayDisplayPolicy.answerBodyTruncated(60, 2, 0, 60, 60, 300))
+        assertFalse(
+            OverlayDisplayPolicy.showFullAnswerEdgeButton(
+                full, short, showFullAnswer = false, maximized = false, truncated = false,
+            ),
+        )
+        // Exact viewport fit is not truncated; real content overflow is.
+        assertFalse(OverlayDisplayPolicy.answerBodyTruncated(300, 10, 0, 300, 300, 300))
+        assertTrue(OverlayDisplayPolicy.answerBodyTruncated(301, 10, 0, 301, 301, 300))
+        assertTrue(
+            OverlayDisplayPolicy.showFullAnswerEdgeButton(
+                full, short, showFullAnswer = false, maximized = false, truncated = true,
+            ),
+        )
+        // Ellipsized lines and TextView clipping also count as actual truncation.
+        assertTrue(OverlayDisplayPolicy.answerBodyTruncated(60, 2, 1, 60, 60, 300))
+        assertTrue(OverlayDisplayPolicy.answerBodyTruncated(200, 6, 0, 100, 200, 300))
+        // Maximized mode still removes the button and scrolls the full body.
+        assertFalse(
+            OverlayDisplayPolicy.showFullAnswerEdgeButton(
+                full, short, showFullAnswer = false, maximized = true, truncated = true,
+            ),
+        )
+    }
+
+    @Test
+    fun v3ExpandFullAnswerRefreshesFromLaidOutTextAndViewport() {
+        val source = listOf(
+            java.io.File("src/main/java/com/interviewassistant/android/OverlayWindowManager.kt"),
+            java.io.File("app/src/main/java/com/interviewassistant/android/OverlayWindowManager.kt"),
+        ).firstOrNull { it.isFile }?.readText() ?: error("OverlayWindowManager.kt not found")
+        val body = source.substringAfter("private fun refreshFullAnswerEdgeButton()")
+            .substringBefore("private fun refreshChineseToggleState()")
+        assertTrue(body.contains("text.layout"))
+        assertTrue(body.contains("layout.getEllipsisCount"))
+        assertTrue(body.contains("answerBodyTruncated"))
+        assertTrue(body.contains("viewportHeight"))
+        assertTrue(body.contains("layout.text.toString() != expectedText"))
+        assertTrue(body.contains("answerHeightUpdatePending"))
+        assertFalse(body.contains("truncated = full.isNotBlank() && full != short"))
+        // First layout, resize/maximize restore, streaming growth and translation toggles recompute.
+        assertTrue(source.contains("scrollView.addOnLayoutChangeListener"))
+        assertTrue(source.contains("answerContentContainer.addOnLayoutChangeListener"))
+        assertTrue(source.contains("answerText?.addOnLayoutChangeListener"))
+        assertTrue(source.contains("refreshFullAnswerEdgeButton()"))
+    }
+
+    @Test
     fun v3QuestionExpandHeuristicCoversLongBilingualAndLargeFont() {
         val longEn = "Tell me about a production incident you led end to end, including detection, mitigation and follow-up."
         val longZh = "请完整讲述一次你主导的生产事故处理，包括发现、止血、根因分析和后续改进。"

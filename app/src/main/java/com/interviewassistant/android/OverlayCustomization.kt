@@ -499,11 +499,31 @@ internal object OverlayDisplayPolicy {
         shortAnswer: String,
         showFullAnswer: Boolean,
         maximized: Boolean,
-        truncated: Boolean = true,
+        truncated: Boolean,
     ): Boolean {
         if (maximized || showFullAnswer || !truncated) return false
         val short = normalizedShortAnswer(fullAnswer, shortAnswer)
         return fullAnswer.isNotBlank() && short != fullAnswer
+    }
+
+    /**
+     * V3: real truncation check for the currently displayed answer body. A short answer that is
+     * fully visible must not show "Expand full text" just because a longer full answer exists.
+     * Truncated means the laid-out TextView is ellipsized or clipped by its bounds, or the
+     * answer content (English + optional Chinese reference) exceeds the scroll viewport.
+     */
+    fun answerBodyTruncated(
+        layoutHeightPx: Int,
+        layoutLineCount: Int,
+        ellipsizedLineCount: Int,
+        textViewHeightPx: Int,
+        contentHeightPx: Int,
+        viewportHeightPx: Int,
+    ): Boolean {
+        if (layoutHeightPx <= 0 || layoutLineCount <= 0 || viewportHeightPx <= 0) return false
+        if (ellipsizedLineCount > 0) return true
+        if (textViewHeightPx > 0 && layoutHeightPx > textViewHeightPx) return true
+        return contentHeightPx > viewportHeightPx
     }
 
     /** V3: immediate-answer button mode/label; generating never allows a duplicate trigger. */
