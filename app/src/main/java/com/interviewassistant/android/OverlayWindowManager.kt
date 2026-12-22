@@ -10,6 +10,7 @@ import android.os.Build
 import android.text.SpannableString
 import android.text.TextUtils
 import android.text.style.BackgroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
 import android.text.style.TypefaceSpan
 import android.util.TypedValue
@@ -74,7 +75,6 @@ class OverlayWindowManager(
         preferences.getBoolean("chinese_visible", false)
     }
     private var moreMenuOpen = false
-    private var lastBilingualVisible = false
     private var lastContentEnglish = false
     private var lastHasChineseTranslation = false
     private var showRawQuestion = false
@@ -993,6 +993,12 @@ class OverlayWindowManager(
             hasChinese = lastHasChineseTranslation,
         )
         toggle.isVisible = shouldShow
+        // A visible Chinese switch must always work; without a real answer translation there is no
+        // disabled placeholder control at all.
+        toggle.isEnabled = shouldShow
+        toggle.isClickable = shouldShow
+        toggle.isFocusable = shouldShow
+        toggle.alpha = 1f
         val label = chineseToggleLabel()
         if (toggle.text.toString() != label) toggle.text = label
         toggle.contentDescription = context.getString(
@@ -1712,28 +1718,18 @@ class OverlayWindowManager(
                 else -> context.getString(if (content.generating) R.string.overlay_generating_answer else R.string.overlay_waiting_answer)
             }
         }
-        val showBilingual = (content.effectiveLanguage == "en-US" || content.answerChinese.isNotBlank() ||
-            content.answerShortChinese.isNotBlank()) &&
-            (content.answer.isNotBlank() || content.generating || content.answerChinese.isNotBlank() ||
-                content.answerShortChinese.isNotBlank() ||
-                content.translationStatus == BilingualTranslationStatus.STREAMING ||
-                content.translationStatus == BilingualTranslationStatus.FAILED)
-        lastBilingualVisible = showBilingual
         val showingShortChinese = !showFullNow && content.answerShortChinese.isNotBlank()
         val baseChinese = if (showingShortChinese) content.answerShortChinese else content.answerChinese
-        val displayChinese = when {
-            showingShortChinese -> baseChinese
-            content.answerChinese.isNotBlank() && content.translationStatus == BilingualTranslationStatus.STREAMING ->
-                "${content.answerChinese}\n${context.getString(R.string.bil_translation_streaming)}"
-            content.answerChinese.isNotBlank() && content.translationStatus == BilingualTranslationStatus.FAILED ->
-                "${content.answerChinese}\n${context.getString(R.string.bil_translation_failed_non_blocking)}"
-            content.answerChinese.isNotBlank() -> content.answerChinese
-            content.translationStatus == BilingualTranslationStatus.STREAMING ->
-                context.getString(R.string.bil_translation_streaming)
-            content.translationStatus == BilingualTranslationStatus.FAILED ->
-                context.getString(R.string.bil_translation_failed_non_blocking)
-            else -> ""
-        }
+        val displayChinese = OverlayDisplayPolicy.answerChineseDisplayText(
+            answerChinese = content.answerChinese,
+            answerShortChinese = content.answerShortChinese,
+            showFullAnswer = showFullNow,
+            translationStatus = content.translationStatus,
+            streamingMessage = context.getString(R.string.bil_translation_streaming),
+        )
+        val showBilingual = (content.effectiveLanguage == "en-US" || baseChinese.isNotBlank()) &&
+            (content.answer.isNotBlank() || content.generating || baseChinese.isNotBlank() ||
+                content.translationStatus == BilingualTranslationStatus.STREAMING)
         val oldChinese = chineseAnswerText?.text?.toString().orEmpty()
         val answerChanged = OverlayDisplayPolicy.answerContentChanged(
             previousAnswerText = oldAnswer,
@@ -1746,25 +1742,39 @@ class OverlayWindowManager(
         questionText?.text = baseQuestion
         questionRawText?.text = rawText
         questionRawText?.isVisible = rawText.isNotBlank()
-        questionTranslationText?.text = translationText
-        questionTranslationText?.isVisible = translationText.isNotBlank()
+        val showQuestionMeaningInfo = OverlayDisplayPolicy.showQuestionMeaningInfoIcon(
+            questionTranslation = content.questionTranslation,
+            answerChinese = content.answerChinese,
+            answerShortChinese = content.answerShortChinese,
+            answerTranslationStatus = content.translationStatus,
+            isReviewing = viewedQuestionId != null || content.historyTurnId != null,
+        )
+        val displayedTranslation = OverlayDisplayPolicy.questionTranslationDisplayText(
+            translationLine = translationText,
+            showInfoIcon = showQuestionMeaningInfo,
+        )
+        questionTranslationText?.text = styledQuestionTranslation(displayedTranslation)
+        questionTranslationText?.contentDescription = if (showQuestionMeaningInfo) {
+            context.getString(
+                R.string.overlay_question_translation_info_a11y,
+                questionPresentation.translationLine,
+            )
+        } else {
+            null
+        }
+        questionTranslationText?.isVisible = displayedTranslation.isNotBlank()
         val notice = OverlayDisplayPolicy.translationNotice(
             questionTranslation = content.questionTranslation,
             questionTranslationStatus = content.questionTranslationStatus,
             answerTranslationStatus = content.translationStatus,
             hasAnswer = content.answer.isNotBlank() || content.answerShort.isNotBlank() || content.generating,
-            isReviewing = viewedQuestionId != null,
+            isReviewing = viewedQuestionId != null || content.historyTurnId != null,
             retryDisabled = content.retryDisabled,
             retryBlockedMessage = content.retryBlockedMessage,
         )
         val noticeMessages = buildList {
             if (notice.questionFailed) {
                 add(context.getString(R.string.bil_question_translation_failed_non_blocking))
-            }
-            if (notice.answerFailed) {
-                val base = context.getString(R.string.bil_translation_failed_non_blocking)
-                val detail = UiMessageLocalizer.render(context, content.answerTranslationError.trim()).trim()
-                add(if (detail.isNotBlank()) "$base $detail" else base)
             }
             if (notice.retryDisabled && notice.blockedMessage.isNotBlank()) {
                 add(UiMessageLocalizer.render(context, notice.blockedMessage).trim())
@@ -1900,9 +1910,9 @@ class OverlayWindowManager(
             if (lastContentEnglish) "en-US" else "zh-CN",
             chineseVisible,
         )
-        val hasChinese = lastBilingualVisible && !chineseAnswerText?.text.isNullOrBlank()
+        val hasChinese = lastHasChineseTranslation && !chineseAnswerText?.text.isNullOrBlank()
         chineseSectionContainer?.isVisible = hasChinese && showChineseNow
-        chineseAnswerText?.isVisible = showChineseNow && !chineseAnswerText?.text.isNullOrBlank()
+        chineseAnswerText?.isVisible = hasChinese && showChineseNow
         refreshFullAnswerEdgeButton()
         scheduleAnswerHeightUpdate()
     }
@@ -2145,6 +2155,19 @@ class OverlayWindowManager(
 
     private fun scrollToAnswerStart() {
         answerScrollView?.post { answerScrollView?.scrollTo(0, 0) }
+    }
+
+    private fun styledQuestionTranslation(raw: String): CharSequence {
+        val iconStart = raw.lastIndexOf(OVERLAY_TRANSLATION_INFO_ICON)
+        if (iconStart < 0) return raw
+        val styled = SpannableString(raw)
+        styled.setSpan(
+            RelativeSizeSpan(0.78f),
+            iconStart,
+            raw.length,
+            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+        )
+        return styled
     }
 
     private fun styledAnswer(answer: String): CharSequence {

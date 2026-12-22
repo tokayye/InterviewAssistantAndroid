@@ -401,13 +401,15 @@ internal data class OverlayQuestionPresentation(
 
 internal data class OverlayTranslationNotice(
     val questionFailed: Boolean = false,
-    val answerFailed: Boolean = false,
     val retryDisabled: Boolean = false,
     val blockedMessage: String = "",
 ) {
-    val visible: Boolean get() = questionFailed || answerFailed || (retryDisabled && blockedMessage.isNotBlank())
-    val retryable: Boolean get() = (questionFailed || answerFailed) && !retryDisabled
+    val visible: Boolean get() = questionFailed || (retryDisabled && blockedMessage.isNotBlank())
+    val retryable: Boolean get() = questionFailed && !retryDisabled
 }
+
+/** Passive inline info glyph shown after the Chinese question meaning when answer translation failed. */
+internal const val OVERLAY_TRANSLATION_INFO_ICON = "🛈"
 
 internal object OverlayDisplayPolicy {
     fun normalizedShortAnswer(fullAnswer: String, shortAnswer: String): String =
@@ -448,13 +450,64 @@ internal object OverlayDisplayPolicy {
             questionTranslationStatus == BilingualTranslationStatus.FAILED
         val answerFailed = hasAnswer &&
             answerTranslationStatus == BilingualTranslationStatus.FAILED
+        // Answer-level translation failure is represented only by the passive inline info icon
+        // after the displayed Chinese meaning. Never surface "Chinese reference unavailable" copy
+        // or a disabled retry control alongside a correctly displayed question explanation.
+        if (answerFailed && !questionFailed) {
+            return OverlayTranslationNotice()
+        }
         val blocked = retryBlockedMessage.trim()
         return OverlayTranslationNotice(
             questionFailed = questionFailed,
-            answerFailed = answerFailed,
             retryDisabled = retryDisabled,
             blockedMessage = if (retryDisabled) blocked else "",
         )
+    }
+
+    /**
+     * Passive info icon follows the Chinese explanation only when the answer has no switchable
+     * Chinese translation and translation actually failed. Real answer translations stay normal.
+     */
+    fun showQuestionMeaningInfoIcon(
+        questionTranslation: String,
+        answerChinese: String,
+        answerShortChinese: String,
+        answerTranslationStatus: BilingualTranslationStatus,
+        isReviewing: Boolean = false,
+    ): Boolean = !isReviewing &&
+        questionTranslation.isNotBlank() &&
+        answerChinese.isBlank() &&
+        answerShortChinese.isBlank() &&
+        answerTranslationStatus == BilingualTranslationStatus.FAILED
+
+    /** Keeps the question Chinese explanation text verbatim and only appends an inline glyph. */
+    fun questionTranslationDisplayText(translationLine: String, showInfoIcon: Boolean): String =
+        if (showInfoIcon && translationLine.isNotBlank()) {
+            "$translationLine $OVERLAY_TRANSLATION_INFO_ICON"
+        } else {
+            translationLine
+        }
+
+    /**
+     * V3 answer Chinese body: real translations only. Streaming keeps its progress placeholder;
+     * a failure never injects "unavailable" copy into the Chinese section or toggle state.
+     */
+    fun answerChineseDisplayText(
+        answerChinese: String,
+        answerShortChinese: String,
+        showFullAnswer: Boolean,
+        translationStatus: BilingualTranslationStatus,
+        streamingMessage: String,
+    ): String {
+        val showingShortChinese = !showFullAnswer && answerShortChinese.isNotBlank()
+        val baseChinese = if (showingShortChinese) answerShortChinese else answerChinese
+        return when {
+            baseChinese.isBlank() ->
+                if (translationStatus == BilingualTranslationStatus.STREAMING) streamingMessage else ""
+            showingShortChinese -> baseChinese
+            translationStatus == BilingualTranslationStatus.STREAMING -> "$baseChinese\n$streamingMessage"
+            else -> baseChinese
+        }
     }
 
     fun displayAnswer(fullAnswer: String, shortAnswer: String, showFullAnswer: Boolean): String {

@@ -308,7 +308,6 @@ class OverlayWindowManagerTest {
             hasAnswer = true,
         )
         assertTrue(questionFailed.questionFailed)
-        assertFalse(questionFailed.answerFailed)
         assertTrue(questionFailed.visible)
         assertTrue(questionFailed.retryable)
 
@@ -319,9 +318,20 @@ class OverlayWindowManagerTest {
             hasAnswer = true,
         )
         assertFalse(answerFailed.questionFailed)
-        assertTrue(answerFailed.answerFailed)
-        assertTrue(answerFailed.visible)
-        assertTrue(answerFailed.retryable)
+        assertFalse(answerFailed.visible)
+        assertFalse(answerFailed.retryable)
+        // Even when an answer-only failure previously offered/disabled retry, the question
+        // meaning stays clean: no "Chinese reference unavailable" notice or disabled control.
+        assertFalse(
+            OverlayDisplayPolicy.translationNotice(
+                questionTranslation = "题目释义",
+                questionTranslationStatus = BilingualTranslationStatus.READY,
+                answerTranslationStatus = BilingualTranslationStatus.FAILED,
+                hasAnswer = true,
+                retryDisabled = true,
+                retryBlockedMessage = "翻译重试已禁用，请等待生成完成",
+            ).visible,
+        )
 
         // Streaming or intentionally-not-needed translations are not failures and show no notice.
         assertFalse(
@@ -366,6 +376,185 @@ class OverlayWindowManagerTest {
                 isReviewing = true,
             ).visible,
         )
+    }
+
+    @Test
+    fun overlayTranslationFailureKeepsQuestionMeaningWithInlineInfoIconAndNoUnavailableControl() {
+        val meaning = "你会如何定位并验证线上性能瓶颈？"
+        val translationLine = "中文释义：$meaning"
+        val streaming = "中文对照正在逐段跟随生成…"
+
+        // The explanation text itself stays verbatim; only the passive inline icon is appended.
+        assertTrue(
+            OverlayDisplayPolicy.showQuestionMeaningInfoIcon(
+                questionTranslation = meaning,
+                answerChinese = "",
+                answerShortChinese = "",
+                answerTranslationStatus = BilingualTranslationStatus.FAILED,
+            ),
+        )
+        assertEquals(
+            "$translationLine $OVERLAY_TRANSLATION_INFO_ICON",
+            OverlayDisplayPolicy.questionTranslationDisplayText(translationLine, showInfoIcon = true),
+        )
+        assertEquals(
+            translationLine,
+            OverlayDisplayPolicy.questionTranslationDisplayText(translationLine, showInfoIcon = false),
+        )
+        assertFalse(
+            OverlayDisplayPolicy.showQuestionMeaningInfoIcon(
+                questionTranslation = meaning,
+                answerChinese = "",
+                answerShortChinese = "",
+                answerTranslationStatus = BilingualTranslationStatus.READY,
+            ),
+        )
+        assertFalse(
+            OverlayDisplayPolicy.showQuestionMeaningInfoIcon(
+                questionTranslation = meaning,
+                answerChinese = "",
+                answerShortChinese = "",
+                answerTranslationStatus = BilingualTranslationStatus.STREAMING,
+            ),
+        )
+        // A real switchable answer translation keeps the normal Chinese switch and no warning icon.
+        assertFalse(
+            OverlayDisplayPolicy.showQuestionMeaningInfoIcon(
+                questionTranslation = meaning,
+                answerChinese = "真实答案中文对照",
+                answerShortChinese = "",
+                answerTranslationStatus = BilingualTranslationStatus.FAILED,
+            ),
+        )
+        assertFalse(
+            OverlayDisplayPolicy.showQuestionMeaningInfoIcon(
+                questionTranslation = meaning,
+                answerChinese = "",
+                answerShortChinese = "真实短答中文对照",
+                answerTranslationStatus = BilingualTranslationStatus.FAILED,
+            ),
+        )
+        assertFalse(
+            OverlayDisplayPolicy.showQuestionMeaningInfoIcon(
+                questionTranslation = "",
+                answerChinese = "",
+                answerShortChinese = "",
+                answerTranslationStatus = BilingualTranslationStatus.FAILED,
+            ),
+        )
+        assertFalse(
+            OverlayDisplayPolicy.showQuestionMeaningInfoIcon(
+                questionTranslation = meaning,
+                answerChinese = "",
+                answerShortChinese = "",
+                answerTranslationStatus = BilingualTranslationStatus.FAILED,
+                isReviewing = true,
+            ),
+        )
+
+        // Answer failure never injects "unavailable" copy into the Chinese answer section.
+        assertEquals(
+            "",
+            OverlayDisplayPolicy.answerChineseDisplayText(
+                answerChinese = "",
+                answerShortChinese = "",
+                showFullAnswer = false,
+                translationStatus = BilingualTranslationStatus.FAILED,
+                streamingMessage = streaming,
+            ),
+        )
+        assertEquals(
+            "",
+            OverlayDisplayPolicy.answerChineseDisplayText(
+                answerChinese = "",
+                answerShortChinese = "",
+                showFullAnswer = true,
+                translationStatus = BilingualTranslationStatus.FAILED,
+                streamingMessage = streaming,
+            ),
+        )
+        // Real translations and streaming progress still render exactly as before.
+        assertEquals(
+            "真实完整答案中文",
+            OverlayDisplayPolicy.answerChineseDisplayText(
+                answerChinese = "真实完整答案中文",
+                answerShortChinese = "",
+                showFullAnswer = false,
+                translationStatus = BilingualTranslationStatus.READY,
+                streamingMessage = streaming,
+            ),
+        )
+        assertEquals(
+            "真实短答中文",
+            OverlayDisplayPolicy.answerChineseDisplayText(
+                answerChinese = "真实完整答案中文",
+                answerShortChinese = "真实短答中文",
+                showFullAnswer = false,
+                translationStatus = BilingualTranslationStatus.READY,
+                streamingMessage = streaming,
+            ),
+        )
+        assertEquals(
+            "真实完整答案中文",
+            OverlayDisplayPolicy.answerChineseDisplayText(
+                answerChinese = "真实完整答案中文",
+                answerShortChinese = "真实短答中文",
+                showFullAnswer = true,
+                translationStatus = BilingualTranslationStatus.READY,
+                streamingMessage = streaming,
+            ),
+        )
+        assertEquals(
+            streaming,
+            OverlayDisplayPolicy.answerChineseDisplayText(
+                answerChinese = "",
+                answerShortChinese = "",
+                showFullAnswer = false,
+                translationStatus = BilingualTranslationStatus.STREAMING,
+                streamingMessage = streaming,
+            ),
+        )
+        assertEquals(
+            "已有开头\n$streaming",
+            OverlayDisplayPolicy.answerChineseDisplayText(
+                answerChinese = "已有开头",
+                answerShortChinese = "",
+                showFullAnswer = false,
+                translationStatus = BilingualTranslationStatus.STREAMING,
+                streamingMessage = streaming,
+            ),
+        )
+    }
+
+    @Test
+    fun overlayRenderWiringUsesInlineInfoIconAndKeepsRealChineseToggleEnabled() {
+        val source = listOf(
+            java.io.File("src/main/java/com/interviewassistant/android/OverlayWindowManager.kt"),
+            java.io.File("app/src/main/java/com/interviewassistant/android/OverlayWindowManager.kt"),
+        ).firstOrNull { it.isFile }?.readText() ?: error("OverlayWindowManager.kt not found")
+        val render = source.substringAfter("private fun renderContent(")
+            .substringBefore("private fun contentForReview(")
+        assertFalse(render.contains("bil_translation_failed_non_blocking"))
+        assertFalse(render.contains("notice.answerFailed"))
+        assertTrue(render.contains("answerChineseDisplayText"))
+        assertTrue(render.contains("showQuestionMeaningInfoIcon"))
+        assertTrue(render.contains("questionTranslationDisplayText"))
+        assertTrue(render.contains("styledQuestionTranslation(displayedTranslation)"))
+        assertTrue(render.contains("overlay_question_translation_info_a11y"))
+        assertTrue(render.contains("questionTranslationText?.isVisible = displayedTranslation.isNotBlank()"))
+
+        val styledTranslation = source.substringAfter("private fun styledQuestionTranslation(")
+            .substringBefore("private fun styledAnswer(")
+        assertTrue(styledTranslation.contains("RelativeSizeSpan"))
+        assertTrue(styledTranslation.contains("OVERLAY_TRANSLATION_INFO_ICON"))
+        assertTrue(styledTranslation.contains("SpannableString"))
+
+        val toggle = source.substringAfter("private fun refreshChineseToggleState()")
+            .substringBefore("private fun lastContentEnglishAsLanguage")
+        assertTrue(toggle.contains("showChineseHeaderToggle"))
+        assertTrue(toggle.contains("toggle.isEnabled = shouldShow"))
+        assertTrue(toggle.contains("toggle.isClickable = shouldShow"))
+        assertTrue(toggle.contains("toggle.alpha = 1f"))
     }
 
     @Test
