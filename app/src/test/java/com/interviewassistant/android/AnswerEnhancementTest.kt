@@ -17,14 +17,31 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.BufferedInputStream
 import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
+import java.io.Closeable
+import java.io.File
 import java.io.IOException
 import java.io.StringReader
+import java.net.Inet4Address
+import java.net.InetSocketAddress
+import java.net.NetworkInterface
+import java.net.Proxy
+import java.net.ServerSocket
+import java.net.Socket
 import java.net.SocketTimeoutException
+import java.security.KeyStore
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLServerSocket
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509TrustManager
 
 /**
  * v0.0.15 Answer Enhancement (AI-105..AI-113) regression coverage.
@@ -716,7 +733,7 @@ class AnswerEnhancementTest {
     // ------------------------------------------------------------------
 
     @Test
-    fun lanEndpointPolicyOnlyAllowsExplicitPrivateCleartext() {
+    fun lanEndpointPolicyAllowsLanHttpsAndVerifiedLocalCleartextOnly() {
         assertTrue(isPrivateLanHost("localhost"))
         assertTrue(isPrivateLanHost("127.0.0.1"))
         assertTrue(isPrivateLanHost("10.1.2.3"))
@@ -728,19 +745,69 @@ class AnswerEnhancementTest {
         assertFalse(isPrivateLanHost("172.32.0.1"))
         assertFalse(isPrivateLanHost("api.example.com"))
 
+        // The only cleartext hosts allowed by network_security_config.xml.
+        assertTrue(isVerifiedLocalCleartextHost("localhost"))
+        assertTrue(isVerifiedLocalCleartextHost("127.0.0.1"))
+        assertTrue(isVerifiedLocalCleartextHost("10.0.2.2"))
+        assertFalse(isVerifiedLocalCleartextHost("127.0.0.2"))
+        assertFalse(isVerifiedLocalCleartextHost("10.1.2.3"))
+        assertFalse(isVerifiedLocalCleartextHost("192.168.1.20"))
+        assertTrue(isVerifiedLocalCleartextUrl("http://localhost:11434"))
+        assertTrue(isVerifiedLocalCleartextUrl("http://127.0.0.1:11434"))
+        assertTrue(isVerifiedLocalCleartextUrl("http://10.0.2.2:8080"))
+        assertFalse(isVerifiedLocalCleartextUrl("https://127.0.0.1:11434"))
+        assertTrue(isBlockedCleartextUrl("http://192.168.1.20:11434"))
+        assertTrue(isBlockedCleartextUrl("http://10.1.2.3:11434"))
+        assertTrue(isBlockedCleartextUrl("http://8.8.8.8:11434"))
+        assertFalse(isBlockedCleartextUrl("http://localhost:11434"))
+
+        assertTrue(isExplicitLanEndpointAllowed("https://192.168.1.20:11434"))
+        assertTrue(isExplicitLanEndpointAllowed("https://ollama-box.local:8443"))
+        assertTrue(isExplicitLanEndpointAllowed("http://localhost:11434"))
+        assertTrue(isExplicitLanEndpointAllowed("http://127.0.0.1:11434"))
+        assertTrue(isExplicitLanEndpointAllowed("http://10.0.2.2:8080"))
+        assertFalse(isExplicitLanEndpointAllowed("http://192.168.1.20:11434"))
+        assertFalse(isExplicitLanEndpointAllowed("http://10.1.2.3:11434"))
+        assertFalse(isExplicitLanEndpointAllowed("http://127.0.0.2:11434"))
+        assertFalse(isExplicitLanEndpointAllowed("https://api.example.invalid/v1"))
+
+        val genericLanCleartext = assertThrows(IllegalArgumentException::class.java) {
+            normalizeChatCompletionsUrl("http://192.168.1.20:11434", allowLanCleartext = true)
+        }
+        assertTrue(genericLanCleartext.message.orEmpty().contains("HTTPS"))
+        assertTrue(genericLanCleartext.message.orEmpty().contains("127.0.0.1"))
         assertThrows(IllegalArgumentException::class.java) {
-            normalizeChatCompletionsUrl("http://192.168.1.20:11434")
+            normalizeChatCompletionsUrl("http://10.0.0.8:8000", allowLanCleartext = true)
         }
         assertThrows(IllegalArgumentException::class.java) {
             normalizeChatCompletionsUrl("http://8.8.8.8:11434", allowLanCleartext = true)
         }
+        assertThrows(IllegalArgumentException::class.java) {
+            normalizeChatCompletionsUrl("https://api.example.invalid/v1", allowLanCleartext = true)
+        }
         assertEquals(
-            "http://192.168.1.20:11434/v1/chat/completions",
-            normalizeChatCompletionsUrl("http://192.168.1.20:11434", allowLanCleartext = true),
+            "http://localhost:11434/v1/chat/completions",
+            normalizeChatCompletionsUrl("http://localhost:11434", allowLanCleartext = true),
+        )
+        assertEquals(
+            "http://127.0.0.1:11434/v1/chat/completions",
+            normalizeChatCompletionsUrl("http://127.0.0.1:11434", allowLanCleartext = true),
+        )
+        assertEquals(
+            "http://10.0.2.2:8080/v1/chat/completions",
+            normalizeChatCompletionsUrl("http://10.0.2.2:8080", allowLanCleartext = true),
+        )
+        assertEquals(
+            "https://192.168.1.20:11434/v1/chat/completions",
+            normalizeChatCompletionsUrl("https://192.168.1.20:11434", allowLanCleartext = true),
+        )
+        assertEquals(
+            "https://ollama-box.local/v1/chat/completions",
+            normalizeChatCompletionsUrl("https://ollama-box.local/v1", allowLanCleartext = true),
         )
         assertEquals(
             "https://lan.example.invalid/v1/chat/completions",
-            normalizeChatCompletionsUrl("https://lan.example.invalid/v1", allowLanCleartext = true),
+            normalizeChatCompletionsUrl("https://lan.example.invalid/v1"),
         )
         // Ordinary providers still require HTTPS.
         assertThrows(IllegalArgumentException::class.java) {
@@ -749,11 +816,11 @@ class AnswerEnhancementTest {
     }
 
     @Test
-    fun lanProfileUsesExplicitHttpWithoutSharingOtherProviderCredentials() {
+    fun lanProfileUsesExplicitHttpsOrLocalExceptionWithoutSharingOtherProviderCredentials() {
         val lan = customProfile(
             id = "lan-ollama",
             name = "LAN Ollama",
-            baseUrl = "http://192.168.1.20:11434",
+            baseUrl = "https://192.168.1.20:11434",
             apiKey = "",
             model = "qwen2.5:7b",
             lanApproval = true,
@@ -766,26 +833,57 @@ class AnswerEnhancementTest {
             activeCustomProviderId = lan.id,
         )
         val request = InterviewNetwork.buildRequest(credentials, "system", "question")
-        assertEquals("http://192.168.1.20:11434/v1/chat/completions", request.url.toString())
+        assertEquals("https://192.168.1.20:11434/v1/chat/completions", request.url.toString())
         assertNull(request.header("Authorization"))
         assertEquals("qwen2.5:7b", requestBodyJson(request).getString("model"))
         assertFalse(request.toString().contains("synthetic-cloud-secret"))
         assertFalse(requestBodyJson(request).toString().contains("synthetic-cloud-secret"))
 
         val modelsRequest = LanEndpointTester.buildModelsRequest(lan)
-        assertEquals("http://192.168.1.20:11434/v1/models", modelsRequest.url.toString())
+        assertEquals("https://192.168.1.20:11434/v1/models", modelsRequest.url.toString())
         assertNull(modelsRequest.header("Authorization"))
         val generationRequest = LanEndpointTester.buildGenerationRequest(lan)
-        assertEquals("http://192.168.1.20:11434/v1/chat/completions", generationRequest.url.toString())
+        assertEquals("https://192.168.1.20:11434/v1/chat/completions", generationRequest.url.toString())
         assertNull(generationRequest.header("Authorization"))
         assertFalse(generationRequest.toString().contains("synthetic-cloud-secret"))
 
-        // Round-trip keeps explicit LAN approval and engine type.
+        // Verified local cleartext exception (for example adb reverse) is accepted.
+        val localHttp = customProfile(
+            id = "local-http",
+            name = "Local Ollama",
+            baseUrl = "http://127.0.0.1:11434",
+            apiKey = "synthetic-loopback-key",
+            model = "qwen2.5:7b",
+            lanApproval = true,
+            lanEngine = LanEngine.OLLAMA.wire,
+        )
+        val localRequest = InterviewNetwork.buildRequest(credentialsWithCustom(localHttp), "system", "question")
+        assertEquals("http://127.0.0.1:11434/v1/chat/completions", localRequest.url.toString())
+        assertEquals("Bearer synthetic-loopback-key", localRequest.header("Authorization"))
+        assertFalse(localRequest.toString().contains("synthetic-cloud-secret"))
+        val keylessLocal = localHttp.copy(apiKey = "")
+        assertNull(InterviewNetwork.buildRequest(credentialsWithCustom(keylessLocal), "system", "question").header("Authorization"))
+        assertEquals("http://127.0.0.1:11434/v1/models", LanEndpointTester.buildModelsRequest(localHttp).url.toString())
+        assertEquals("Bearer synthetic-loopback-key", LanEndpointTester.buildModelsRequest(localHttp).header("Authorization"))
+
+        // General LAN cleartext is rejected before any request can be built or sent.
+        val blockedLanHttp = lan.copy(baseUrl = "http://192.168.1.20:11434", lanEngine = LanEngine.OLLAMA.wire)
+        assertThrows(IllegalArgumentException::class.java) {
+            InterviewNetwork.buildRequest(credentialsWithCustom(blockedLanHttp), "system", "question")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            LanEndpointTester.buildModelsRequest(blockedLanHttp)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            LanEndpointTester.buildGenerationRequest(blockedLanHttp)
+        }
+
+        // Round-trip keeps explicit LAN approval, engine type and HTTPS URL.
         val loaded = credentialsFromJson(credentialsToJson(credentials))
         val loadedLan = loaded.providers.single { it.id == lan.id }
         assertTrue(loadedLan.lanExplicitApproval)
         assertEquals(LanEngine.OLLAMA.wire, loadedLan.lanEngine)
-        assertEquals("http://192.168.1.20:11434", loadedLan.baseUrl)
+        assertEquals("https://192.168.1.20:11434", loadedLan.baseUrl)
     }
 
     @Test
@@ -793,7 +891,7 @@ class AnswerEnhancementTest {
         val profile = customProfile(
             id = "lan-vllm",
             name = "LAN vLLM",
-            baseUrl = "http://10.0.0.8:8000",
+            baseUrl = "https://10.0.0.8:8000",
             apiKey = "synthetic-lan-key",
             model = "local-model",
             lanApproval = true,
@@ -840,6 +938,295 @@ class AnswerEnhancementTest {
         val blocked = LanEndpointTester.checkConnection(notApproved, okClient)
         assertFalse(blocked.ok)
         assertEquals(LanCheckError.INVALID_CONFIGURATION, blocked.error)
+
+        val genericLanHttp = profile.copy(baseUrl = "http://10.0.0.8:8000")
+        val httpBlocked = LanEndpointTester.checkConnection(genericLanHttp, okClient)
+        assertFalse(httpBlocked.ok)
+        assertEquals(LanCheckError.INVALID_CONFIGURATION, httpBlocked.error)
+        assertFalse(httpBlocked.message.contains("synthetic-lan-key"))
+
+        val publicHttpsWithApproval = profile.copy(baseUrl = "https://api.example.invalid/v1")
+        assertEquals(
+            LanCheckError.INVALID_CONFIGURATION,
+            LanEndpointTester.testGeneration(publicHttpsWithApproval, okClient).error,
+        )
+    }
+
+    @Test
+    fun verifiedLocalCleartextEndpointPerformsRealHttpModelsAndGenerationRequests() {
+        val seen = Collections.synchronizedList(mutableListOf<String>())
+        val listener = ServerSocket().apply { bind(InetSocketAddress("127.0.0.1", 0)) }
+        val server = TinyHttpServer(listener, seen) { _, path ->
+            if (path == "/v1/models") {
+                """{"data":[{"id":"local-model"},{"id":"local-model-2"}]}"""
+            } else {
+                """{"choices":[{"message":{"role":"assistant","content":"OK local"}}]}"""
+            }
+        }
+        try {
+            val port = server.localPort
+            val profile = customProfile(
+                id = "local-http",
+                name = "Loopback Ollama",
+                baseUrl = "http://127.0.0.1:$port",
+                apiKey = "",
+                model = "local-model",
+                lanApproval = true,
+                lanEngine = LanEngine.OLLAMA.wire,
+            )
+            assertTrue(isExplicitLanEndpointAllowed(profile.baseUrl))
+            val client = OkHttpClient.Builder().proxy(Proxy.NO_PROXY).build()
+
+            val connection = LanEndpointTester.checkConnection(profile, client)
+            assertTrue(connection.message, connection.ok)
+            assertEquals(listOf("local-model", "local-model-2"), connection.discoveredModels)
+            val generation = LanEndpointTester.testGeneration(profile, client)
+            assertTrue(generation.message, generation.ok)
+            assertEquals("OK local", generation.sampleText)
+
+            assertEquals(2, seen.size)
+            val modelsRequest = seen.single { it.startsWith("GET /v1/models") }
+            assertTrue(modelsRequest, modelsRequest.contains("auth= body="))
+            val generationRequest = seen.single { it.startsWith("POST /v1/chat/completions") }
+            assertTrue(generationRequest, generationRequest.contains("auth= body="))
+            assertTrue(generationRequest, generationRequest.contains("Reply with OK."))
+            assertTrue(generationRequest, generationRequest.contains("local-model"))
+
+            // Local endpoints may still use a private API key; it is sent only to this loopback host.
+            val keyed = profile.copy(apiKey = "synthetic-local-key")
+            val keyedRequest = LanEndpointTester.buildModelsRequest(keyed)
+            assertEquals("Bearer synthetic-local-key", keyedRequest.header("Authorization"))
+            assertEquals("http://127.0.0.1:$port/v1/models", keyedRequest.url.toString())
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun explicitlyApprovedLanHttpsEndpointPerformsRealTlsModelsAndGenerationRequests() {
+        val lanHost = findSiteLocalLanIpv4() ?: "127.0.0.1"
+        assertTrue(isPrivateLanHost(lanHost))
+        val sans = listOf("ip:$lanHost", "ip:127.0.0.1", "dns:localhost").distinct().joinToString(",")
+        val keyStoreFile = generateEphemeralTestKeystore(lanHost, sans)
+        val password = "ai112testpass".toCharArray()
+        val keyStore = KeyStore.getInstance("PKCS12").apply {
+            keyStoreFile.inputStream().use { load(it, password) }
+        }
+        val keyManagers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
+            .apply { init(keyStore, password) }.keyManagers
+        val trustManagers = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+            .apply { init(keyStore) }.trustManagers
+        val sslContext = SSLContext.getInstance("TLS").apply { init(keyManagers, trustManagers, null) }
+        val seen = Collections.synchronizedList(mutableListOf<String>())
+        val listener = sslContext.serverSocketFactory.createServerSocket() as SSLServerSocket
+        listener.bind(InetSocketAddress(lanHost, 0))
+        val server = TinyHttpServer(listener, seen) { _, path ->
+            if (path == "/v1/models") {
+                """{"data":[{"id":"local-model"}]}"""
+            } else {
+                """{"choices":[{"message":{"role":"assistant","content":"OK LAN TLS"}}]}"""
+            }
+        }
+        try {
+            val port = server.localPort
+            val profile = customProfile(
+                id = "lan-https",
+                name = "LAN vLLM HTTPS",
+                baseUrl = "https://$lanHost:$port",
+                apiKey = "synthetic-lan-key",
+                model = "local-model",
+                lanApproval = true,
+                lanEngine = LanEngine.VLLM.wire,
+            )
+            assertTrue(isExplicitLanEndpointAllowed(profile.baseUrl))
+            val x509 = trustManagers.filterIsInstance<X509TrustManager>().first()
+            val client = OkHttpClient.Builder()
+                .proxy(Proxy.NO_PROXY)
+                .sslSocketFactory(sslContext.socketFactory, x509)
+                .build()
+
+            val connection = LanEndpointTester.checkConnection(profile, client)
+            assertTrue(connection.message, connection.ok)
+            assertEquals(listOf("local-model"), connection.discoveredModels)
+            val generation = LanEndpointTester.testGeneration(profile, client)
+            assertTrue(generation.message, generation.ok)
+            assertEquals("OK LAN TLS", generation.sampleText)
+
+            assertEquals(2, seen.size)
+            seen.forEach { line ->
+                assertTrue(line, line.contains("cipher=TLS"))
+                assertTrue(line, line.contains("protocol=TLS"))
+            }
+            val modelsRequest = seen.single { it.startsWith("GET /v1/models") }
+            assertTrue(modelsRequest, modelsRequest.contains("auth=Bearer synthetic-lan-key"))
+            val generationRequest = seen.single { it.startsWith("POST /v1/chat/completions") }
+            assertTrue(generationRequest, generationRequest.contains("auth=Bearer synthetic-lan-key"))
+            assertTrue(generationRequest, generationRequest.contains("Reply with OK."))
+            assertTrue(generationRequest, generationRequest.contains("local-model"))
+        } finally {
+            server.close()
+            keyStoreFile.delete()
+        }
+    }
+
+    private class TinyHttpServer(
+        private val serverSocket: ServerSocket,
+        private val seen: MutableList<String>,
+        private val payload: (String, String) -> String,
+    ) : Closeable {
+        val localPort: Int get() = serverSocket.localPort
+        private val thread = Thread({ serve() }, "ai112-test-http-server").apply {
+            isDaemon = true
+            start()
+        }
+
+        private fun serve() {
+            while (!serverSocket.isClosed) {
+                val socket = try {
+                    serverSocket.accept()
+                } catch (_: IOException) {
+                    break
+                }
+                try {
+                    handle(socket)
+                } catch (_: IOException) {
+                    // The test asserts the recorded requests below; a dropped test socket fails there.
+                } finally {
+                    runCatching { socket.close() }
+                }
+            }
+        }
+
+        private fun handle(socket: Socket) {
+            socket.soTimeout = 15_000
+            val input = BufferedInputStream(socket.getInputStream())
+            val requestLine = readLine(input) ?: return
+            val headers = LinkedHashMap<String, String>()
+            while (true) {
+                val line = readLine(input) ?: return
+                if (line.isEmpty()) break
+                val colon = line.indexOf(':')
+                if (colon > 0) {
+                    headers[line.substring(0, colon).trim().lowercase()] =
+                        line.substring(colon + 1).trim()
+                }
+            }
+            val parts = requestLine.split(' ')
+            if (parts.size < 2) return
+            val method = parts[0]
+            val path = parts[1].substringBefore('?')
+            val length = headers["content-length"]?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+            val bodyBytes = ByteArray(length)
+            var offset = 0
+            while (offset < length) {
+                val count = input.read(bodyBytes, offset, length - offset)
+                if (count < 0) break
+                offset += count
+            }
+            val body = String(bodyBytes, 0, offset, Charsets.UTF_8)
+            val auth = headers["authorization"].orEmpty()
+            val sslSocket = socket as? SSLSocket
+            val session = sslSocket?.session
+            val tlsInfo = if (sslSocket != null) {
+                " cipher=${session?.cipherSuite.orEmpty()} protocol=${session?.protocol.orEmpty()}"
+            } else {
+                ""
+            }
+            seen += "$method $path auth=$auth$tlsInfo body=$body"
+            val response = payload(method, path).toByteArray(Charsets.UTF_8)
+            val headerText = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" +
+                "Content-Length: ${response.size}\r\nConnection: close\r\n\r\n"
+            val output = socket.getOutputStream()
+            output.write(headerText.toByteArray(Charsets.US_ASCII))
+            output.write(response)
+            output.flush()
+        }
+
+        private fun readLine(input: BufferedInputStream): String? {
+            val out = ByteArrayOutputStream()
+            while (true) {
+                val byte = input.read()
+                if (byte < 0) {
+                    return if (out.size() == 0) null else String(out.toByteArray(), Charsets.UTF_8)
+                }
+                if (byte == '\n'.code) {
+                    val bytes = out.toByteArray()
+                    val length = if (bytes.isNotEmpty() && bytes.last() == '\r'.code.toByte()) {
+                        bytes.size - 1
+                    } else {
+                        bytes.size
+                    }
+                    return String(bytes, 0, length, Charsets.UTF_8)
+                }
+                out.write(byte)
+            }
+        }
+
+        override fun close() {
+            runCatching { serverSocket.close() }
+            runCatching { thread.join(1_000) }
+        }
+    }
+
+    private fun findSiteLocalLanIpv4(): String? {
+        val interfaces = runCatching {
+            Collections.list(NetworkInterface.getNetworkInterfaces())
+        }.getOrNull().orEmpty()
+        val addresses = interfaces.flatMap { Collections.list(it.inetAddresses) }
+            .filterIsInstance<Inet4Address>()
+            .filter { it.isSiteLocalAddress && !it.isLoopbackAddress }
+        return (addresses.firstOrNull { it.hostAddress?.startsWith("192.168.") == true } ?: addresses.firstOrNull())
+            ?.hostAddress
+    }
+
+    private fun findKeytool(): File {
+        val candidates = buildList {
+            val javaHome = System.getProperty("java.home").orEmpty()
+            if (javaHome.isNotBlank()) {
+                add(File(javaHome, "bin/keytool.exe"))
+                add(File(javaHome, "bin/keytool"))
+                add(File(javaHome, "../bin/keytool.exe"))
+                add(File(javaHome, "../bin/keytool"))
+            }
+            System.getenv("JAVA_HOME")?.takeIf(String::isNotBlank)?.let { javaHomeEnv ->
+                add(File(javaHomeEnv, "bin/keytool.exe"))
+                add(File(javaHomeEnv, "bin/keytool"))
+            }
+        }
+        return candidates.firstOrNull(File::isFile)
+            ?: error("keytool not found; real TLS transport test cannot run in this environment")
+    }
+
+    private fun generateEphemeralTestKeystore(commonName: String, sans: String): File {
+        val file = File.createTempFile("ai112-test-", ".p12")
+        file.delete()
+        file.deleteOnExit()
+        val command = listOf(
+            findKeytool().absolutePath,
+            "-genkeypair",
+            "-alias", "ai112-test",
+            "-keyalg", "RSA",
+            "-keysize", "2048",
+            "-validity", "2",
+            "-dname", "CN=$commonName",
+            "-ext", "SAN=$sans",
+            "-storetype", "PKCS12",
+            "-keystore", file.absolutePath,
+            "-storepass", "ai112testpass",
+            "-keypass", "ai112testpass",
+            "-noprompt",
+        )
+        val process = ProcessBuilder(command).redirectErrorStream(true).start()
+        val output = process.inputStream.bufferedReader().use { it.readText() }
+        val finished = process.waitFor(45, TimeUnit.SECONDS)
+        if (!finished) {
+            process.destroyForcibly()
+            error("keytool timed out while creating ephemeral test certificate")
+        }
+        check(process.exitValue() == 0) {
+            "keytool failed with exit code ${process.exitValue()}: $output"
+        }
+        return file
     }
 
     // ------------------------------------------------------------------
@@ -891,7 +1278,7 @@ class AnswerEnhancementTest {
         val lan = customProfile(
             id = "lan-migrate",
             name = "LAN Migrate",
-            baseUrl = "http://192.168.1.50:11434",
+            baseUrl = "https://192.168.1.50:11434",
             apiKey = "synthetic-lan-secret",
             model = "qwen2.5:7b",
             lanApproval = true,
@@ -935,8 +1322,27 @@ class AnswerEnhancementTest {
         assertEquals("", stripped.providers.single().apiKey)
         assertTrue(stripped.providers.single().lanExplicitApproval)
         validateImportedCredentials(original)
+        validateImportedCredentials(
+            original.copy(providers = listOf(lan.copy(baseUrl = "http://127.0.0.1:11434"))),
+        )
+        validateImportedCredentials(
+            original.copy(providers = listOf(lan.copy(baseUrl = "http://localhost:11434"))),
+        )
+        validateImportedCredentials(
+            original.copy(providers = listOf(lan.copy(baseUrl = "https://ollama-box.local"))),
+        )
+        assertThrows(ConfigMigrationException::class.java) {
+            validateImportedCredentials(
+                original.copy(providers = listOf(lan.copy(baseUrl = "http://192.168.1.50:11434"))),
+            )
+        }
         assertThrows(ConfigMigrationException::class.java) {
             validateImportedCredentials(original.copy(providers = listOf(lan.copy(baseUrl = "http://8.8.8.8:11434"))))
+        }
+        assertThrows(ConfigMigrationException::class.java) {
+            validateImportedCredentials(
+                original.copy(providers = listOf(lan.copy(baseUrl = "https://api.example.com/v1"))),
+            )
         }
         assertThrows(ConfigMigrationException::class.java) {
             validateImportedCredentials(original.copy(providers = listOf(lan.copy(protocol = ProviderProtocol.ANTHROPIC_MESSAGES))))
@@ -955,7 +1361,13 @@ class AnswerEnhancementTest {
         assertTrue(xml.contains("<domain includeSubdomains=\"false\">localhost</domain>"))
         assertTrue(xml.contains("<domain includeSubdomains=\"false\">127.0.0.1</domain>"))
         assertTrue(xml.contains("<domain includeSubdomains=\"false\">10.0.2.2</domain>"))
-        assertFalse(xml.substringBefore("<domain-config").contains("cleartextTrafficPermitted=\"true\""))
+        val allowedDomains = Regex("<domain[^>]*>([^<]+)</domain>").findAll(xml)
+            .map { it.groupValues[1].trim() }.toList()
+        assertEquals(listOf("localhost", "127.0.0.1", "10.0.2.2"), allowedDomains)
+        assertFalse(xml.contains("cleartextTrafficPermitted=\"true\"", ignoreCase = true) &&
+            xml.substringBefore("<domain-config").contains("cleartextTrafficPermitted=\"true\""))
+        assertFalse(xml.contains("192.168"))
+        assertFalse(xml.contains("10.0.0"))
     }
 
     @Test
@@ -983,14 +1395,20 @@ class AnswerEnhancementTest {
             "ui_b_model_fallback_title",
             "ui_b_model_fallback_toggle",
             "ui_b_model_lan_title",
+            "ui_b_model_lan_note",
+            "ui_b_model_lan_transport_https",
+            "ui_b_model_lan_transport_local_http",
+            "ui_b_model_lan_transport_blocked",
             "ui_b_model_usage_title",
             "ui_b_model_usage_unknown_price",
             "ui_b_model_usage_currency_source",
             "editor_lan_approval",
             "editor_lan_engine",
+            "editor_lan_hint",
             "editor_lan_check_connection",
             "editor_lan_test_generation",
             "error_invalid_lan_endpoint",
+            "error_lan_http_blocked",
         )
         enhancementKeys.forEach { key ->
             assertTrue("en strings missing $key", key in enKeys)
@@ -1003,13 +1421,13 @@ class AnswerEnhancementTest {
         val zhReadme = readme("README.md")
         val enReadme = readme("README.en.md")
         val privacy = readme("PRIVACY.md")
-        listOf("0.0.15", "AI-105", "AI-113", "Ollama", "vLLM", "费用", "隐私", "限制").forEach { marker ->
+        listOf("0.0.15", "AI-105", "AI-113", "Ollama", "vLLM", "HTTPS", "127.0.0.1", "阻止保存", "费用", "隐私", "限制").forEach { marker ->
             assertTrue("README.md missing $marker", zhReadme.contains(marker))
         }
-        listOf("0.0.15", "AI-105", "AI-113", "Ollama", "vLLM", "cost", "Privacy", "Limitations").forEach { marker ->
+        listOf("0.0.15", "AI-105", "AI-113", "Ollama", "vLLM", "HTTPS", "127.0.0.1", "prevents saving", "cost", "Privacy", "Limitations").forEach { marker ->
             assertTrue("README.en.md missing $marker", enReadme.contains(marker))
         }
-        listOf("USD", "2,000", "cleartext", "fallback", "inventing").forEach { marker ->
+        listOf("USD", "2,000", "cleartext", "HTTPS", "127.0.0.1", "prevents saving", "fallback", "inventing").forEach { marker ->
             assertTrue("PRIVACY.md missing $marker", privacy.contains(marker))
         }
 
@@ -1022,5 +1440,11 @@ class AnswerEnhancementTest {
         assertTrue(Regex("heightIn\\(min = 48\\.dp\\)").findAll(screen).count() >= 15)
         assertTrue(screen.contains("AnswerScene.configurable.forEach"))
         assertTrue(screen.contains("verticalScroll(rememberScrollState())"))
+        // AI-112 configuration blocking and Compose previews for key endpoint states.
+        assertTrue(screen.contains("enabled = lanPolicyErrorRes == null"))
+        assertTrue(screen.contains("error_lan_http_blocked"))
+        assertTrue(screen.contains("isBlockedCleartextUrl"))
+        assertTrue(Regex("@Preview\\(").findAll(screen).count() >= 3)
+        assertTrue(Regex("@Preview\\(name = \"AI-112").findAll(screen).count() >= 3)
     }
 }

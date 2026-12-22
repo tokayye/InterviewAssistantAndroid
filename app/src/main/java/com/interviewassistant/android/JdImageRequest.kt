@@ -38,7 +38,7 @@ internal object JdAiNetwork {
         val request = Request.Builder()
         val body = when (provider.protocol) {
             ProviderProtocol.OPENAI_COMPATIBLE -> {
-                request.url(normalizeChatCompletionsUrl(provider.baseUrl))
+                request.url(normalizeChatCompletionsUrl(provider.baseUrl, provider.allowLanCleartext))
                     .header("Authorization", "Bearer ${provider.apiKey}")
                 val parts = JSONArray().put(JSONObject().put("type", "text").put("text", prompt))
                 images.forEach { image ->

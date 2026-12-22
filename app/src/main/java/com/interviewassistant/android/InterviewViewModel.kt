@@ -1666,8 +1666,9 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             }
             if (profile.lanExplicitApproval) {
                 check(profile.protocol == ProviderProtocol.OPENAI_COMPATIBLE) { "仅 OpenAI 兼容端点可启用局域网显式批准" }
-                val uri = runCatching { java.net.URI(profile.baseUrl.trim()) }.getOrNull()
-                check(uri != null && isPrivateLanHost(uri.host.orEmpty())) { "局域网端点仅限私有或本地地址" }
+                check(isExplicitLanEndpointAllowed(profile.baseUrl)) {
+                    "局域网 Ollama/vLLM 端点需使用私有/本地 HTTPS，或已验证本地例外（localhost、127.0.0.1、10.0.2.2）的明文 HTTP"
+                }
             }
             when (profile.protocol) {
                 ProviderProtocol.OPENAI_COMPATIBLE ->

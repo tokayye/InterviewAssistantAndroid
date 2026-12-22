@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- AI-112: cleartext HTTP is denied app-wide by default. Only explicitly approved
-         loopback/emulator endpoints are reachable over HTTP; LAN Ollama/vLLM endpoints should
-         use HTTPS or a loopback tunnel (for example `adb reverse`). -->
+    <!-- AI-112: cleartext HTTP is denied app-wide by default. The only cleartext
+         exceptions are the verified local hosts below (localhost, 127.0.0.1 and the
+         emulator host bridge 10.0.2.2, for example via `adb reverse`). Ollama/vLLM
+         LAN endpoints on private IPs are accepted only over HTTPS with a trusted
+         certificate; the provider editor blocks general LAN HTTP before saving. -->
     <base-config cleartextTrafficPermitted="false" />
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">localhost</domain>

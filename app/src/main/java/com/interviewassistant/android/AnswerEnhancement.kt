@@ -175,8 +175,16 @@ internal enum class LanEngine(val wire: String) {
     }
 }
 
+internal val VERIFIED_LOCAL_CLEARTEXT_HOSTS: Set<String> = setOf("localhost", "127.0.0.1", "10.0.2.2")
+
+internal fun normalizeHostForPolicy(host: String): String =
+    host.trim().trim('[', ']').lowercase(Locale.US)
+
+internal fun isVerifiedLocalCleartextHost(host: String): Boolean =
+    normalizeHostForPolicy(host) in VERIFIED_LOCAL_CLEARTEXT_HOSTS
+
 internal fun isPrivateLanHost(host: String): Boolean {
-    val normalized = host.trim().trim('[', ']').lowercase(Locale.US)
+    val normalized = normalizeHostForPolicy(host)
     if (normalized.isEmpty()) return false
     if (normalized == "localhost" || normalized == "::1" || normalized == "0:0:0:0:0:0:0:1") return true
     if (normalized.endsWith(".local")) return true
@@ -196,14 +204,49 @@ internal fun isPrivateLanHost(host: String): Boolean {
     return !normalized.contains('.') && !normalized.contains(':') && normalized.all { it.isLetterOrDigit() || it == '-' }
 }
 
+/**
+ * Whether an explicitly approved private/local endpoint is reachable under the app's actual
+ * network security policy: HTTPS with a system-trusted certificate, or cleartext HTTP only for
+ * the verified local exceptions allowed in network_security_config.xml (localhost, 127.0.0.1,
+ * 10.0.2.2). General LAN cleartext such as http://192.168.x.x is never accepted.
+ */
+internal fun isExplicitLanEndpointAllowed(baseUrl: String): Boolean {
+    val uri = runCatching { URI(baseUrl.trim()) }.getOrNull() ?: return false
+    val host = uri.host.orEmpty()
+    if (host.isBlank()) return false
+    return when (uri.scheme?.lowercase(Locale.US)) {
+        "https" -> isPrivateLanHost(host)
+        "http" -> isPrivateLanHost(host) && isVerifiedLocalCleartextHost(host)
+        else -> false
+    }
+}
+
+internal fun isVerifiedLocalCleartextUrl(baseUrl: String): Boolean {
+    val uri = runCatching { URI(baseUrl.trim()) }.getOrNull() ?: return false
+    return uri.scheme.equals("http", true) && isVerifiedLocalCleartextHost(uri.host.orEmpty())
+}
+
+/** Any cleartext URL that Android's network security config will block (not a local exception). */
+internal fun isBlockedCleartextUrl(baseUrl: String): Boolean {
+    val uri = runCatching { URI(baseUrl.trim()) }.getOrNull() ?: return false
+    return uri.scheme.equals("http", true) && !isVerifiedLocalCleartextHost(uri.host.orEmpty())
+}
+
 internal fun normalizeChatCompletionsUrl(baseUrl: String, allowLanCleartext: Boolean = false): String {
     val uri = runCatching { URI(baseUrl.trim()) }.getOrElse { throw IllegalArgumentException("Base URL 格式无效") }
     val scheme = uri.scheme?.lowercase(Locale.US)
     val host = uri.host.orEmpty()
+    require(!allowLanCleartext || isPrivateLanHost(host)) {
+        "显式局域网批准仅支持私有或本地主机（HTTPS，或已验证本地例外的明文 HTTP）"
+    }
     val allowedScheme = scheme == "https" ||
-        (scheme == "http" && allowLanCleartext && isPrivateLanHost(host))
+        (scheme == "http" && allowLanCleartext && isVerifiedLocalCleartextHost(host))
     require(allowedScheme && host.isNotBlank()) {
-        "Base URL 必须是有效的 HTTPS 地址；局域网 Ollama/vLLM 的明文 HTTP 需显式批准且仅限私有或本地地址"
+        if (scheme == "http") {
+            "Android 网络策略禁止通用局域网或公网明文 HTTP；请改用 HTTPS，或仅使用已验证本地例外（localhost、127.0.0.1、10.0.2.2）"
+        } else {
+            "Base URL 必须是有效的 HTTPS 地址；局域网 Ollama/vLLM 端点需显式批准，明文 HTTP 仅支持已验证本地例外（localhost、127.0.0.1、10.0.2.2）"
+        }
     }
     require(uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null) { "Base URL 不能包含账号、查询参数或片段" }
     val path = uri.path.orEmpty().trimEnd('/')
@@ -293,7 +336,7 @@ internal object LanEndpointTester {
         return when {
             lower.contains("cleartext") || error is javax.net.ssl.SSLException && lower.contains("cleartext") -> LanCheckResult(
                 ok = false,
-                message = "$prefix：系统网络策略拦截了明文 HTTP，请使用显式局域网配置或 HTTPS",
+                message = "$prefix：系统网络策略拦截了明文 HTTP；请使用 HTTPS 或已验证本地例外（localhost、127.0.0.1、10.0.2.2）",
                 error = LanCheckError.CLEARTEXT_BLOCKED,
             )
             error is java.net.SocketTimeoutException || lower.contains("timeout") -> LanCheckResult(
@@ -311,7 +354,7 @@ internal object LanEndpointTester {
 
     private fun requireExplicitLan(profile: ProviderProfile): LanCheckResult? {
         if (!profile.lanExplicitApproval) {
-            return LanCheckResult(false, "请先显式批准该局域网端点，再验证连接", LanCheckError.INVALID_CONFIGURATION)
+            return LanCheckResult(false, "请先显式批准该局域网 Ollama/vLLM 端点，再验证连接", LanCheckError.INVALID_CONFIGURATION)
         }
         return runCatching { normalizeChatCompletionsUrl(profile.baseUrl, allowLanCleartext = true) }.fold(
             onSuccess = { null },

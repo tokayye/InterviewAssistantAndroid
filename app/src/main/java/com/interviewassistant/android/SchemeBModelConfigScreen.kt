@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import java.net.URI
 import java.util.UUID
@@ -599,7 +600,16 @@ internal fun SchemeBModelConfigScreen(
                                             color = palette.inkPrimary,
                                         )
                                         Text(
-                                            text = "${profile.baseUrl} · ${profile.lanEngine.ifBlank { LanEngine.OLLAMA.wire }}",
+                                            text = "${profile.baseUrl} · ${profile.lanEngine.ifBlank { LanEngine.OLLAMA.wire }} · ${
+                                                when {
+                                                    isVerifiedLocalCleartextUrl(profile.baseUrl) ->
+                                                        stringResource(R.string.ui_b_model_lan_transport_local_http)
+                                                    isExplicitLanEndpointAllowed(profile.baseUrl) ->
+                                                        stringResource(R.string.ui_b_model_lan_transport_https)
+                                                    else ->
+                                                        stringResource(R.string.ui_b_model_lan_transport_blocked)
+                                                }
+                                            }",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = palette.inkSecondary,
                                         )
@@ -611,13 +621,15 @@ internal fun SchemeBModelConfigScreen(
                                             SchemeBSecondaryButton(
                                                 text = if (busy) stringResource(R.string.editor_lan_testing)
                                                 else stringResource(R.string.ui_b_model_lan_check),
-                                                enabled = lanBusyProvider == null,
+                                                enabled = lanBusyProvider == null &&
+                                                    isExplicitLanEndpointAllowed(profile.baseUrl),
                                                 irisTint = true,
                                                 onClick = { runLanCheck(profile, generation = false) },
                                             )
                                             SchemeBSecondaryButton(
                                                 text = stringResource(R.string.ui_b_model_lan_generate),
-                                                enabled = lanBusyProvider == null,
+                                                enabled = lanBusyProvider == null &&
+                                                    isExplicitLanEndpointAllowed(profile.baseUrl),
                                                 onClick = { runLanCheck(profile, generation = true) },
                                             )
                                         }
@@ -2083,6 +2095,15 @@ private fun SchemeBProviderEditorDialog(
     var lanTesting by remember(profile.id) { mutableStateOf(false) }
     val context = LocalContext.current
     val lanScope = rememberCoroutineScope()
+    val lanPolicyErrorRes = when {
+        draft.protocol != ProviderProtocol.OPENAI_COMPATIBLE || draft.baseUrl.isBlank() -> null
+        isBlockedCleartextUrl(draft.baseUrl) -> R.string.error_lan_http_blocked
+        isVerifiedLocalCleartextUrl(draft.baseUrl) && !draft.lanExplicitApproval ->
+            R.string.error_invalid_lan_endpoint
+        draft.lanExplicitApproval && !isExplicitLanEndpointAllowed(draft.baseUrl) ->
+            R.string.error_invalid_lan_endpoint
+        else -> null
+    }
 
     fun runLanTest(generation: Boolean) {
         if (lanTesting) return
@@ -2229,6 +2250,13 @@ private fun SchemeBProviderEditorDialog(
                             modifier = Modifier.weight(1f),
                         )
                     }
+                    lanPolicyErrorRes?.let { messageRes ->
+                        Text(
+                            text = stringResource(messageRes),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.semanticDangerInk,
+                        )
+                    }
                     if (draft.lanExplicitApproval) {
                         Text(
                             text = stringResource(R.string.editor_lan_engine),
@@ -2292,6 +2320,7 @@ private fun SchemeBProviderEditorDialog(
         },
         confirmButton = {
             TextButton(
+                enabled = lanPolicyErrorRes == null,
                 modifier = Modifier.heightIn(min = 48.dp),
                 onClick = {
                     val selected = draft.selectedModel.trim()
@@ -2324,15 +2353,26 @@ private fun SchemeBProviderEditorDialog(
                     }.isSuccess
                     val lanProtocolInvalid = updated.lanExplicitApproval &&
                         updated.protocol != ProviderProtocol.OPENAI_COMPATIBLE
-                    val lanUrl = updated.baseUrl.trim().startsWith("http://", ignoreCase = true)
+                    val lanHttpBlocked = updated.protocol == ProviderProtocol.OPENAI_COMPATIBLE &&
+                        isBlockedCleartextUrl(updated.baseUrl)
+                    val lanCleartextNeedsApproval = updated.protocol == ProviderProtocol.OPENAI_COMPATIBLE &&
+                        isVerifiedLocalCleartextUrl(updated.baseUrl) && !updated.lanExplicitApproval
+                    val lanApprovalInvalid = updated.lanExplicitApproval &&
+                        (updated.protocol != ProviderProtocol.OPENAI_COMPATIBLE ||
+                            !isExplicitLanEndpointAllowed(updated.baseUrl))
                     val lanKeyOptional = updated.protocol == ProviderProtocol.OPENAI_COMPATIBLE &&
                         updated.lanExplicitApproval
-                    if (lanProtocolInvalid || !validUrl || updated.baseUrl.contains(QWEN_WORKSPACE_PLACEHOLDER, true) ||
+                    if (lanProtocolInvalid || lanHttpBlocked || lanCleartextNeedsApproval || lanApprovalInvalid ||
+                        !validUrl || updated.baseUrl.contains(QWEN_WORKSPACE_PLACEHOLDER, true) ||
                         schemeBProviderOrigin(updated.baseUrl)?.first == "api.example.com"
                     ) {
                         error = context.getString(
-                            if (lanProtocolInvalid || lanUrl || updated.lanExplicitApproval) R.string.error_invalid_lan_endpoint
-                            else R.string.error_invalid_https_base_url,
+                            when {
+                                lanHttpBlocked -> R.string.error_lan_http_blocked
+                                lanProtocolInvalid || lanCleartextNeedsApproval || lanApprovalInvalid ->
+                                    R.string.error_invalid_lan_endpoint
+                                else -> R.string.error_invalid_https_base_url
+                            },
                         )
                     } else if (updated.name.isBlank() || updated.selectedModel.isBlank() ||
                         (updated.apiKey.isBlank() && !lanKeyOptional)
@@ -2692,9 +2732,88 @@ private fun SchemeBModelPickerDialog(
 }
 
 private fun schemeBProviderOrigin(url: String): Pair<String, Int>? = runCatching { URI(url.trim()) }.getOrNull()
-    ?.takeIf { it.scheme.equals("https", true) || (it.scheme.equals("http", true) && isPrivateLanHost(it.host.orEmpty())) }
+    ?.takeIf {
+        it.scheme.equals("https", true) ||
+            (it.scheme.equals("http", true) && isExplicitLanEndpointAllowed(url))
+    }
     ?.let { uri ->
         uri.host?.lowercase()?.let {
             it to if (uri.port < 0) (if (uri.scheme.equals("https", true)) 443 else 80) else uri.port
         }
     }
+
+// ---------------------------------------------------------------------------
+// AI-112 Compose previews: key LAN endpoint configuration states (synthetic data only)
+// ---------------------------------------------------------------------------
+
+@Preview(name = "AI-112 LAN HTTPS approved", showBackground = true, widthDp = 360, heightDp = 720)
+@Composable
+private fun LanHttpsApprovedEditorPreview() {
+    SchemeBTheme {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            SchemeBProviderEditorDialog(
+                profile = ProviderProfile(
+                    id = "preview-lan-https",
+                    name = "LAN vLLM HTTPS",
+                    baseUrl = "https://192.168.1.20:8443",
+                    apiKey = "",
+                    models = listOf("qwen2.5-7b"),
+                    selectedModel = "qwen2.5-7b",
+                    lanExplicitApproval = true,
+                    lanEngine = LanEngine.VLLM.wire,
+                ),
+                includeVisionDeclaration = false,
+                onDismiss = {},
+                onSave = {},
+            )
+        }
+    }
+}
+
+@Preview(name = "AI-112 general LAN HTTP blocked", showBackground = true, widthDp = 320, heightDp = 720)
+@Composable
+private fun LanCleartextBlockedEditorPreview() {
+    SchemeBTheme {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            SchemeBProviderEditorDialog(
+                profile = ProviderProfile(
+                    id = "preview-lan-http-blocked",
+                    name = "LAN Ollama HTTP (blocked)",
+                    baseUrl = "http://192.168.1.20:11434",
+                    apiKey = "",
+                    models = listOf("qwen2.5:7b"),
+                    selectedModel = "qwen2.5:7b",
+                    lanExplicitApproval = true,
+                    lanEngine = LanEngine.OLLAMA.wire,
+                ),
+                includeVisionDeclaration = false,
+                onDismiss = {},
+                onSave = {},
+            )
+        }
+    }
+}
+
+@Preview(name = "AI-112 verified local HTTP exception", showBackground = true, widthDp = 360, heightDp = 720)
+@Composable
+private fun LocalCleartextExceptionEditorPreview() {
+    SchemeBTheme(darkTheme = true) {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            SchemeBProviderEditorDialog(
+                profile = ProviderProfile(
+                    id = "preview-local-http",
+                    name = "adb reverse Ollama",
+                    baseUrl = "http://127.0.0.1:11434",
+                    apiKey = "",
+                    models = listOf("qwen2.5:7b"),
+                    selectedModel = "qwen2.5:7b",
+                    lanExplicitApproval = true,
+                    lanEngine = LanEngine.OLLAMA.wire,
+                ),
+                includeVisionDeclaration = false,
+                onDismiss = {},
+                onSave = {},
+            )
+        }
+    }
+}

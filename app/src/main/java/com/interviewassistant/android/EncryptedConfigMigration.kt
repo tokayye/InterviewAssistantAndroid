@@ -620,8 +620,7 @@ internal fun validateImportedCredentials(value: Credentials) {
         if (profile.lanEngine.isNotBlank() && LanEngine.parseOrNull(profile.lanEngine) == null) invalid()
         if (profile.lanExplicitApproval) {
             if (profile.protocol != ProviderProtocol.OPENAI_COMPATIBLE) invalid()
-            val host = runCatching { java.net.URI(profile.baseUrl.trim()).host.orEmpty() }.getOrDefault("")
-            if (!isPrivateLanHost(host)) invalid()
+            if (!isExplicitLanEndpointAllowed(profile.baseUrl)) invalid()
         }
         when (profile.protocol) {
             ProviderProtocol.OPENAI_COMPATIBLE ->
