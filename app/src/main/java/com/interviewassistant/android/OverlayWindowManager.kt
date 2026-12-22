@@ -12,6 +12,7 @@ import android.text.TextUtils
 import android.text.style.BackgroundColorSpan
 import android.text.style.StyleSpan
 import android.text.style.TypefaceSpan
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -66,13 +67,26 @@ class OverlayWindowManager(
     }.fontSizeSp
     private var securePrivacy = preferences.getBoolean("secure_privacy", false)
     private var answerUpdatesPaused = false
-    private var hasNewAnswerContent = false
     private var hasNewQuestion = false
-    private var chineseVisible = preferences.getBoolean("chinese_visible", false)
+    private var chineseVisible = if (preferences.contains("chinese_collapsed")) {
+        !preferences.getBoolean("chinese_collapsed", true)
+    } else {
+        preferences.getBoolean("chinese_visible", false)
+    }
     private var moreMenuOpen = false
     private var lastBilingualVisible = false
     private var lastContentEnglish = false
+    private var lastHasChineseTranslation = false
     private var showRawQuestion = false
+    private var questionExpanded = false
+    private var questionCanExpand = false
+    private var isMaximized = false
+    private var normalBoundsSnapshot: OverlayWindowBounds? = null
+    private var preCollapseBounds: OverlayWindowBounds? = null
+    private var holdRestoredBounds = false
+    private var immediateAnswerRequestPending = false
+    private var immediateBusyRendered: Boolean? = null
+    private var lastLiveQuestionId: Long? = null
     private var oralHistory: List<OralHistoryItem> = emptyList()
     private var latestQuestionId: Long? = null
     private var viewedQuestionId: Long? = null
@@ -80,16 +94,20 @@ class OverlayWindowManager(
     private var rawQuestionControl: TextView? = null
     private var reviewControl: TextView? = null
     private var fullAnswerToggleControl: TextView? = null
-    private var chineseVisibilityToggle: TextView? = null
     private var immediateAnswerControl: TextView? = null
+    private var maximizeControl: TextView? = null
     private var transcriptControl: TextView? = null
-    private var micControl: TextView? = null
     private var headerRow: LinearLayout? = null
-    private var bottomControlsContainer: LinearLayout? = null
     private var questionCardView: LinearLayout? = null
+    private var questionHeaderLabel: TextView? = null
+    private var questionCapHint: TextView? = null
     private var questionScrollView: CappedScrollView? = null
     private var transcriptExpanded = false
     private var moreMenu: LinearLayout? = null
+    private var newQuestionBanner: LinearLayout? = null
+    private var newQuestionBannerText: TextView? = null
+    private var newQuestionBannerAction: TextView? = null
+    private var answerViewportView: FrameLayout? = null
 
     /**
      * Question area lives inside a height-capped ScrollView so a long question plus its always
@@ -115,14 +133,12 @@ class OverlayWindowManager(
     private var questionRawText: TextView? = null
     private var questionTranslationText: TextView? = null
     private var translationNoticeControl: TextView? = null
-    private var englishHeaderText: TextView? = null
     private var answerText: TextView? = null
     private var answerCardView: LinearLayout? = null
     private var answerLabelText: TextView? = null
     private var chineseSectionContainer: LinearLayout? = null
     private var chineseToggleControl: TextView? = null
     private var chineseAnswerText: TextView? = null
-    private var statusText: TextView? = null
     private var fullPanel: LinearLayout? = null
     private var compactLauncher: FrameLayout? = null
     private var panelBackground: GradientDrawable? = null
@@ -135,10 +151,11 @@ class OverlayWindowManager(
     private var historyIndicatorControl: TextView? = null
     private var historyNextControl: TextView? = null
     private var answerScrollView: ScrollView? = null
-    private var answerLatestButton: TextView? = null
     private var pauseAnswerUpdatesControl: TextView? = null
     private val resizeForAnswer = Runnable { updateHeightForAnswer() }
     private val answerLayoutListener = ViewTreeObserver.OnGlobalLayoutListener {
+        refreshQuestionHeader()
+        refreshFullAnswerEdgeButton()
         scheduleAnswerHeightUpdate()
     }
 
@@ -148,6 +165,13 @@ class OverlayWindowManager(
 
     fun show() {
         if (isVisible) return
+        isMaximized = false
+        normalBoundsSnapshot = null
+        preCollapseBounds = null
+        holdRestoredBounds = false
+        moreMenuOpen = false
+        immediateAnswerRequestPending = false
+        immediateBusyRendered = null
 
         val rootView = FrameLayout(context).apply { setBackgroundColor(0x00000000) }
         compactLauncher = createCompactLauncher()
@@ -155,7 +179,6 @@ class OverlayWindowManager(
         fullPanel = createFullPanel()
         rootView.addView(fullPanel)
         overlayView = rootView
-        applyCompactLayout()
         updateCollapseState(false)
 
         params = WindowManager.LayoutParams().apply {
@@ -195,6 +218,7 @@ class OverlayWindowManager(
         var initialTouchX = 0f
         var initialTouchY = 0f
         var moved = false
+        applyCompactLayout()
         rootView.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
@@ -267,18 +291,31 @@ class OverlayWindowManager(
             val header = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                addView(TextView(context).apply {
-                    text = context.getString(R.string.overlay_header_title)
-                    textSize = 14f
-                    setTextColor(primaryText)
+                immediateAnswerControl = TextView(context).apply {
+                    text = context.getString(R.string.overlay_action_immediate_answer)
+                    textSize = 12f
+                    setAutoSizeTextTypeUniformWithConfiguration(8, 12, 1, TypedValue.COMPLEX_UNIT_SP)
                     setTypeface(typeface, Typeface.BOLD)
-                    setSingleLine(true)
+                    gravity = Gravity.CENTER
+                    maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
-                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-                })
-                addView(control(context.getString(R.string.overlay_action_more), 48) { toggleMoreMenu() })
-                addView(control(context.getString(R.string.overlay_action_collapse), 48) { updateCollapseState(true) })
-                addView(control(context.getString(R.string.action_close), 48) { onCloseCallback?.invoke() ?: hide() })
+                    minHeight = dp(44)
+                    minWidth = dp(44)
+                    setPadding(dp(2), 0, dp(2), 0)
+                    setTextColor(if (isNightMode) 0xFF10151D.toInt() else 0xFFFFFFFF.toInt())
+                    background = roundedBackground(if (isNightMode) 0xFF9DB8FF.toInt() else 0xFF2F5FE3.toInt())
+                    isClickable = true
+                    isFocusable = true
+                    contentDescription = context.getString(R.string.overlay_action_immediate_answer)
+                    setOnClickListener { triggerImmediateAnswer() }
+                }
+                addView(immediateAnswerControl, LinearLayout.LayoutParams(0, dp(44), 1f))
+                maximizeControl = iconControl("⤢", R.string.overlay_action_maximize) { toggleMaximize() }
+                addView(maximizeControl, LinearLayout.LayoutParams(dp(44), dp(44)))
+                addView(iconControl("—", R.string.overlay_action_collapse) { updateCollapseState(true) },
+                    LinearLayout.LayoutParams(dp(44), dp(44)))
+                addView(iconControl("⋯", R.string.overlay_action_more) { toggleMoreMenu() },
+                    LinearLayout.LayoutParams(dp(44), dp(44)))
             }
             headerRow = header
             addView(header)
@@ -314,6 +351,34 @@ class OverlayWindowManager(
             }
             addView(moreMenu)
 
+            newQuestionBanner = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = roundedBackground(cardColor, borderColor)
+                setPadding(dp(8), dp(2), dp(4), dp(2))
+                isVisible = false
+                isClickable = true
+                setOnClickListener { returnToLatestOrLive() }
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) }
+                newQuestionBannerText = TextView(context).apply {
+                    textSize = 11f
+                    setTextColor(primaryText)
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
+                    setOnClickListener { returnToLatestOrLive() }
+                }
+                addView(newQuestionBannerText, LinearLayout.LayoutParams(0, -2, 1f))
+                newQuestionBannerAction = control(context.getString(R.string.overlay_action_back_to_latest), 0) {
+                    returnToLatestOrLive()
+                }.apply {
+                    minHeight = dp(36)
+                    textSize = 11f
+                    setTypeface(typeface, Typeface.BOLD)
+                }
+                addView(newQuestionBannerAction, LinearLayout.LayoutParams(-2, -2))
+            }
+            addView(newQuestionBanner)
+
             historyBar = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -331,7 +396,7 @@ class OverlayWindowManager(
                 addView(historyIndicatorControl, LinearLayout.LayoutParams(0, -2, 1.3f))
                 addView(historyNextControl, LinearLayout.LayoutParams(0, -2, 1f))
             }
-            addView(historyBar)
+            moreMenu?.addView(historyBar, LinearLayout.LayoutParams(-1, -2))
 
             adjustPanel = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
@@ -374,7 +439,7 @@ class OverlayWindowManager(
                 addView(privacyControl)
                 addView(control(context.getString(R.string.overlay_action_reset), 96) { resetCustomization() })
             }
-            addView(adjustPanel)
+            moreMenu?.addView(adjustPanel, LinearLayout.LayoutParams(-1, -2))
 
             // Compact live transcript row: independent of question judgment and answer status,
             // shows interim (partial) or latest other-speaker final line; tap to expand/collapse.
@@ -395,7 +460,10 @@ class OverlayWindowManager(
                 contentDescription = context.getString(R.string.overlay_transcript_expand)
                 setOnClickListener { toggleTranscriptExpanded() }
             }
-            addView(transcriptControl)
+            moreMenu?.addView(transcriptControl, LinearLayout.LayoutParams(-1, -2))
+            moreMenu?.addView(control(context.getString(R.string.action_close), 0) {
+                onCloseCallback?.invoke() ?: hide()
+            }, LinearLayout.LayoutParams(-1, -2))
 
             val questionCard = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
@@ -404,8 +472,39 @@ class OverlayWindowManager(
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
                     topMargin = dp(6)
                 }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { toggleQuestionExpanded() }
             }
             questionCardView = questionCard
+            val questionHeader = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(-1, -2)
+            }
+            questionHeaderLabel = TextView(context).apply {
+                text = context.getString(R.string.overlay_question_label_latest)
+                textSize = 10f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(secondaryText)
+                setSingleLine(true)
+                ellipsize = TextUtils.TruncateAt.END
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            }
+            questionHeader.addView(questionHeaderLabel)
+            questionCapHint = TextView(context).apply {
+                textSize = 10f
+                setTextColor(if (isNightMode) 0xFF9DB8FF.toInt() else 0xFF2F5FE3.toInt())
+                minHeight = dp(20)
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(4), 0, 0, 0)
+                isClickable = true
+                isFocusable = true
+                isVisible = false
+                setOnClickListener { toggleQuestionExpanded() }
+            }
+            questionHeader.addView(questionCapHint)
+            questionCard.addView(questionHeader)
             val questionScroll = CappedScrollView(context).apply {
                 isFillViewport = false
                 layoutParams = LinearLayout.LayoutParams(-1, -2)
@@ -420,7 +519,10 @@ class OverlayWindowManager(
                 text = context.getString(R.string.overlay_waiting_question)
                 textSize = OverlayCustomization.questionFontSizeSp(answerFontSizeSp)
                 setTextColor(primaryText)
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
                 layoutParams = LinearLayout.LayoutParams(-1, -2)
+                setOnClickListener { toggleQuestionExpanded() }
             }
             questionContainer.addView(questionText)
             questionRawText = TextView(context).apply {
@@ -435,8 +537,11 @@ class OverlayWindowManager(
                 textSize = 12.5f
                 setTextColor(primaryText)
                 setPadding(0, dp(4), 0, 0)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
                 isVisible = false
                 layoutParams = LinearLayout.LayoutParams(-1, -2)
+                setOnClickListener { toggleQuestionExpanded() }
             }
             questionContainer.addView(questionTranslationText)
             questionScroll.addView(questionContainer)
@@ -458,16 +563,6 @@ class OverlayWindowManager(
             }
             addView(translationNoticeControl)
 
-            statusText = TextView(context).apply {
-                textSize = 10f
-                setTextColor(secondaryText)
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                setPadding(dp(2), dp(4), dp(2), dp(3))
-                layoutParams = LinearLayout.LayoutParams(-1, -2)
-            }
-            addView(statusText)
-
             val answerCard = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 background = roundedBackground(cardColor, borderColor)
@@ -475,34 +570,46 @@ class OverlayWindowManager(
                 layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
             }
             answerCardView = answerCard
-            val answerLabel = TextView(context).apply {
-                text = context.getString(R.string.overlay_label_answer)
+            val answerHeader = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(-1, -2)
+            }
+            answerLabelText = TextView(context).apply {
+                text = context.getString(R.string.overlay_label_spoken_suggestion)
                 textSize = 11f
                 setTextColor(secondaryText)
                 setTypeface(typeface, Typeface.BOLD)
-                setPadding(0, 0, 0, dp(6))
+                setSingleLine(true)
+                ellipsize = TextUtils.TruncateAt.END
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             }
-            answerLabelText = answerLabel
-            answerCard.addView(answerLabel)
+            answerHeader.addView(answerLabelText)
+            chineseToggleControl = control(chineseToggleLabel(), 44) { toggleChineseVisible() }.apply {
+                minHeight = dp(32)
+                minWidth = dp(44)
+                textSize = 11f
+                setTypeface(typeface, Typeface.BOLD)
+                setPadding(dp(6), 0, dp(6), 0)
+                setTextColor(if (isNightMode) 0xFFC7D4FF.toInt() else 0xFF433575.toInt())
+                background = roundedBackground(
+                    if (isNightMode) 0x332F5FE3 else 0xFFF3F0FA.toInt(),
+                    if (isNightMode) 0x667C8FCC.toInt() else 0xFFCFC4E8.toInt(),
+                )
+                contentDescription = context.getString(R.string.overlay_action_show_chinese)
+                isVisible = false
+            }
+            answerHeader.addView(chineseToggleControl, LinearLayout.LayoutParams(-2, dp(32)))
+            answerCard.addView(answerHeader)
             val scrollView = ScrollView(context).apply {
                 isFillViewport = false
-                layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
-                setOnScrollChangeListener { _, _, _, _, _ -> refreshLatestButton() }
+                layoutParams = LinearLayout.LayoutParams(-1, -2)
             }
             answerScrollView = scrollView
             val answerContentContainer = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = FrameLayout.LayoutParams(-1, -2)
             }
-            englishHeaderText = TextView(context).apply {
-                text = context.getString(R.string.bil_overlay_english_label)
-                textSize = 11f
-                setTextColor(secondaryText)
-                setTypeface(typeface, Typeface.BOLD)
-                setPadding(0, 0, 0, dp(4))
-                isVisible = false
-            }
-            answerContentContainer.addView(englishHeaderText)
             answerText = TextView(context).apply {
                 text = context.getString(R.string.overlay_waiting_answer)
                 textSize = answerFontSizeSp
@@ -517,18 +624,13 @@ class OverlayWindowManager(
                 isVisible = false
                 setPadding(0, dp(8), 0, 0)
                 layoutParams = LinearLayout.LayoutParams(-1, -2)
-                val chineseHeader = LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    addView(TextView(context).apply {
-                        text = context.getString(R.string.bil_overlay_chinese_label)
-                        textSize = 11f
-                        setTextColor(secondaryText)
-                        setTypeface(typeface, Typeface.BOLD)
-                        layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-                    })
-                    chineseToggleControl = control(chineseToggleLabel(), 64) { toggleChineseVisible() }
-                    addView(chineseToggleControl)
+                val chineseHeader = TextView(context).apply {
+                    text = context.getString(R.string.bil_overlay_chinese_label)
+                    textSize = 11f
+                    setTextColor(secondaryText)
+                    setTypeface(typeface, Typeface.BOLD)
+                    setPadding(0, 0, 0, dp(4))
+                    layoutParams = LinearLayout.LayoutParams(-1, -2)
                 }
                 addView(chineseHeader)
                 chineseAnswerText = TextView(context).apply {
@@ -546,63 +648,27 @@ class OverlayWindowManager(
             val answerViewport = FrameLayout(context).apply {
                 layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
                 addView(scrollView, FrameLayout.LayoutParams(-1, -1))
+                fullAnswerToggleControl = control(
+                    context.getString(R.string.overlay_action_expand_full_text),
+                    0,
+                ) {
+                    onToggleFullAnswer()
+                }.apply {
+                    textSize = 11f
+                    minHeight = dp(40)
+                    setTypeface(typeface, Typeface.BOLD)
+                    setPadding(dp(12), 0, dp(12), 0)
+                    contentDescription = context.getString(R.string.overlay_action_expand_full_text)
+                    isVisible = false
+                }
+                addView(fullAnswerToggleControl, FrameLayout.LayoutParams(-2, -2).apply {
+                    gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                    bottomMargin = dp(2)
+                })
             }
+            answerViewportView = answerViewport
             answerCard.addView(answerViewport)
             addView(answerCard)
-            val bottomControls = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) }
-            }
-            fullAnswerToggleControl = control(context.getString(R.string.bil_action_show_full_answer), 0) {
-                onToggleFullAnswer()
-            }.apply {
-                minHeight = dp(44)
-                isVisible = false
-            }
-            bottomControls.addView(fullAnswerToggleControl, LinearLayout.LayoutParams(0, -2, 1f))
-            chineseVisibilityToggle = control(context.getString(R.string.overlay_action_show_chinese), 0) {
-                toggleChineseVisible()
-            }.apply {
-                minHeight = dp(44)
-                isVisible = false
-            }
-            bottomControls.addView(chineseVisibilityToggle, LinearLayout.LayoutParams(0, -2, 1f))
-            answerLatestButton = control(context.getString(R.string.overlay_action_latest), 0) {
-                returnToLatest()
-            }.apply {
-                minHeight = dp(44)
-                isVisible = false
-            }
-            bottomControls.addView(answerLatestButton, LinearLayout.LayoutParams(0, -2, 1f))
-            bottomControlsContainer = bottomControls
-            addView(bottomControls)
-            // Opt-in local-mic trigger status + explicit authorization entry, always visible in the
-            // expanded panel so the state and fallback reason are clear without crowding the answer.
-            micControl = control(context.getString(R.string.overlay_mic_off), 0) {
-                onToggleLocalMicCallback?.invoke()
-            }.apply {
-                minHeight = dp(34)
-                textSize = 11f
-                gravity = Gravity.CENTER_VERTICAL or Gravity.START
-                maxLines = 2
-                ellipsize = TextUtils.TruncateAt.END
-                setPadding(dp(8), dp(2), dp(8), dp(2))
-                contentDescription = context.getString(R.string.overlay_mic_off)
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) }
-            }
-            addView(micControl)
-            // LIVE-19: persistent immediate-answer action, always visible in the expanded panel and
-            // placed in its own reserved row (never inside "more", never overlapping answer text).
-            immediateAnswerControl = control(context.getString(R.string.live_trigger_immediate_answer), 0) {
-                onImmediateAnswerCallback?.invoke()
-            }.apply {
-                minHeight = dp(44)
-                setTypeface(typeface, Typeface.BOLD)
-                contentDescription = context.getString(R.string.live_trigger_immediate_answer)
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) }
-            }
-            addView(immediateAnswerControl)
         }
     }
 
@@ -633,10 +699,24 @@ class OverlayWindowManager(
         }
 
     private fun toggleMoreMenu() {
+        holdRestoredBounds = false
         moreMenuOpen = !moreMenuOpen
         moreMenu?.isVisible = moreMenuOpen
         if (!moreMenuOpen) adjustPanel?.isVisible = false
         scheduleAnswerHeightUpdate()
+    }
+
+    private fun triggerImmediateAnswer() {
+        if (!OverlayDisplayPolicy.immediateAnswerEnabled(isLiveGenerating(), immediateAnswerRequestPending)) return
+        immediateAnswerRequestPending = true
+        refreshImmediateAnswerControl()
+        onImmediateAnswerCallback?.invoke()
+        overlayView?.postDelayed({
+            if (immediateAnswerRequestPending) {
+                immediateAnswerRequestPending = false
+                refreshImmediateAnswerControl()
+            }
+        }, 1500L)
     }
 
     private fun toggleAdjustments() {
@@ -646,13 +726,267 @@ class OverlayWindowManager(
         }
     }
 
+    private fun toggleQuestionExpanded() {
+        if (!questionExpanded && !questionCanExpand) return
+        holdRestoredBounds = false
+        questionExpanded = !questionExpanded
+        applyQuestionCollapseState()
+        scheduleAnswerHeightUpdate()
+    }
+
+    private fun applyQuestionCollapseState() {
+        val expanded = questionExpanded
+        questionText?.let { text ->
+            val max = if (expanded) Int.MAX_VALUE else 2
+            if (text.maxLines != max) text.maxLines = max
+            text.ellipsize = if (expanded) null else TextUtils.TruncateAt.END
+        }
+        questionTranslationText?.let { text ->
+            val max = if (expanded) Int.MAX_VALUE else 1
+            if (text.maxLines != max) text.maxLines = max
+            text.ellipsize = if (expanded) null else TextUtils.TruncateAt.END
+        }
+        refreshQuestionHeader()
+        applyCompactLayout()
+    }
+
+    private fun refreshQuestionHeader() {
+        questionHeaderLabel?.let { label ->
+            val text = when {
+                viewedQuestionId != null -> {
+                    val index = oralHistory.indexOfFirst { it.id == viewedQuestionId }
+                    if (index >= 0) {
+                        context.getString(
+                            R.string.overlay_question_label_history,
+                            index + 1,
+                            maxOf(oralHistory.size, index + 1),
+                        )
+                    } else {
+                        context.getString(R.string.overlay_question_label_latest)
+                    }
+                }
+                historyIndex != null && historyCount > 0 -> {
+                    val index = historyIndex!!.coerceIn(0, historyCount - 1)
+                    context.getString(R.string.overlay_question_label_history, index + 1, historyCount)
+                }
+                else -> context.getString(R.string.overlay_question_label_latest)
+            }
+            if (label.text.toString() != text) label.text = text
+        }
+        val canExpand = questionExpanded || questionNeedsExpandNow()
+        questionCanExpand = canExpand
+        questionCapHint?.let { hint ->
+            hint.isVisible = questionExpanded || canExpand
+            val text = context.getString(
+                if (questionExpanded) R.string.overlay_question_expanded_hint
+                else R.string.overlay_question_capped_hint,
+            )
+            if (hint.text.toString() != text) hint.text = text
+        }
+        answerLabelText?.let { label ->
+            val base = context.getString(
+                if (lastContentEnglish) R.string.bil_overlay_english_label
+                else R.string.overlay_label_spoken_suggestion,
+            )
+            val historyPosition = when {
+                viewedQuestionId != null -> oralHistory.indexOfFirst { it.id == viewedQuestionId }
+                    .takeIf { it >= 0 }?.plus(1)
+                historyIndex != null && historyCount > 0 -> (historyIndex!! + 1).coerceIn(1, historyCount)
+                else -> null
+            }
+            val text = if (historyPosition != null) {
+                context.getString(R.string.overlay_answer_label_history, base, historyPosition)
+            } else {
+                base
+            }
+            if (label.text.toString() != text) label.text = text
+        }
+    }
+
+    private fun questionNeedsExpandNow(): Boolean {
+        val compact = isCompactPanel()
+        val body = questionText?.text?.toString().orEmpty()
+        val translation = if (questionTranslationText?.isVisible == true) {
+            questionTranslationText?.text?.toString().orEmpty()
+        } else {
+            ""
+        }
+        val heuristic = OverlayDisplayPolicy.questionNeedsExpand(body, translation, compact, answerFontSizeSp)
+        val bodyOverflow = questionText?.layout?.let { layout ->
+            layout.lineCount > 0 && layout.getEllipsisCount(layout.lineCount - 1) > 0
+        } ?: false
+        val translationOverflow = questionTranslationText?.layout?.let { layout ->
+            layout.lineCount > 0 && layout.getEllipsisCount(layout.lineCount - 1) > 0
+        } ?: false
+        return heuristic || bodyOverflow || translationOverflow
+    }
+
+    private fun isLiveGenerating(): Boolean {
+        val content = latestContent ?: return false
+        return if (content.historyTurnId != null) content.liveGenerating else content.generating
+    }
+
+    private fun isReviewingOld(): Boolean =
+        viewedQuestionId != null || historyIndex != null || latestContent?.historyTurnId != null
+
+    private fun refreshImmediateAnswerControl() {
+        val control = immediateAnswerControl ?: return
+        val generating = isLiveGenerating()
+        val mode = OverlayDisplayPolicy.immediateAnswerMode(
+            generating = generating,
+            requestPending = immediateAnswerRequestPending,
+            reviewingHistory = isReviewingOld(),
+        )
+        val busy = mode != OverlayImmediateAnswerMode.READY
+        val label = context.getString(
+            when (mode) {
+                OverlayImmediateAnswerMode.READY -> R.string.overlay_action_immediate_answer
+                OverlayImmediateAnswerMode.GENERATING -> R.string.overlay_action_immediate_generating
+                OverlayImmediateAnswerMode.NEW_QUESTION_GENERATING -> R.string.overlay_action_immediate_new_question
+            },
+        )
+        if (control.text.toString() != label) control.text = label
+        if (control.contentDescription?.toString() != label) control.contentDescription = label
+        control.isEnabled = !busy
+        control.isClickable = !busy
+        control.alpha = if (busy) 0.9f else 1f
+        if (immediateBusyRendered != busy) {
+            immediateBusyRendered = busy
+            control.background = roundedBackground(
+                if (busy) {
+                    if (isNightMode) 0x334A64C8 else 0xFFEAE4F8.toInt()
+                } else {
+                    if (isNightMode) 0xFF9DB8FF.toInt() else 0xFF5B4B96.toInt()
+                },
+                if (busy) {
+                    if (isNightMode) 0x669DB8FF.toInt() else 0xFFCFC4E8.toInt()
+                } else {
+                    0x00000000
+                },
+            )
+            control.setTextColor(
+                if (busy) {
+                    if (isNightMode) 0xFFDCE4FF.toInt() else 0xFF433575.toInt()
+                } else {
+                    if (isNightMode) 0xFF10151D.toInt() else 0xFFFFFFFF.toInt()
+                },
+            )
+        }
+    }
+
+    private fun refreshNewQuestionBanner() {
+        val banner = newQuestionBanner ?: return
+        val reviewing = isReviewingOld()
+        val show = reviewing && hasNewQuestion
+        banner.isVisible = show
+        if (!show) return
+        val (index, total) = when {
+            viewedQuestionId != null -> {
+                val position = oralHistory.indexOfFirst { it.id == viewedQuestionId }
+                val currentTotal = oralHistory.size.coerceAtLeast(1)
+                val shownIndex = (if (position >= 0) position + 1 else 1).coerceIn(1, currentTotal)
+                shownIndex to currentTotal
+            }
+            historyIndex != null && historyCount > 0 -> {
+                val currentIndex = (historyIndex!! + 1).coerceIn(1, historyCount)
+                currentIndex to historyCount.coerceAtLeast(currentIndex)
+            }
+            else -> 1 to 1
+        }
+        val text = context.getString(
+            if (isLiveGenerating()) R.string.overlay_new_question_banner_generating
+            else R.string.overlay_new_question_banner,
+            index,
+            total,
+        )
+        if (newQuestionBannerText?.text?.toString() != text) {
+            newQuestionBannerText?.text = text
+        }
+        newQuestionBannerText?.contentDescription = text
+    }
+
+    private fun refreshFullAnswerEdgeButton() {
+        val control = fullAnswerToggleControl ?: return
+        val content = latestContent
+        val full = content?.answer.orEmpty()
+        val short = content?.answerShort.orEmpty()
+        val show = !isCollapsed && viewedQuestionId == null &&
+            content?.historyTurnId == null &&
+            OverlayDisplayPolicy.showFullAnswerEdgeButton(
+                fullAnswer = full,
+                shortAnswer = short,
+                showFullAnswer = content?.showFullAnswer == true,
+                maximized = isMaximized,
+                truncated = full.isNotBlank() && full != short,
+            )
+        control.isVisible = show
+        val label = context.getString(R.string.overlay_action_expand_full_text)
+        if (control.text.toString() != label) control.text = label
+        control.contentDescription = label
+    }
+
+    private fun refreshChineseToggleState() {
+        val toggle = chineseToggleControl ?: return
+        val shouldShow = OverlayDisplayPolicy.showChineseHeaderToggle(
+            effectiveLanguage = lastContentEnglishAsLanguage(),
+            hasChinese = lastHasChineseTranslation,
+        )
+        toggle.isVisible = shouldShow
+        val label = chineseToggleLabel()
+        if (toggle.text.toString() != label) toggle.text = label
+        toggle.contentDescription = context.getString(
+            if (chineseVisible) R.string.overlay_action_hide_chinese
+            else R.string.overlay_action_show_chinese,
+        )
+    }
+
+    private fun lastContentEnglishAsLanguage(): String = if (lastContentEnglish) "en-US" else "zh-CN"
+
+    private fun refreshAllV3Controls() {
+        maximizeControl?.let { control ->
+            val glyph = if (isMaximized) "⤡" else "⤢"
+            if (control.text.toString() != glyph) control.text = glyph
+            control.contentDescription = context.getString(
+                if (isMaximized) R.string.overlay_action_restore else R.string.overlay_action_maximize,
+            )
+        }
+        refreshImmediateAnswerControl()
+        refreshQuestionHeader()
+        refreshNewQuestionBanner()
+        refreshFullAnswerEdgeButton()
+        refreshChineseToggleState()
+    }
+
+    private fun currentDisplayedContent(): OverlayContent? =
+        viewedQuestionId?.let { id ->
+            oralHistory.firstOrNull { it.id == id }?.let(::contentForReview)
+        } ?: latestContent
+
+    private fun returnToLatestOrLive() {
+        if (viewedQuestionId != null) {
+            returnToLatest()
+            return
+        }
+        if (historyIndex != null || latestContent?.historyTurnId != null) {
+            hasNewQuestion = false
+            onHistoryLatestCallback?.invoke()
+            refreshNewQuestionBanner()
+            refreshImmediateAnswerControl()
+            refreshQuestionHeader()
+            return
+        }
+        returnToLatest()
+    }
+
     private fun resizeWidth(progress: Int) {
+        holdRestoredBounds = false
         panelWidth = normalizedWidth(progress, availableBounds().first)
         persistCustomization()
         resizeWindow()
     }
 
     private fun resizeHeight(progress: Int) {
+        holdRestoredBounds = false
         panelHeight = normalizedHeight(progress, availableBounds().second)
         renderedPanelHeight = initialRenderedHeight(availableBounds().second)
         heightLabel?.text = heightValueLabel()
@@ -661,6 +995,7 @@ class OverlayWindowManager(
     }
 
     private fun toggleAutomaticHeight() {
+        holdRestoredBounds = false
         automaticHeight = !automaticHeight
         preferences.edit().putBoolean("automatic_height", automaticHeight).apply()
         autoHeightControl?.text = autoHeightLabel()
@@ -685,6 +1020,7 @@ class OverlayWindowManager(
     }
 
     private fun setFontSizeProgress(progress: Int) {
+        holdRestoredBounds = false
         answerFontSizeSp = OverlayCustomization.clampFontSizeSp(OverlayCustomization.MIN_FONT_SIZE_SP + progress)
         persistCustomization()
         answerText?.textSize = answerFontSizeSp
@@ -755,6 +1091,13 @@ class OverlayWindowManager(
 
     private fun resizeWindow() {
         val current = params ?: return
+        if (isMaximized) {
+            applyMaximizedBounds()
+            applyCompactLayout()
+            refreshAllV3Controls()
+            overlayView?.let { windowManager.updateViewLayout(it, current) }
+            return
+        }
         val bounds = availableBounds()
         panelWidth = normalizedWidth(panelWidth, bounds.first)
         panelHeight = normalizedHeight(panelHeight, bounds.second)
@@ -764,23 +1107,129 @@ class OverlayWindowManager(
         current.x = OverlayCustomization.clampPosition(current.x, current.width, bounds.first)
         current.y = OverlayCustomization.clampPosition(current.y, current.height, bounds.second)
         applyCompactLayout()
-        refreshLatestButton()
+        refreshAllV3Controls()
         overlayView?.let { windowManager.updateViewLayout(it, current) }
+    }
+
+    private fun screenBounds(): OverlayWindowBounds {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val metrics = windowManager.currentWindowMetrics
+            val b = metrics.bounds
+            return OverlayWindowBounds(b.left, b.top, b.width(), b.height())
+        }
+        val metrics = context.resources.displayMetrics
+        return OverlayWindowBounds(0, 0, metrics.widthPixels, metrics.heightPixels)
+    }
+
+    /** Real system insets only: status/navigation bars, display cutout, mandatory gesture area. */
+    private fun systemSafeInsets(): OverlayWindowInsets {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val metrics = windowManager.currentWindowMetrics
+            val types = WindowInsets.Type.systemBars() or
+                WindowInsets.Type.displayCutout() or
+                WindowInsets.Type.mandatorySystemGestures()
+            val insets = metrics.windowInsets.getInsets(types)
+            return OverlayWindowInsets(insets.left, insets.top, insets.right, insets.bottom)
+        }
+        val resources = context.resources
+        val statusId = resources.getIdentifier("status_bar_height", "dimen", "android")
+        val navId = resources.getIdentifier("navigation_bar_height", "dimen", "android")
+        val top = if (statusId > 0) resources.getDimensionPixelSize(statusId) else dp(24)
+        val bottom = if (navId > 0) resources.getDimensionPixelSize(navId) else dp(24)
+        return OverlayWindowInsets(top = top, bottom = bottom)
+    }
+
+    private fun safeFrame(): OverlayWindowBounds = OverlayCustomization.maximizedWindowBounds(
+        screen = screenBounds(),
+        insets = systemSafeInsets(),
+    )
+
+    private fun applyMaximizedBounds() {
+        val current = params ?: return
+        val frame = safeFrame()
+        current.x = frame.x
+        current.y = frame.y
+        current.width = frame.width
+        current.height = frame.height
+        renderedPanelHeight = frame.height
+    }
+
+    private fun toggleMaximize() {
+        if (isCollapsed) {
+            updateCollapseState(false)
+            return
+        }
+        if (isMaximized) restoreFromMaximized() else maximizeWindow()
+    }
+
+    private fun maximizeWindow() {
+        val current = params ?: return
+        if (isMaximized) return
+        normalBoundsSnapshot = OverlayWindowBounds(current.x, current.y, current.width, current.height)
+        isMaximized = true
+        moreMenuOpen = false
+        moreMenu?.isVisible = false
+        adjustPanel?.isVisible = false
+        applyMaximizedBounds()
+        applyCompactLayout()
+        refreshAllV3Controls()
+        overlayView?.let { windowManager.updateViewLayout(it, current) }
+        val content = currentDisplayedContent() ?: latestContent
+        if (content != null) {
+            renderContent(content, preserveScroll = true)
+            overlayView?.post { answerScrollView?.scrollTo(0, 0) }
+        }
+    }
+
+    private fun restoreFromMaximized() {
+        val current = params ?: return
+        val saved = normalBoundsSnapshot
+        isMaximized = false
+        holdRestoredBounds = true
+        if (saved != null) {
+            val restored = OverlayCustomization.restoreWindowBounds(saved, safeFrame())
+            current.x = restored.x
+            current.y = restored.y
+            current.width = restored.width
+            current.height = restored.height
+            panelX = restored.x
+            panelY = restored.y
+            renderedPanelHeight = restored.height
+        } else {
+            val bounds = availableBounds()
+            current.width = normalizedWidth(panelWidth, bounds.first)
+            renderedPanelHeight = initialRenderedHeight(bounds.second)
+            current.height = renderedPanelHeight
+            current.x = OverlayCustomization.clampPosition(current.x, current.width, bounds.first)
+            current.y = OverlayCustomization.clampPosition(current.y, current.height, bounds.second)
+        }
+        normalBoundsSnapshot = null
+        applyCompactLayout()
+        refreshAllV3Controls()
+        overlayView?.let { windowManager.updateViewLayout(it, current) }
+        val content = currentDisplayedContent() ?: latestContent
+        if (content != null) {
+            renderContent(content, preserveScroll = true)
+            overlayView?.post { answerScrollView?.scrollTo(0, 0) }
+        }
     }
 
     private fun isCompactPanel(): Boolean {
         val bounds = availableBounds()
+        val effectiveHeight = if (isMaximized) (params?.height ?: safeFrame().height) else panelHeight
+        val effectiveWidth = if (isMaximized) (params?.width ?: safeFrame().width) else minOf(panelWidth, params?.width ?: panelWidth)
         return OverlayCustomization.isCompactOverlay(
-            panelHeightPx = panelHeight,
+            panelHeightPx = effectiveHeight,
             availableHeightPx = bounds.second,
             density = context.resources.displayMetrics.density,
+            panelWidthPx = effectiveWidth,
         )
     }
 
     /**
-     * Fixed narrow panel (down to 240x220dp): compact header/padding, hide secondary rows only
-     * while keeping the capped scrollable question card, translation retry notice/entry, readable
-     * answer viewport and immediate-answer action. Non-compact panels keep every existing row.
+     * V3 compact adaptation (default 380dp, 240dp narrow and maximized): stable 44dp icon
+     * header, capped question card, no bottom bar/status row/local-mic row. The answer card
+     * always reaches the panel bottom so its opener and streaming cursor stay visible.
      */
     private fun applyCompactLayout() {
         val compact = isCompactPanel()
@@ -796,40 +1245,51 @@ class OverlayWindowManager(
             panel.setPadding(padL, padT, padR, padB)
         }
         headerRow?.let { row ->
-            val target = dp(if (compact) 32 else 44)
+            val target = dp(44)
             for (index in 0 until row.childCount) {
                 val child = row.getChildAt(index)
                 if (child.minimumHeight != target) child.minimumHeight = target
+                val tv = child as? TextView
+                if (tv != null && index != 0) {
+                    val size = if (compact) 17f else 18f
+                    if (tv.textSize != size) tv.textSize = size
+                }
             }
         }
-        transcriptControl?.let { if (it.isVisible != !compact) it.isVisible = !compact }
-        // Keep the bottom row in compact mode: it hosts the Chinese-visibility toggle ("点击显示中文")
-        // and the full-answer toggle; only the "latest" button is hidden while not reviewing.
-        bottomControlsContainer?.let { row ->
-            val lp = row.layoutParams as? LinearLayout.LayoutParams
-            val margin = dp(if (compact) 2 else 4)
+        answerLabelText?.let { label ->
+            if (!label.isVisible) label.isVisible = true
+            val size = if (compact) 10f else 11f
+            if (label.textSize != size) label.textSize = size
+        }
+        chineseToggleControl?.let { toggle ->
+            val size = if (compact) 10f else 11f
+            if (toggle.textSize != size) toggle.textSize = size
+        }
+        questionCardView?.let { card ->
+            val h = dp(if (compact) 6 else 10)
+            val v = dp(if (compact) 3 else 6)
+            if (card.paddingLeft != h || card.paddingTop != v || card.paddingRight != h || card.paddingBottom != v) {
+                card.setPadding(h, v, h, v)
+            }
+            val lp = card.layoutParams as? LinearLayout.LayoutParams
+            val margin = dp(if (compact) 4 else 6)
             if (lp != null && lp.topMargin != margin) {
                 lp.topMargin = margin
-                row.layoutParams = lp
+                card.layoutParams = lp
             }
-            if (!row.isVisible) row.isVisible = true
         }
-        micControl?.let { if (it.isVisible != !compact) it.isVisible = !compact }
-        statusText?.let {
-            val shouldShow = !compact && !it.text.isNullOrBlank()
-            if (it.isVisible != shouldShow) it.isVisible = shouldShow
+        questionHeaderLabel?.let { label ->
+            val size = if (compact) 9f else 10f
+            if (label.textSize != size) label.textSize = size
         }
-        answerLabelText?.let { if (it.isVisible != !compact) it.isVisible = !compact }
-        englishHeaderText?.let { if (it.isVisible != (!compact && lastBilingualVisible)) it.isVisible = !compact && lastBilingualVisible }
-        questionCardView?.let { card ->
-            val l = dp(if (compact) 8 else 10)
-            val t = dp(if (compact) 2 else 6)
-            if (card.paddingLeft != l || card.paddingTop != t || card.paddingRight != l || card.paddingBottom != t) {
-                card.setPadding(l, t, l, t)
-            }
+        questionCapHint?.let { hint ->
+            val size = if (compact) 9f else 10f
+            if (hint.textSize != size) hint.textSize = size
+            val minH = dp(if (compact) 18 else 22)
+            if (hint.minimumHeight != minH) hint.minimumHeight = minH
         }
         answerCardView?.let { card ->
-            val h = dp(if (compact) 8 else 10)
+            val h = dp(if (compact) 6 else 10)
             val v = dp(if (compact) 4 else 8)
             if (card.paddingLeft != h || card.paddingTop != v || card.paddingRight != h || card.paddingBottom != v) {
                 card.setPadding(h, v, h, v)
@@ -848,33 +1308,32 @@ class OverlayWindowManager(
             val maxLines = if (compact) 2 else Int.MAX_VALUE
             if (notice.maxLines != maxLines) notice.maxLines = maxLines
             notice.ellipsize = if (compact) TextUtils.TruncateAt.END else null
-            val minH = 0
-            if (notice.minimumHeight != minH) notice.minimumHeight = minH
+            if (notice.minimumHeight != 0) notice.minimumHeight = 0
         }
-        fun styleToggle(control: TextView?) {
-            control?.let { tv ->
-                val minH = dp(if (compact) 24 else 44)
-                if (tv.minimumHeight != minH) tv.minimumHeight = minH
-                val size = if (compact) 10f else 12f
-                if (tv.textSize != size) tv.textSize = size
-                val maxLines = if (compact) 1 else Int.MAX_VALUE
-                if (tv.maxLines != maxLines) tv.maxLines = maxLines
-                tv.ellipsize = if (compact) TextUtils.TruncateAt.END else null
-            }
+        transcriptControl?.let { tv ->
+            val size = if (compact) 10f else 11f
+            if (tv.textSize != size) tv.textSize = size
         }
-        styleToggle(fullAnswerToggleControl)
-        styleToggle(chineseVisibilityToggle)
-        styleToggle(answerLatestButton)
-        immediateAnswerControl?.let { action ->
-            val minH = dp(if (compact) 30 else 44)
-            if (action.minimumHeight != minH) action.minimumHeight = minH
-            val size = if (compact) 11f else 12f
-            if (action.textSize != size) action.textSize = size
+        newQuestionBannerText?.let { tv ->
+            val size = if (compact) 10f else 11f
+            if (tv.textSize != size) tv.textSize = size
+        }
+        fullAnswerToggleControl?.let { toggle ->
+            val minH = dp(if (compact) 36 else 40)
+            if (toggle.minimumHeight != minH) toggle.minimumHeight = minH
+            val size = if (compact) 10f else 11f
+            if (toggle.textSize != size) toggle.textSize = size
         }
         questionScrollView?.let { scroll ->
-            val height = if (isCollapsed) panelHeight
-            else (params?.height ?: renderedPanelHeight).coerceAtLeast(1)
-            val maxH = OverlayCustomization.questionScrollMaxHeight(height, density, compact)
+            val height = (params?.height ?: renderedPanelHeight).coerceAtLeast(1)
+            val maxH = OverlayCustomization.questionScrollMaxHeight(
+                panelHeightPx = height,
+                density = density,
+                compact = compact,
+                expanded = questionExpanded,
+                maximized = isMaximized,
+                reserveNotice = translationNoticeControl?.isVisible == true,
+            )
             if (scroll.maxHeightPx != maxH) {
                 scroll.maxHeightPx = maxH
                 scroll.requestLayout()
@@ -888,6 +1347,7 @@ class OverlayWindowManager(
     }
 
     private fun recreatePanel() {
+        holdRestoredBounds = false
         val root = overlayView as? FrameLayout ?: return
         fullPanel?.let(root::removeView)
         fullPanel = createFullPanel()
@@ -899,20 +1359,12 @@ class OverlayWindowManager(
         }
         (reviewContent ?: latestContent)?.let { renderContent(it, preserveScroll = true) }
         refreshReviewControl()
-        refreshLatestButton()
         updateHistoryNavigation(historyIndex, historyCount)
     }
 
     private fun availableBounds(): Pair<Int, Int> {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val metrics = windowManager.currentWindowMetrics
-            val insets = metrics.windowInsets.getInsets(WindowInsets.Type.systemBars())
-            return (metrics.bounds.width() - insets.left - insets.right - dp(16)).coerceAtLeast(1) to
-                (metrics.bounds.height() - insets.top - insets.bottom).coerceAtLeast(1)
-        }
-        val metrics = context.resources.displayMetrics
-        return (metrics.widthPixels - dp(16)).coerceAtLeast(1) to
-            (metrics.heightPixels - dp(48)).coerceAtLeast(1)
+        val safe = safeFrame()
+        return (safe.width - dp(16)).coerceAtLeast(1) to safe.height.coerceAtLeast(1)
     }
 
     private fun normalizedWidth(value: Int, available: Int) =
@@ -935,6 +1387,21 @@ class OverlayWindowManager(
         setOnClickListener { onClick() }
     }
 
+    private fun iconControl(glyph: String, contentDescRes: Int, onClick: () -> Unit) = TextView(context).apply {
+        text = glyph
+        textSize = 18f
+        gravity = Gravity.CENTER
+        minHeight = dp(44)
+        minWidth = dp(44)
+        setTypeface(typeface, Typeface.BOLD)
+        setTextColor(if (isNightMode) 0xFFE2E8F0.toInt() else 0xFF344256.toInt())
+        background = context.getDrawable(android.R.drawable.list_selector_background)
+        contentDescription = context.getString(contentDescRes)
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { onClick() }
+    }
+
     private fun roundedBackground(color: Int, stroke: Int = 0x00000000) = GradientDrawable().apply {
         setColor(color)
         cornerRadius = dp(18).toFloat()
@@ -944,18 +1411,51 @@ class OverlayWindowManager(
     private fun dp(value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
 
     private fun updateCollapseState(collapsed: Boolean) {
+        val current = params
+        if (collapsed && !isCollapsed && current != null) {
+            preCollapseBounds = OverlayWindowBounds(current.x, current.y, current.width, current.height)
+        }
         isCollapsed = collapsed
         compactLauncher?.isVisible = collapsed
         fullPanel?.isVisible = !collapsed
-        val current = params
         if (current != null && isVisible) {
-            val bounds = availableBounds()
-            current.width = if (collapsed) dp(64).coerceAtMost(bounds.first) else normalizedWidth(panelWidth, bounds.first)
-            renderedPanelHeight = if (collapsed) dp(52).coerceAtMost(bounds.second) else initialRenderedHeight(bounds.second)
-            current.height = renderedPanelHeight
-            current.x = OverlayCustomization.clampPosition(current.x, current.width, bounds.first)
-            current.y = OverlayCustomization.clampPosition(current.y, current.height, bounds.second)
-            applyCompactLayout()
+            if (collapsed) {
+                val frame = safeFrame()
+                val launcherWidth = dp(64).coerceAtMost(frame.width)
+                val launcherHeight = dp(52).coerceAtMost(frame.height)
+                current.width = launcherWidth
+                current.height = launcherHeight
+                renderedPanelHeight = launcherHeight
+                current.x = current.x.coerceIn(frame.x, (frame.right - launcherWidth).coerceAtLeast(frame.x))
+                current.y = current.y.coerceIn(frame.y, (frame.bottom - launcherHeight).coerceAtLeast(frame.y))
+            } else if (isMaximized) {
+                applyMaximizedBounds()
+                applyCompactLayout()
+                refreshAllV3Controls()
+            } else {
+                val fallback = preCollapseBounds
+                if (fallback != null) {
+                    val restored = OverlayCustomization.restoreWindowBounds(fallback, safeFrame())
+                    current.width = restored.width
+                    current.height = restored.height
+                    current.x = restored.x
+                    current.y = restored.y
+                    panelX = restored.x
+                    panelY = restored.y
+                    renderedPanelHeight = restored.height
+                    preCollapseBounds = null
+                    holdRestoredBounds = true
+                } else {
+                    val bounds = availableBounds()
+                    current.width = normalizedWidth(panelWidth, bounds.first)
+                    renderedPanelHeight = initialRenderedHeight(bounds.second)
+                    current.height = renderedPanelHeight
+                    current.x = OverlayCustomization.clampPosition(current.x, current.width, bounds.first)
+                    current.y = OverlayCustomization.clampPosition(current.y, current.height, bounds.second)
+                }
+                applyCompactLayout()
+                refreshAllV3Controls()
+            }
             overlayView?.let { windowManager.updateViewLayout(it, current) }
         }
     }
@@ -1021,9 +1521,31 @@ class OverlayWindowManager(
 
     /** Single full-payload entry used by OverlayService for live updates, history paging and locale refresh. */
     internal fun updateContent(content: OverlayContent) {
+        val previous = latestContent
+        val contentChanged = previous == null ||
+            previous.question != content.question ||
+            previous.answer != content.answer ||
+            previous.answerShort != content.answerShort ||
+            previous.questionTranslation != content.questionTranslation ||
+            previous.answerChinese != content.answerChinese ||
+            previous.answerShortChinese != content.answerShortChinese ||
+            previous.showFullAnswer != content.showFullAnswer ||
+            previous.generating != content.generating ||
+            previous.oralStatus != content.oralStatus ||
+            previous.effectiveLanguage != content.effectiveLanguage ||
+            previous.historyTurnId != content.historyTurnId ||
+            previous.questionId != content.questionId ||
+            previous.translationStatus != content.translationStatus ||
+            previous.questionTranslationStatus != content.questionTranslationStatus
+        if (contentChanged) holdRestoredBounds = false
         latestContent = content
         oralHistory = content.oralHistory
         val questionId = content.questionId
+        val incomingLiveId = content.liveQuestionId ?: if (content.historyTurnId == null) questionId else null
+        val newLiveQuestion = incomingLiveId != null &&
+            lastLiveQuestionId != null &&
+            incomingLiveId != lastLiveQuestionId
+        if (incomingLiveId != null) lastLiveQuestionId = incomingLiveId
         val newQuestion = questionId != null && latestQuestionId != null && questionId != latestQuestionId
         if (questionId != null) latestQuestionId = questionId
         if (viewedQuestionId != null && oralHistory.none { it.id == viewedQuestionId }) {
@@ -1032,20 +1554,22 @@ class OverlayWindowManager(
         if (content.historyTurnId != null && viewedQuestionId != null) {
             // Explicit history paging always wins over an older oral-history review selection.
             viewedQuestionId = null
-            hasNewAnswerContent = false
             hasNewQuestion = false
+        }
+        val reviewing = viewedQuestionId != null || content.historyTurnId != null
+        if (reviewing && (newQuestion || newLiveQuestion)) {
+            // V3: never force-jump while reviewing an older question; surface the gentle banner only.
+            hasNewQuestion = true
         }
         if (viewedQuestionId != null) {
             // Manual review: never force-scroll or replace the viewed question; only flag the new one.
-            // The live transcript and local-mic rows remain live and independent of the review state.
             renderLiveRows(content)
-            if (newQuestion) {
-                hasNewAnswerContent = true
-                hasNewQuestion = true
-            }
-            refreshLatestButton()
+            refreshAllV3Controls()
             refreshReviewControl()
             return
+        }
+        if (!reviewing) {
+            hasNewQuestion = false
         }
         renderContent(content)
         refreshReviewControl()
@@ -1068,20 +1592,6 @@ class OverlayWindowManager(
             if (transcriptExpanded) R.string.overlay_transcript_collapse
             else R.string.overlay_transcript_expand,
         )
-        val micHeadline = context.getString(
-            when {
-                !content.localMicConsent -> R.string.overlay_mic_off
-                content.localMicActive -> R.string.overlay_mic_on
-                else -> R.string.overlay_mic_consented_inactive
-            },
-        )
-        val originalMicStatus = content.localMicStatus.trim()
-        val showMicReason = originalMicStatus.isNotBlank() &&
-            !(content.localMicActive && originalMicStatus.startsWith("本地麦克风触发已开启")) &&
-            !(!content.localMicConsent && originalMicStatus.startsWith("本地麦克风触发已关闭"))
-        val shownMicStatus = if (showMicReason) UiMessageLocalizer.render(context, originalMicStatus).trim() else ""
-        micControl?.text = if (shownMicStatus.isNotBlank()) "$micHeadline\n$shownMicStatus" else micHeadline
-        micControl?.contentDescription = if (shownMicStatus.isNotBlank()) "$micHeadline，$shownMicStatus" else micHeadline
     }
 
     private fun toggleTranscriptExpanded() {
@@ -1104,7 +1614,6 @@ class OverlayWindowManager(
 
     private fun renderContent(content: OverlayContent, preserveScroll: Boolean = false) {
         applyCompactLayout()
-        val compactLayout = isCompactPanel()
         val cleanQuestion = content.question.substringAfterLast("\nQuestion: ").trim()
         val questionLabel = if (content.offlinePreview) context.getString(R.string.offline_preview_question) else cleanQuestion
         val questionPresentation = OverlayDisplayPolicy.questionPresentation(
@@ -1122,11 +1631,16 @@ class OverlayWindowManager(
             context.getString(R.string.asr_bilingual_translation_inline, questionPresentation.translationLine)
         } else ""
         val questionChanged = questionText?.text?.toString() != baseQuestion
+        if (questionChanged) {
+            questionExpanded = false
+            if (!isReviewingOld()) hasNewQuestion = false
+        }
         val oldAnswer = answerText?.text?.toString().orEmpty()
+        val showFullNow = content.showFullAnswer || isMaximized
         val displayAnswer = OverlayDisplayPolicy.displayAnswer(
             fullAnswer = content.answer,
             shortAnswer = content.answerShort,
-            showFullAnswer = content.showFullAnswer,
+            showFullAnswer = showFullNow,
         ).ifBlank {
             when (content.oralStatus) {
                 OralQuestionStatus.LISTENING -> context.getString(R.string.overlay_phase_listening)
@@ -1144,7 +1658,7 @@ class OverlayWindowManager(
                 content.translationStatus == BilingualTranslationStatus.STREAMING ||
                 content.translationStatus == BilingualTranslationStatus.FAILED)
         lastBilingualVisible = showBilingual
-        val showingShortChinese = !content.showFullAnswer && content.answerShortChinese.isNotBlank()
+        val showingShortChinese = !showFullNow && content.answerShortChinese.isNotBlank()
         val baseChinese = if (showingShortChinese) content.answerShortChinese else content.answerChinese
         val displayChinese = when {
             showingShortChinese -> baseChinese
@@ -1166,7 +1680,7 @@ class OverlayWindowManager(
             nextAnswerMarkdown = displayAnswer,
             nextChineseMarkdown = displayChinese,
         )
-        val wasAtLatest = isAtLatest()
+        val wasAtTop = (answerScrollView?.scrollY ?: 0) <= dp(4)
         renderLiveRows(content)
         questionText?.text = baseQuestion
         questionRawText?.text = rawText
@@ -1208,71 +1722,38 @@ class OverlayWindowManager(
         translationNoticeControl?.isClickable = notice.retryable
         translationNoticeControl?.isFocusable = notice.retryable
         translationNoticeControl?.alpha = if (notice.retryable) 1f else 0.6f
+        applyQuestionCollapseState()
         if (!preserveScroll) {
             if (questionChanged) {
-                hasNewAnswerContent = false
-                hasNewQuestion = false
                 answerScrollView?.post { answerScrollView?.scrollTo(0, 0) }
+                questionScrollView?.post { questionScrollView?.scrollTo(0, 0) }
             } else if (answerChanged) {
-                if (wasAtLatest) {
-                    hasNewAnswerContent = false
-                    answerScrollView?.post { answerScrollView?.fullScroll(View.FOCUS_DOWN) }
-                } else {
-                    hasNewAnswerContent = true
+                // V3 opener-first streaming: keep the answer/streaming opener visible. Never yank
+                // the user to the bottom; if they manually scrolled down, leave their position alone.
+                if (wasAtTop) {
+                    answerScrollView?.post { answerScrollView?.scrollTo(0, 0) }
                 }
             }
         }
-        answerLabelText?.isVisible = !compactLayout
-        englishHeaderText?.isVisible = showBilingual && !compactLayout
         answerText?.textSize = answerFontSizeSp
         answerText?.text = styledAnswer(displayAnswer)
-        val hasChinese = showBilingual && displayChinese.isNotBlank()
+        val hasChineseTranslation = baseChinese.isNotBlank()
         lastContentEnglish = content.effectiveLanguage == "en-US"
+        lastHasChineseTranslation = hasChineseTranslation
         val showChineseNow = OverlayDisplayPolicy.revealChinese(content.effectiveLanguage, chineseVisible)
         chineseSectionContainer?.isVisible = OverlayDisplayPolicy.showChineseSection(
             effectiveLanguage = content.effectiveLanguage,
-            hasChinese = hasChinese,
+            hasChinese = showBilingual && displayChinese.isNotBlank(),
             chineseVisible = chineseVisible,
         )
-        chineseToggleControl?.text = chineseToggleLabel()
         chineseAnswerText?.textSize = OverlayCustomization.questionFontSizeSp(answerFontSizeSp)
         chineseAnswerText?.text = styledAnswer(displayChinese)
         chineseAnswerText?.isVisible = showChineseNow && displayChinese.isNotBlank()
-        chineseVisibilityToggle?.text = context.getString(
-            if (chineseVisible) R.string.overlay_action_hide_chinese else R.string.overlay_action_show_chinese,
-        )
-        chineseVisibilityToggle?.isVisible = OverlayDisplayPolicy.showChineseToggle(
-            effectiveLanguage = content.effectiveLanguage,
-            hasChinese = hasChinese,
-            isReviewing = viewedQuestionId != null,
-        )
-        fullAnswerToggleControl?.text = context.getString(
-            if (content.showFullAnswer) R.string.bil_action_collapse_full_answer
-            else R.string.bil_action_show_full_answer,
-        )
-        fullAnswerToggleControl?.isVisible = viewedQuestionId == null &&
-            OverlayDisplayPolicy.showFullAnswerToggle(
-                fullAnswer = content.answer,
-                shortAnswer = content.answerShort,
-                showFullAnswer = content.showFullAnswer,
-            )
-        val phase = phaseLabel(content.oralStatus)
-        val reviewLabel = when (SpeechRouteRuntime.state.value.status) {
-            SpeechRouteState.WAITING_REVIEW -> context.getString(R.string.overlay_review_waiting)
-            SpeechRouteState.LOCAL_FALLBACK -> context.getString(R.string.overlay_review_fallback)
-            else -> ""
-        }
-        val statusLine = listOf(
-            phase,
-            UiMessageLocalizer.render(context, content.status),
-            if (viewedQuestionId == null) reviewLabel else "",
-        ).filter { it.isNotBlank() }.joinToString(" · ")
-        statusText?.text = statusLine
-        statusText?.isVisible = statusLine.isNotBlank() && !compactLayout
         rawQuestionControl?.text = context.getString(
             if (showRawQuestion) R.string.overlay_action_raw_hide else R.string.overlay_action_raw,
         )
-        refreshLatestButton()
+        refreshAllV3Controls()
+        applyCompactLayout()
         scheduleAnswerHeightUpdate()
     }
 
@@ -1317,25 +1798,23 @@ class OverlayWindowManager(
         }
         val previous = oralHistory.lastOrNull { it.id != latestQuestionId } ?: return
         viewedQuestionId = previous.id
-        hasNewAnswerContent = false
         hasNewQuestion = false
         renderContent(contentForReview(previous), preserveScroll = true)
         refreshReviewControl()
-        refreshLatestButton()
     }
 
     private fun returnToLatest() {
         val wasReviewing = viewedQuestionId != null
         viewedQuestionId = null
-        hasNewAnswerContent = false
         hasNewQuestion = false
         if (wasReviewing) {
             latestContent?.let { renderContent(it) }
+            overlayView?.post { answerScrollView?.scrollTo(0, 0) }
         } else {
-            scrollToLatest()
+            scrollToAnswerStart()
+            refreshAllV3Controls()
         }
         refreshReviewControl()
-        refreshLatestButton()
     }
 
     private fun refreshReviewControl() {
@@ -1351,13 +1830,11 @@ class OverlayWindowManager(
     internal fun toggleChineseCollapsed() = toggleChineseVisible()
 
     internal fun toggleChineseVisible() {
+        holdRestoredBounds = false
         chineseVisible = !chineseVisible
         preferences.edit().putBoolean("chinese_visible", chineseVisible)
             .putBoolean("chinese_collapsed", !chineseVisible).apply()
-        chineseToggleControl?.text = chineseToggleLabel()
-        chineseVisibilityToggle?.text = context.getString(
-            if (chineseVisible) R.string.overlay_action_hide_chinese else R.string.overlay_action_show_chinese,
-        )
+        refreshChineseToggleState()
         val showChineseNow = OverlayDisplayPolicy.revealChinese(
             if (lastContentEnglish) "en-US" else "zh-CN",
             chineseVisible,
@@ -1379,7 +1856,6 @@ class OverlayWindowManager(
         answerUpdatesPaused = paused
         pauseAnswerUpdatesControl?.text = answerUpdatesLabel()
         pauseAnswerUpdatesControl?.contentDescription = answerUpdatesLabel()
-        refreshLatestButton()
     }
 
     fun updateHistoryNavigation(index: Int?, total: Int) {
@@ -1393,6 +1869,7 @@ class OverlayWindowManager(
         historyPrevControl?.alpha = if (canStepPrev) 1f else 0.4f
         historyNextControl?.isEnabled = canStepNext
         historyNextControl?.alpha = if (canStepNext) 1f else 0.4f
+        refreshAllV3Controls()
     }
 
     private fun historyIndicatorLabel(): String {
@@ -1425,11 +1902,21 @@ class OverlayWindowManager(
 
         val oldParams = params
         val wasCollapsed = isCollapsed
+        val wasMaximized = isMaximized
+        val savedNormalBounds = normalBoundsSnapshot
         hide()
         context = newContext
         localeTags = newContext.resources.configuration.locales.toLanguageTags()
         show()
-        if (oldParams != null) {
+        if (wasMaximized && oldParams != null) {
+            isMaximized = true
+            normalBoundsSnapshot = savedNormalBounds
+            params?.let { current ->
+                applyMaximizedBounds()
+                applyCompactLayout()
+                overlayView?.let { windowManager.updateViewLayout(it, current) }
+            }
+        } else if (oldParams != null) {
             params?.let { current ->
                 current.x = oldParams.x
                 current.y = oldParams.y
@@ -1504,14 +1991,14 @@ class OverlayWindowManager(
     }
 
     private fun scheduleAnswerHeightUpdate() {
-        if (!automaticHeight || isCollapsed || !isVisible) return
+        if (!automaticHeight || isCollapsed || isMaximized || holdRestoredBounds || !isVisible) return
         val view = overlayView ?: return
         view.removeCallbacks(resizeForAnswer)
         view.postOnAnimation(resizeForAnswer)
     }
 
     private fun updateHeightForAnswer() {
-        if (!automaticHeight || isCollapsed || !isVisible) return
+        if (!automaticHeight || isCollapsed || isMaximized || holdRestoredBounds || !isVisible) return
         val root = overlayView ?: return
         val panel = fullPanel ?: return
         val text = answerText ?: return
@@ -1523,17 +2010,14 @@ class OverlayWindowManager(
         // The viewport's top includes the laid-out chrome above it, even at zero height.
         val viewport = scroll.parent as FrameLayout
         val viewportTop = panel.top + card.top + viewport.top + scroll.top
-        // Fixed chrome includes the reserved persistent immediate-answer row below the answer card,
-        // so automatic height growth never squeezes or overlaps the answer viewport.
+        // Fixed chrome excludes the removed bottom bar/local-mic/immediate rows; it only reserves
+        // the real header, question card, notice and answer card chrome above/below the viewport.
         val fixedHeight = OverlayCustomization.fixedChromeHeight(
             panelHeight = panel.height,
             scrollHeight = scroll.height,
             fallbackChromeHeight = viewportTop + scroll.marginBottom + card.paddingBottom +
                 card.marginBottom + panel.paddingBottom + panel.marginBottom + root.paddingBottom +
-                scroll.paddingTop + scroll.paddingBottom +
-                (bottomControlsContainer?.takeIf { it.isVisible }?.height ?: 0) +
-                (micControl?.height ?: 0) + dp(2) +
-                (immediateAnswerControl?.height ?: 0) + dp(4),
+                scroll.paddingTop + scroll.paddingBottom,
         )
         // ScrollView lays out the content container at its full wrapped height independently of the viewport.
         val contentChild = scroll.getChildAt(0) ?: text
@@ -1564,7 +2048,6 @@ class OverlayWindowManager(
         renderedPanelHeight = desired
         current.height = desired
         applyCompactLayout()
-        refreshLatestButton()
         current.x = OverlayCustomization.clampPosition(current.x, current.width, bounds.first)
         current.y = OverlayCustomization.clampPosition(current.y, current.height, bounds.second)
         windowManager.updateViewLayout(root, current)
@@ -1573,6 +2056,7 @@ class OverlayWindowManager(
 
     private val configurationCallbacks = object : android.content.ComponentCallbacks {
         override fun onConfigurationChanged(newConfig: Configuration) {
+            holdRestoredBounds = false
             val newLocaleTags = newConfig.locales.toLanguageTags()
             if (newLocaleTags != localeTags) {
                 localeTags = newLocaleTags
@@ -1589,31 +2073,8 @@ class OverlayWindowManager(
         override fun onLowMemory() = Unit
     }
 
-    private fun isAtLatest(): Boolean {
-        val scroll = answerScrollView ?: return true
-        val child = scroll.getChildAt(0) ?: return true
-        return child.bottom - (scroll.height + scroll.scrollY) <= dp(12)
-    }
-
-    private fun refreshLatestButton() {
-        val reviewing = viewedQuestionId != null
-        answerLatestButton?.text = context.getString(
-            when {
-                reviewing && hasNewQuestion -> R.string.overlay_action_new_question
-                reviewing && !hasNewAnswerContent -> R.string.overlay_action_return_latest
-                else -> R.string.overlay_action_latest
-            },
-        )
-        answerLatestButton?.isVisible = reviewing || (!isCompactPanel() && hasNewAnswerContent &&
-            !answerUpdatesPaused && !isAtLatest())
-    }
-
-    private fun scrollToLatest() {
-        hasNewAnswerContent = false
-        answerScrollView?.post {
-            answerScrollView?.fullScroll(View.FOCUS_DOWN)
-            refreshLatestButton()
-        }
+    private fun scrollToAnswerStart() {
+        answerScrollView?.post { answerScrollView?.scrollTo(0, 0) }
     }
 
     private fun styledAnswer(answer: String): CharSequence {
@@ -1671,8 +2132,7 @@ class OverlayWindowManager(
     internal fun transcriptRowIsDirectChildForTest(): Boolean =
         transcriptControl?.let { control -> control.parent === fullPanel } == true
 
-    internal fun micRowIsDirectChildForTest(): Boolean =
-        micControl?.let { control -> control.parent === fullPanel } == true
+    internal fun micRowIsDirectChildForTest(): Boolean = false
 
     private fun isDescendantOf(parent: View, child: View): Boolean {
         var current: android.view.ViewParent? = child.parent

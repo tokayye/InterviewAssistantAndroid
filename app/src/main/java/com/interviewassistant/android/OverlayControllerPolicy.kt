@@ -34,6 +34,9 @@ internal data class OverlayContent(
     val retryDisabled: Boolean = false,
     val retryBlockedMessage: String = "",
     val historyTurnId: String? = null,
+    /** Live turn identity/generation state kept visible while paging history (V3 new-question hint). */
+    val liveQuestionId: Long? = null,
+    val liveGenerating: Boolean = false,
 )
 
 internal fun overlayStateContentKey(state: InterviewState, status: String = state.answerStatus): String =
@@ -100,6 +103,8 @@ internal object OverlayRenderPolicy {
         retryDisabled = retryDisabled,
         retryBlockedMessage = retryBlockedMessage,
         historyTurnId = null,
+        liveQuestionId = liveRowsState.activeQuestionId,
+        liveGenerating = state.generating,
     )
 
     fun historyContent(
@@ -144,6 +149,8 @@ internal object OverlayRenderPolicy {
             retryDisabled = retryDisabled,
             retryBlockedMessage = retryBlockedMessage,
             historyTurnId = OverlayHistoryNavigator.turnKey(turn),
+            liveQuestionId = liveState.activeQuestionId,
+            liveGenerating = liveState.generating,
         )
     }
 }

@@ -217,8 +217,8 @@
     <string name="runtime_translation_retry_stale_turn">当前题目或会话已变化，无法重试上一轮翻译</string>
     <string name="runtime_translation_retry_not_configured">请先完成服务配置后再重试翻译</string>
     <string name="runtime_translation_retry_in_progress">翻译重试进行中，请稍候</string>
-    <string name="bil_overlay_collapse_chinese">收起中文</string>
-    <string name="bil_overlay_expand_chinese">展开中文</string>
+    <string name="bil_overlay_collapse_chinese">中文</string>
+    <string name="bil_overlay_expand_chinese">中文</string>
     <string name="bil_overlay_english_label">英文口述建议</string>
     <string name="bil_overlay_chinese_label">中文对照回答</string>
     <string name="bil_history_english_ai_label">英文口述建议（AI 建议）</string>

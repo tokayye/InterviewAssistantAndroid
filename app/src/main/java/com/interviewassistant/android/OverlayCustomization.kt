@@ -17,6 +17,31 @@ internal data class OverlayFormattedText(
     val spans: List<OverlayTextSpan>,
 )
 
+/** Absolute window bounds in screen coordinates. */
+internal data class OverlayWindowBounds(
+    val x: Int,
+    val y: Int,
+    val width: Int,
+    val height: Int,
+) {
+    val right: Int get() = x + width
+    val bottom: Int get() = y + height
+}
+
+/** Insets occupied by real system bars, display cutout and mandatory gesture areas. */
+internal data class OverlayWindowInsets(
+    val left: Int = 0,
+    val top: Int = 0,
+    val right: Int = 0,
+    val bottom: Int = 0,
+)
+
+internal enum class OverlayImmediateAnswerMode {
+    READY,
+    GENERATING,
+    NEW_QUESTION_GENERATING,
+}
+
 internal object OverlayCustomization {
     /** LIVE-20: adaptive overlay may grow up to 82% of available height (>75% answer focus). */
     private const val AUTOMATIC_HEIGHT_RATIO = 0.82f
@@ -122,6 +147,48 @@ internal object OverlayCustomization {
     fun clampPosition(value: Int, panelSize: Int, availableSize: Int): Int =
         value.coerceIn(0, (availableSize - panelSize).coerceAtLeast(0))
 
+    /**
+     * V3 maximize frame: uses only real system insets supplied by WindowMetrics/WindowInsets
+     * (status/navigation bars, cutout, mandatory gesture area). Meeting controls get no extra
+     * reserved band; the user can collapse with one tap when they need those controls.
+     */
+    fun maximizedWindowBounds(
+        screen: OverlayWindowBounds,
+        insets: OverlayWindowInsets,
+    ): OverlayWindowBounds {
+        val left = insets.left.coerceAtLeast(0)
+        val top = insets.top.coerceAtLeast(0)
+        val right = insets.right.coerceAtLeast(0)
+        val bottom = insets.bottom.coerceAtLeast(0)
+        return OverlayWindowBounds(
+            x = screen.x + left,
+            y = screen.y + top,
+            width = (screen.width - left - right).coerceAtLeast(1),
+            height = (screen.height - top - bottom).coerceAtLeast(1),
+        )
+    }
+
+    /** Clamps a window so all four edges stay inside the safe frame. */
+    fun clampBoundsToSafeArea(bounds: OverlayWindowBounds, safe: OverlayWindowBounds): OverlayWindowBounds {
+        val width = bounds.width.coerceIn(1, safe.width.coerceAtLeast(1))
+        val height = bounds.height.coerceIn(1, safe.height.coerceAtLeast(1))
+        val maxX = (safe.right - width).coerceAtLeast(safe.x)
+        val maxY = (safe.bottom - height).coerceAtLeast(safe.y)
+        return OverlayWindowBounds(
+            x = bounds.x.coerceIn(safe.x, maxX),
+            y = bounds.y.coerceIn(safe.y, maxY),
+            width = width,
+            height = height,
+        )
+    }
+
+    /**
+     * Restoring after maximize returns the exact snapshot when it still fits (same orientation,
+     * unchanged safe area). After rotation, it only clamps when the old position/size cannot fit.
+     */
+    fun restoreWindowBounds(saved: OverlayWindowBounds, safe: OverlayWindowBounds): OverlayWindowBounds =
+        clampBoundsToSafeArea(saved, safe)
+
     /** Initial placement stays fully visible on small screens and after rotation. */
     fun initialPosition(
         preferredX: Int,
@@ -140,62 +207,114 @@ internal object OverlayCustomization {
      * constrained, reserve space for the question area, retry notice and readable English answer,
      * and hide secondary chrome rows instead of letting the question card squeeze the answer to 0.
      */
-    fun isCompactOverlay(panelHeightPx: Int, availableHeightPx: Int, density: Float): Boolean {
+    fun isCompactOverlay(
+        panelHeightPx: Int,
+        availableHeightPx: Int,
+        density: Float,
+        panelWidthPx: Int = Int.MAX_VALUE,
+    ): Boolean {
         val scale = density.coerceAtLeast(0.5f)
-        val threshold = (340f * scale).toInt().coerceAtLeast(1)
-        return minOf(panelHeightPx, availableHeightPx).coerceAtLeast(0) < threshold
+        val heightThreshold = (340f * scale).toInt().coerceAtLeast(1)
+        val widthThreshold = (300f * scale).toInt().coerceAtLeast(1)
+        return minOf(panelHeightPx, availableHeightPx).coerceAtLeast(0) < heightThreshold ||
+            panelWidthPx in 0 until widthThreshold
     }
 
+    /**
+     * V3 icon header: every header action keeps a full 44dp touch target in default, compact
+     * 240dp narrow and maximized panels. The immediate-answer button shares this row.
+     */
     fun compactHeaderHeight(density: Float): Int =
-        (32f * density.coerceAtLeast(0.5f)).toInt().coerceAtLeast(1)
+        (44f * density.coerceAtLeast(0.5f)).toInt().coerceAtLeast(1)
 
     fun compactImmediateHeight(density: Float): Int =
-        (30f * density.coerceAtLeast(0.5f)).toInt().coerceAtLeast(1)
+        (44f * density.coerceAtLeast(0.5f)).toInt().coerceAtLeast(1)
 
-    /**
-     * Readable English answer floor in compact mode: the answer label is hidden in compact so a
-     * 44dp card keeps ~2 lines of 13sp answer text visible (and scrollable) above the controls.
-     */
+    /** Readable English answer floor: about two lines at the default compact font size. */
     fun compactAnswerMinHeight(density: Float): Int =
         (44f * density.coerceAtLeast(0.5f)).toInt().coerceAtLeast(1)
 
-    /** One compact two-line translation notice (maxLines=2 at 10sp) + its top margin. */
+    /** One compact translation-retry notice plus its top margin. */
     fun compactNoticeReservedHeight(density: Float): Int =
-        (36f * density.coerceAtLeast(0.5f)).toInt().coerceAtLeast(1)
+        (32f * density.coerceAtLeast(0.5f)).toInt().coerceAtLeast(1)
 
-    /** Compact row holding the Chinese-visibility / full-answer toggles (24dp + 2dp top margin). */
-    fun compactBottomControlsHeight(density: Float): Int =
-        (26f * density.coerceAtLeast(0.5f)).toInt().coerceAtLeast(1)
+    /** Answer card header holding the spoken-suggestion label and optional Chinese switch. */
+    fun answerHeaderHeight(density: Float, compact: Boolean): Int =
+        ((if (compact) 32f else 36f) * density.coerceAtLeast(0.5f)).toInt().coerceAtLeast(1)
+
+    /** Question card header row holding the latest/history tag and cap hint. */
+    fun questionHeaderHeight(density: Float, compact: Boolean): Int =
+        ((if (compact) 18f else 22f) * density.coerceAtLeast(0.5f)).toInt().coerceAtLeast(1)
+
+    /** Legacy accessor retained for callers/tests; V3 has no bottom control bar. */
+    fun compactBottomControlsHeight(density: Float): Int = 0
 
     /**
-     * Question card total height cap (card height excluding its top margin). The question body,
-     * raw transcript and Chinese meaning live inside a capped ScrollView, so long English
-     * questions + always-visible translation can never push the answer/retry notice off a fixed
-     * 240x220dp narrow panel.
+     * Question card total height cap (card height excluding its top margin). Long bilingual
+     * questions stay capped so the answer opener/streaming opener is visible without scrolling;
+     * tapping expands the question within a still-capped scrollable card.
      */
-    fun questionAreaMaxHeight(panelHeightPx: Int, density: Float, compact: Boolean): Int {
+    fun questionAreaMaxHeight(
+        panelHeightPx: Int,
+        density: Float,
+        compact: Boolean,
+        expanded: Boolean = false,
+        maximized: Boolean = false,
+        reserveNotice: Boolean = true,
+    ): Int {
         val scale = density.coerceAtLeast(0.5f)
         fun dp(value: Int): Int = (value * scale).toInt().coerceAtLeast(1)
-        return if (compact) {
-            // Budget inside the 220dp floor panel:
-            // panel padding (4+4) + compact header (32) + question card top margin (6) +
-            // two-line retry notice (36) + readable answer floor (44) + bottom toggle row (26) +
-            // immediate-answer row (30+2).
-            val reserved = dp(8) + compactHeaderHeight(scale) + dp(6) + compactNoticeReservedHeight(scale) +
-                compactAnswerMinHeight(scale) + compactBottomControlsHeight(scale) +
-                compactImmediateHeight(scale) + dp(2)
-            (panelHeightPx - reserved).coerceIn(dp(20), dp(72))
+        val panel = panelHeightPx.coerceAtLeast(1)
+        val panelVerticalPadding = if (compact) dp(8) else dp(26)
+        val questionTopMargin = dp(if (compact) 4 else 6)
+        val answerHeader = answerHeaderHeight(scale, compact)
+        val answerFloor = if (compact && expanded) {
+            (compactAnswerMinHeight(scale) / 2).coerceAtLeast(dp(24))
         } else {
-            (panelHeightPx * 0.30f).toInt().coerceIn(dp(60), dp(180))
+            compactAnswerMinHeight(scale)
+        }
+        val answerCardPadding = if (compact) dp(8) else dp(16)
+        val noticeReserve = if (reserveNotice && !maximized) {
+            compactNoticeReservedHeight(scale) + dp(4)
+        } else {
+            0
+        }
+        val available = (
+            panel - panelVerticalPadding - compactHeaderHeight(scale) - questionTopMargin -
+                answerHeader - answerFloor - answerCardPadding - noticeReserve
+            ).coerceAtLeast(dp(24))
+        return if (compact) {
+            val collapsedCap = dp(72)
+            val expandedCap = dp(112)
+            minOf(available, if (expanded) expandedCap else collapsedCap).coerceAtLeast(dp(24))
+        } else {
+            val collapsedCap = (panel * 0.27f).toInt().coerceIn(dp(64), dp(140))
+            val expandedCap = (panel * 0.42f).toInt().coerceIn(dp(80), dp(240))
+            minOf(available, if (expanded) expandedCap else collapsedCap).coerceAtLeast(dp(48))
         }
     }
 
-    /** Scroll viewport cap inside the question card (vertical card padding is excluded). */
-    fun questionScrollMaxHeight(panelHeightPx: Int, density: Float, compact: Boolean): Int {
+    /** Scroll viewport cap inside the question card (card padding and header row excluded). */
+    fun questionScrollMaxHeight(
+        panelHeightPx: Int,
+        density: Float,
+        compact: Boolean,
+        expanded: Boolean = false,
+        maximized: Boolean = false,
+        reserveNotice: Boolean = true,
+    ): Int {
         val scale = density.coerceAtLeast(0.5f)
-        val verticalCardPadding = if (compact) (4f * scale).toInt().coerceAtLeast(1)
-        else (12f * scale).toInt().coerceAtLeast(1)
-        return (questionAreaMaxHeight(panelHeightPx, density, compact) - verticalCardPadding).coerceAtLeast(1)
+        val verticalCardChrome = ((if (compact) 6f else 12f) +
+            (if (compact) 18f else 22f)) * scale
+        val questionArea = questionAreaMaxHeight(
+            panelHeightPx = panelHeightPx,
+            density = density,
+            compact = compact,
+            expanded = expanded,
+            maximized = maximized,
+            reserveNotice = reserveNotice,
+        )
+        return (questionArea - verticalCardChrome.toInt()).coerceAtLeast(1)
     }
     fun clampFontSizeSp(value: Float): Float = value.coerceIn(MIN_FONT_SIZE_SP, MAX_FONT_SIZE_SP)
 
@@ -367,9 +486,70 @@ internal object OverlayDisplayPolicy {
     fun showChineseToggle(effectiveLanguage: String, hasChinese: Boolean, isReviewing: Boolean): Boolean =
         hasChinese && !isReviewing && effectiveLanguage == "en-US"
 
+    /** V3: the answer-title Chinese switch appears only when this English answer has a translation. */
+    fun showChineseHeaderToggle(effectiveLanguage: String, hasChinese: Boolean): Boolean =
+        hasChinese && effectiveLanguage == "en-US"
+
+    /**
+     * V3: "Expand full answer" sits at the answer truncation edge only. Maximized mode removes
+     * the button and lets the full answer scroll directly instead.
+     */
+    fun showFullAnswerEdgeButton(
+        fullAnswer: String,
+        shortAnswer: String,
+        showFullAnswer: Boolean,
+        maximized: Boolean,
+        truncated: Boolean = true,
+    ): Boolean {
+        if (maximized || showFullAnswer || !truncated) return false
+        val short = normalizedShortAnswer(fullAnswer, shortAnswer)
+        return fullAnswer.isNotBlank() && short != fullAnswer
+    }
+
+    /** V3: immediate-answer button mode/label; generating never allows a duplicate trigger. */
+    fun immediateAnswerMode(
+        generating: Boolean,
+        requestPending: Boolean,
+        reviewingHistory: Boolean,
+    ): OverlayImmediateAnswerMode = when {
+        !(generating || requestPending) -> OverlayImmediateAnswerMode.READY
+        reviewingHistory -> OverlayImmediateAnswerMode.NEW_QUESTION_GENERATING
+        else -> OverlayImmediateAnswerMode.GENERATING
+    }
+
+    fun immediateAnswerEnabled(generating: Boolean, requestPending: Boolean): Boolean =
+        !(generating || requestPending)
+
     fun showFullAnswerToggle(fullAnswer: String, shortAnswer: String, showFullAnswer: Boolean): Boolean {
         val short = normalizedShortAnswer(fullAnswer, shortAnswer)
         return fullAnswer.isNotBlank() && (fullAnswer != short || showFullAnswer)
+    }
+
+    /**
+     * Fast heuristic used before Android has laid out the two question TextViews. Live layout
+     * additionally checks ellipsis/line count for exact overflow feedback.
+     */
+    fun questionNeedsExpand(
+        questionBody: String,
+        translationLine: String,
+        compact: Boolean,
+        answerFontSizeSp: Float = 15f,
+    ): Boolean {
+        val body = questionBody.trim()
+        val translation = translationLine.trim()
+        if (body.isEmpty() && translation.isEmpty()) return false
+        val compactFactor = if (compact) 0.68f else 1f
+        val fontFactor = when {
+            answerFontSizeSp >= 20f -> 0.72f
+            answerFontSizeSp >= 17f -> 0.86f
+            else -> 1f
+        }
+        val scale = compactFactor * fontFactor
+        val bodyLimit = 86f * scale
+        val translationLimit = 34f * scale
+        val bodyLong = body.length > bodyLimit || body.count { it == '\n' } >= 2
+        val translationLong = translation.length > translationLimit
+        return bodyLong || translationLong
     }
 }
 internal object OverlayMarkdown {

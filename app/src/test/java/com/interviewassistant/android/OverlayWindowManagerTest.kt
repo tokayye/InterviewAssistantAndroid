@@ -429,38 +429,193 @@ class OverlayWindowManagerTest {
         assertTrue(OverlayCustomization.isCompactOverlay(560, 220, 2f))
         assertFalse(OverlayCustomization.isCompactOverlay(560, 900, density))
 
-        assertEquals(32, OverlayCustomization.compactHeaderHeight(density))
-        assertEquals(30, OverlayCustomization.compactImmediateHeight(density))
+        // V3: icon header keeps 44dp touch targets at every density, and the bottom bar is gone.
+        assertEquals(44, OverlayCustomization.compactHeaderHeight(density))
+        assertEquals(44, OverlayCustomization.compactImmediateHeight(density))
         assertEquals(44, OverlayCustomization.compactAnswerMinHeight(density))
-        assertEquals(36, OverlayCustomization.compactNoticeReservedHeight(density))
-        assertEquals(26, OverlayCustomization.compactBottomControlsHeight(density))
+        assertEquals(32, OverlayCustomization.compactNoticeReservedHeight(density))
+        assertEquals(0, OverlayCustomization.compactBottomControlsHeight(density))
+        assertEquals(88, OverlayCustomization.compactHeaderHeight(2f))
+        assertEquals(88, OverlayCustomization.compactImmediateHeight(2f))
+        assertEquals(0, OverlayCustomization.compactBottomControlsHeight(2f))
+        assertEquals(32, OverlayCustomization.answerHeaderHeight(density, compact = true))
+        assertEquals(36, OverlayCustomization.answerHeaderHeight(density, compact = false))
+        assertEquals(18, OverlayCustomization.questionHeaderHeight(density, compact = true))
+        assertEquals(22, OverlayCustomization.questionHeaderHeight(density, compact = false))
 
-        val questionArea = OverlayCustomization.questionAreaMaxHeight(compactHeight, density, compact = true)
-        val scrollMax = OverlayCustomization.questionScrollMaxHeight(compactHeight, density, compact = true)
-        // Question card is capped and scrollable (never pushes answer/notice/immediate row off-panel).
-        assertTrue(questionArea in 20..72)
-        assertEquals(questionArea - 4, scrollMax)
-        val reserved = 8 + 32 + 6 + 36 + 44 + 26 + 30 + 2
-        assertTrue(
-            "Compact budget must fit the 220dp floor with a full question card",
-            reserved + questionArea <= compactHeight,
+        val questionArea = OverlayCustomization.questionAreaMaxHeight(
+            compactHeight, density, compact = true, reserveNotice = true,
         )
-        // Even the worst-case 72dp-capped question + readable answer floor + controls fits the floor.
-        val answerFloor = OverlayCustomization.compactAnswerMinHeight(density)
-        assertTrue(reserved + questionArea - answerFloor >= 0)
-        assertTrue(answerFloor >= 44)
+        val scrollMax = OverlayCustomization.questionScrollMaxHeight(
+            compactHeight, density, compact = true, reserveNotice = true,
+        )
+        // Question card is capped and scrollable and never pushes answer/notice off the floor.
+        assertEquals(44, questionArea)
+        assertEquals(20, scrollMax)
+        val reserved = 8 + 44 + 4 + 32 + 8 + 44 + 36
+        assertEquals(compactHeight, reserved + questionArea)
+        assertTrue(OverlayCustomization.compactAnswerMinHeight(density) >= 44)
+
+        // Without a visible translation notice the compact question card gets the full 72dp
+        // budget (48dp scroll viewport), fitting 2 English lines + 1 Chinese line by default.
+        val noNoticeArea = OverlayCustomization.questionAreaMaxHeight(
+            compactHeight, density, compact = true, reserveNotice = false,
+        )
+        val noNoticeScroll = OverlayCustomization.questionScrollMaxHeight(
+            compactHeight, density, compact = true, reserveNotice = false,
+        )
+        assertEquals(72, noNoticeArea)
+        assertEquals(48, noNoticeScroll)
+        assertTrue(noNoticeArea <= compactHeight - (8 + 44 + 4 + 32 + 8 + 44))
+
+        // Expanding a long question grows the scrollable question card while keeping the answer
+        // opener readable; maximized mode ignores the retired notice reserve.
+        val expandedArea = OverlayCustomization.questionAreaMaxHeight(
+            compactHeight, density, compact = true, expanded = true, reserveNotice = false,
+        )
+        val expandedScroll = OverlayCustomization.questionScrollMaxHeight(
+            compactHeight, density, compact = true, expanded = true, reserveNotice = false,
+        )
+        assertTrue(expandedArea > noNoticeArea)
+        assertTrue(expandedScroll > noNoticeScroll)
+        val maximizedArea = OverlayCustomization.questionAreaMaxHeight(
+            compactHeight, density, compact = true, reserveNotice = true, maximized = true,
+        )
+        assertTrue(maximizedArea > questionArea)
 
         // Density-scaled fixed narrow window keeps every cap in dp and within the 440px panel.
         val scaledArea = OverlayCustomization.questionAreaMaxHeight(440, 2f, compact = true)
         val scaledScroll = OverlayCustomization.questionScrollMaxHeight(440, 2f, compact = true)
-        assertTrue(scaledArea in 40..144)
-        assertEquals(scaledArea - 8, scaledScroll)
-        assertTrue((8 + 32 + 6 + 36 + 44 + 26 + 30 + 2) * 2 + scaledArea <= 440)
+        assertEquals(88, scaledArea)
+        assertEquals(40, scaledScroll)
+        assertEquals(scaledArea - 48, scaledScroll)
+        assertTrue((8 + 44 + 4 + 32 + 8 + 44 + 36) * 2 + scaledArea <= 440)
 
         // Non-compact question area remains bounded but generous enough to scroll long questions.
         val regularArea = OverlayCustomization.questionAreaMaxHeight(560, density, compact = false)
-        assertTrue(regularArea in 168..180)
-        assertTrue(OverlayCustomization.questionScrollMaxHeight(560, density, compact = false) < regularArea)
+        assertTrue(regularArea in 130..150)
+        assertEquals(regularArea - 34, OverlayCustomization.questionScrollMaxHeight(560, density, compact = false))
+        val regularExpanded = OverlayCustomization.questionAreaMaxHeight(
+            560, density, compact = false, expanded = true,
+        )
+        assertTrue(regularExpanded > regularArea)
+    }
+
+    @Test
+    fun maximizedBoundsAvoidOnlyRealSystemInsetsAndRestoreExactly() {
+        val screen = OverlayWindowBounds(0, 0, 1440, 3168)
+        val insets = OverlayWindowInsets(left = 0, top = 108, right = 0, bottom = 72)
+        val safe = OverlayCustomization.maximizedWindowBounds(screen, insets)
+        assertEquals(OverlayWindowBounds(0, 108, 1440, 2988), safe)
+        assertEquals(screen.height - insets.top - insets.bottom, safe.height)
+        // No meeting-control reserve band: the bottom is the gesture inset only.
+        assertEquals(108 + 2988 + 72, screen.height)
+
+        // Cutout/side insets shift and shrink the frame on all four edges.
+        val sideSafe = OverlayCustomization.maximizedWindowBounds(
+            screen,
+            OverlayWindowInsets(left = 24, top = 90, right = 30, bottom = 60),
+        )
+        assertEquals(OverlayWindowBounds(24, 90, 1440 - 54, 3168 - 150), sideSafe)
+
+        val saved = OverlayWindowBounds(96, 420, 760, 1120)
+        assertEquals(saved, OverlayCustomization.restoreWindowBounds(saved, safe))
+        // Rotation/smaller safe area only clamps what no longer fits.
+        val rotated = OverlayWindowBounds(0, 0, 800, 1200)
+        assertEquals(OverlayWindowBounds(40, 80, 760, 1120), OverlayCustomization.restoreWindowBounds(saved, rotated))
+        assertEquals(rotated, OverlayCustomization.clampBoundsToSafeArea(rotated, rotated))
+        // Original size/position survive if the safe frame is unchanged even after maximize.
+        assertEquals(saved, OverlayCustomization.restoreWindowBounds(saved, safe))
+    }
+
+    @Test
+    fun v3ImmediateAnswerPreventsDuplicateTriggersAndShowsContextualMode() {
+        assertEquals(OverlayImmediateAnswerMode.READY, OverlayDisplayPolicy.immediateAnswerMode(false, false, false))
+        assertTrue(OverlayDisplayPolicy.immediateAnswerEnabled(false, false))
+        assertEquals(OverlayImmediateAnswerMode.GENERATING, OverlayDisplayPolicy.immediateAnswerMode(true, false, false))
+        assertEquals(OverlayImmediateAnswerMode.GENERATING, OverlayDisplayPolicy.immediateAnswerMode(false, true, false))
+        assertFalse(OverlayDisplayPolicy.immediateAnswerEnabled(true, false))
+        assertFalse(OverlayDisplayPolicy.immediateAnswerEnabled(false, true))
+        assertEquals(
+            OverlayImmediateAnswerMode.NEW_QUESTION_GENERATING,
+            OverlayDisplayPolicy.immediateAnswerMode(true, false, reviewingHistory = true),
+        )
+        assertEquals(
+            OverlayImmediateAnswerMode.NEW_QUESTION_GENERATING,
+            OverlayDisplayPolicy.immediateAnswerMode(false, true, reviewingHistory = true),
+        )
+        // While reviewing history with no live generation, "Answer now" stays one-tap ready.
+        assertEquals(OverlayImmediateAnswerMode.READY, OverlayDisplayPolicy.immediateAnswerMode(false, false, reviewingHistory = true))
+    }
+
+    @Test
+    fun v3ChineseToggleShowsOnlyWhenEnglishAnswerHasTranslation() {
+        assertTrue(OverlayDisplayPolicy.showChineseHeaderToggle("en-US", hasChinese = true))
+        assertFalse(OverlayDisplayPolicy.showChineseHeaderToggle("en-US", hasChinese = false))
+        assertFalse(OverlayDisplayPolicy.showChineseHeaderToggle("zh-CN", hasChinese = true))
+    }
+
+    @Test
+    fun v3ExpandFullAnswerButtonOnlyAppearsAtTruncationEdgeAndNotWhenMaximized() {
+        val full = "First sentence.\nSecond sentence.\nThird sentence."
+        val short = "First sentence."
+        assertTrue(OverlayDisplayPolicy.showFullAnswerEdgeButton(full, short, showFullAnswer = false, maximized = false, truncated = true))
+        assertFalse(OverlayDisplayPolicy.showFullAnswerEdgeButton(full, short, showFullAnswer = false, maximized = false, truncated = false))
+        assertFalse(OverlayDisplayPolicy.showFullAnswerEdgeButton(full, short, showFullAnswer = false, maximized = true, truncated = true))
+        assertFalse(OverlayDisplayPolicy.showFullAnswerEdgeButton(full, short, showFullAnswer = true, maximized = false, truncated = true))
+        assertFalse(OverlayDisplayPolicy.showFullAnswerEdgeButton(full, full, showFullAnswer = false, maximized = false, truncated = true))
+        assertFalse(OverlayDisplayPolicy.showFullAnswerEdgeButton("", short, showFullAnswer = false, maximized = false, truncated = true))
+        // Maximized mode displays the full answer directly; restore returns to the short opener.
+        assertEquals(full, OverlayDisplayPolicy.displayAnswer(full, short, showFullAnswer = true))
+        assertEquals(short, OverlayDisplayPolicy.displayAnswer(full, short, showFullAnswer = false))
+    }
+
+    @Test
+    fun v3QuestionExpandHeuristicCoversLongBilingualAndLargeFont() {
+        val longEn = "Tell me about a production incident you led end to end, including detection, mitigation and follow-up."
+        val longZh = "请完整讲述一次你主导的生产事故处理，包括发现、止血、根因分析和后续改进。"
+        val shortEn = "Why cache?"
+        assertTrue(OverlayDisplayPolicy.questionNeedsExpand(longEn, longZh, compact = true))
+        assertTrue(OverlayDisplayPolicy.questionNeedsExpand(longEn, "", compact = false))
+        assertFalse(OverlayDisplayPolicy.questionNeedsExpand(shortEn, "为什么？", compact = true))
+        // 240dp width switches to compact thresholds even when the panel is tall.
+        assertTrue(OverlayCustomization.isCompactOverlay(560, 900, 1f, panelWidthPx = 240))
+        assertFalse(OverlayCustomization.isCompactOverlay(560, 900, 1f, panelWidthPx = 380))
+        // Large answer font lowers the fitting threshold so capped content offers expansion.
+        val mediumEn = "Describe how you designed a multi-region cache invalidation pipeline."
+        assertFalse(OverlayDisplayPolicy.questionNeedsExpand(mediumEn, "", compact = false, answerFontSizeSp = 15f))
+        assertTrue(OverlayDisplayPolicy.questionNeedsExpand(mediumEn, "", compact = false, answerFontSizeSp = 20f))
+    }
+
+    @Test
+    fun v3RenderPolicyCarriesLiveIdentityForNewQuestionHints() {
+        val liveState = InterviewState(
+            activeQuestion = "New question",
+            activeQuestionId = 42L,
+            answer = "draft",
+            generating = true,
+            answerChinese = "草稿",
+            answerTranslationStatus = BilingualTranslationStatus.STREAMING,
+        )
+        val live = OverlayRenderPolicy.liveContent(state = liveState)
+        assertEquals(42L, live.liveQuestionId)
+        assertTrue(live.liveGenerating)
+        assertNull(live.historyTurnId)
+
+        val oldTurn = InterviewTurn(
+            id = "turn-old",
+            question = "Old question",
+            answer = "Old answer",
+            answerChinese = "旧答案",
+            answerLanguage = "en-US",
+        )
+        val history = OverlayRenderPolicy.historyContent(liveState = liveState, turn = oldTurn)
+        assertNull(history.questionId)
+        assertEquals(42L, history.liveQuestionId)
+        assertTrue(history.liveGenerating)
+        assertEquals("turn-old", history.historyTurnId)
+        assertEquals("Old answer", history.answerShort)
+        assertEquals(BilingualTranslationStatus.READY, history.translationStatus)
     }
 
     @Test

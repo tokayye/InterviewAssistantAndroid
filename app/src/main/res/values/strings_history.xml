@@ -217,8 +217,8 @@
     <string name="runtime_translation_retry_stale_turn">The current question or session changed; the previous turn\'s translation cannot be retried.</string>
     <string name="runtime_translation_retry_not_configured">Finish service configuration before retrying translation.</string>
     <string name="runtime_translation_retry_in_progress">Translation retry is already in progress. Please wait.</string>
-    <string name="bil_overlay_collapse_chinese">Hide CN</string>
-    <string name="bil_overlay_expand_chinese">Show CN</string>
+    <string name="bil_overlay_collapse_chinese">中文</string>
+    <string name="bil_overlay_expand_chinese">中文</string>
     <string name="bil_overlay_english_label">English Suggestion</string>
     <string name="bil_overlay_chinese_label">Chinese Reference</string>
     <string name="bil_history_english_ai_label">English Spoken Suggestion (AI)</string>
