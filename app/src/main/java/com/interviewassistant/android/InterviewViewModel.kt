@@ -172,33 +172,105 @@ internal fun answerRetryStatusLabel(attempt: Int, maxRetries: Int, reason: Strin
     return "$label，正在自动重试（$attempt/$maxRetries）"
 }
 
+/** Delay before local points are allowed to appear, avoiding flicker when AI responds quickly. */
+internal const val LOCAL_HIGHLIGHT_REVEAL_DELAY_MS = 800L
+internal const val LOCAL_HIGHLIGHT_MIN_SCORE = 0.45
+internal const val LOCAL_HIGHLIGHT_MIN_TERM_OVERLAP = 0.6
+private const val LOCAL_HIGHLIGHT_MIN_SUBSTANTIVE_CHARS = 8
+
+private val LOCAL_HIGHLIGHT_STOP_TERMS = setOf(
+    "介绍", "一下", "介绍一", "介绍一下", "什么", "哪些", "如何", "怎么", "怎样",
+    "为什么", "为何", "请问", "请说", "说说", "讲讲", "谈谈", "聊聊", "简单", "详细",
+    "以及", "关于", "对于", "这个", "那个", "可以", "是否", "一个", "你的", "我的",
+    "方面", "相关",
+)
+private val LOCAL_HIGHLIGHT_HEADING_LINE = Regex("^#{1,6}(\\s|$)")
+private val LOCAL_HIGHLIGHT_LABEL_PREFIX = Regex(
+    "^\\s*(?:[A-Za-z]{1,4}\\s*\\d+\\s*[.、．:：)）]|\\d+\\s*[.、．:：)）]|" +
+        "[一二三四五六七八九十百]+\\s*[、.．:：)）]|[（(]\\s*(?:\\d+|[一二三四五六七八九十百]+)\\s*[)）])\\s*",
+)
+private val LOCAL_HIGHLIGHT_QUESTION_PREFIX = Regex("^\\s*(?:问|问题|Q|Question)\\s*[:：]", RegexOption.IGNORE_CASE)
+private val LOCAL_HIGHLIGHT_ANSWER_PREFIX = Regex("^\\s*(?:答|答案|A|Answer)\\s*[:：]", RegexOption.IGNORE_CASE)
+private val LOCAL_HIGHLIGHT_CHAPTER_ONLY = Regex("^第[一二三四五六七八九十百\\d]+[章节部分篇课]\\s*$")
+private val LOCAL_HIGHLIGHT_TOC_LINES = setOf("目录", "contents", "table of contents", "大纲")
+private val LOCAL_HIGHLIGHT_BULLET_PREFIX = Regex("^\\s*(?:[-*+•·>]+\\s*)")
+private val LOCAL_HIGHLIGHT_MARKDOWN_CHARS = Regex("[#*`>\\[\\]()]")
+private val LOCAL_HIGHLIGHT_SENTENCE_END = Regex("[。！!；;，,、：:]")
+private val LOCAL_HIGHLIGHT_WRAPPED_TITLE = Regex("^[【\\[].*[】\\]]$")
+
+private fun localHighlightQueryTerms(query: String): List<String> {
+    val all = KnowledgeTokenizer.queryTerms(query)
+    if (all.isEmpty()) return emptyList()
+    val meaningful = all.filter { term ->
+        term !in LOCAL_HIGHLIGHT_STOP_TERMS && LOCAL_HIGHLIGHT_STOP_TERMS.none { stop -> stop.contains(term) }
+    }
+    return meaningful.ifEmpty { all }
+}
+
+/** Returns a clean, substantive answer line from [rawLine], or null for noise/headings/questions. */
+private fun localHighlightLineCandidate(rawLine: String): String? {
+    val trimmed = rawLine.trim()
+    if (trimmed.isEmpty()) return null
+    if (LOCAL_HIGHLIGHT_HEADING_LINE.containsMatchIn(trimmed)) return null
+    if (LOCAL_HIGHLIGHT_QUESTION_PREFIX.containsMatchIn(trimmed)) return null
+    if (LOCAL_HIGHLIGHT_CHAPTER_ONLY.matches(trimmed)) return null
+    if (trimmed.lowercase(java.util.Locale.ROOT) in LOCAL_HIGHLIGHT_TOC_LINES) return null
+    if (trimmed.endsWith("?") || trimmed.endsWith("？")) return null
+    if (trimmed.endsWith(":") || trimmed.endsWith("：")) return null
+    val withoutLabel = trimmed.replace(LOCAL_HIGHLIGHT_LABEL_PREFIX, "").replace(LOCAL_HIGHLIGHT_ANSWER_PREFIX, "").trim()
+    if (withoutLabel.isEmpty()) return null
+    if (withoutLabel.endsWith("?") || withoutLabel.endsWith("？")) return null
+    val normalized = withoutLabel
+        .replace(LOCAL_HIGHLIGHT_BULLET_PREFIX, "")
+        .replace(LOCAL_HIGHLIGHT_MARKDOWN_CHARS, " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+    if (normalized.isEmpty()) return null
+    if (LOCAL_HIGHLIGHT_WRAPPED_TITLE.matches(normalized)) return null
+    val substantiveLength = normalized.count { it.isLetterOrDigit() }
+    if (substantiveLength < LOCAL_HIGHLIGHT_MIN_SUBSTANTIVE_CHARS) return null
+    // Pure title / table-of-contents style lines carry no sentence punctuation or clause structure.
+    if (!LOCAL_HIGHLIGHT_SENTENCE_END.containsMatchIn(normalized) && substantiveLength <= 12) return null
+    val sentence = normalized
+        .split(Regex("(?<=[。！？.!?;；])\\s*"))
+        .firstOrNull { it.isNotBlank() }
+        ?.trim()
+        .orEmpty()
+        .ifBlank { normalized }
+    if (sentence.endsWith("?") || sentence.endsWith("？")) return null
+    return sentence.takeIf { it.count { ch -> ch.isLetterOrDigit() } >= LOCAL_HIGHLIGHT_MIN_SUBSTANTIVE_CHARS }
+}
+
 /**
  * Builds 2-3 glanceable local-knowledge points from validated retrieval hits for the pre-answer
  * placeholder. Each point is a single short line (<= [maxCharsPerItem] chars) so it never turns
- * into a long wall of text; returns empty when no usable hit exists.
+ * into a long wall of text. Noise lines (pure labels like `A2.`, `Q1:`, `（1）`, short fragments,
+ * questions, headings/TOC) and low-relevance hits are dropped; returns empty when nothing
+ * substantive remains (better no placeholder than garbage).
  */
 internal fun buildLocalAnswerHighlights(
     hits: List<KnowledgeSearchHit>,
+    query: String = "",
     maxItems: Int = 3,
     maxCharsPerItem: Int = 36,
 ): List<String> {
     if (hits.isEmpty() || maxItems <= 0 || maxCharsPerItem <= 0) return emptyList()
+    val queryTerms = localHighlightQueryTerms(query)
     val points = ArrayList<String>()
     val seen = HashSet<String>()
     for (hit in hits) {
         if (points.size >= maxItems) break
-        val raw = hit.chunk.text.ifBlank { hit.chunk.heading }.ifBlank { hit.source.documentTitle }
-        val normalized = raw
-            .replace(Regex("[#*`>\\[\\]()]"), " ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
-        if (normalized.isBlank()) continue
-        val sentence = normalized
-            .split(Regex("(?<=[。！？.!?;；])\\s*"))
-            .firstOrNull { it.isNotBlank() }
-            ?.trim()
-            .orEmpty()
-            .ifBlank { normalized }
+        if (hit.score < LOCAL_HIGHLIGHT_MIN_SCORE) continue
+        if (queryTerms.isNotEmpty()) {
+            val searchText = "${hit.source.documentTitle}\n${hit.chunk.heading}\n${hit.chunk.text}"
+                .lowercase(java.util.Locale.ROOT)
+            val matched = queryTerms.count { searchText.contains(it) }
+            if (matched == 0 || matched.toDouble() / queryTerms.size < LOCAL_HIGHLIGHT_MIN_TERM_OVERLAP) continue
+        }
+        val sentence = hit.chunk.text.lineSequence()
+            .mapNotNull { localHighlightLineCandidate(it) }
+            .firstOrNull()
+            ?: continue
         val clipped = if (sentence.length > maxCharsPerItem) {
             sentence.take(maxCharsPerItem - 1).trimEnd() + "…"
         } else {
@@ -209,6 +281,85 @@ internal fun buildLocalAnswerHighlights(
         points += clipped
     }
     return points
+}
+
+internal interface LocalHighlightRevealHandle {
+    fun cancel()
+}
+
+/**
+ * Holds local points back for [delayMs] after an answer request starts. If the first valid AI body
+ * token arrives first, the pending timer is cancelled and nothing is ever shown (no flicker).
+ * When the timer elapses first and high-relevance points are available, they are published once;
+ * the caller clears them as soon as the real answer body arrives.
+ */
+internal class LocalHighlightRevealScheduler(
+    private val delayMs: Long = LOCAL_HIGHLIGHT_REVEAL_DELAY_MS,
+    private val schedule: (Long, () -> Unit) -> LocalHighlightRevealHandle,
+    private val publish: (List<String>) -> Unit,
+) {
+    private var handle: LocalHighlightRevealHandle? = null
+    private var pending: List<String> = emptyList()
+    private var firstBodyTokenSeen = false
+    private var delayElapsed = false
+    private var active = false
+    private var generation = 0L
+
+    fun begin(): Long {
+        cancelTimer()
+        generation += 1
+        active = true
+        firstBodyTokenSeen = false
+        delayElapsed = false
+        pending = emptyList()
+        val token = generation
+        handle = schedule(delayMs) { onTimer(token) }
+        return token
+    }
+
+    fun offer(highlights: List<String>, token: Long = generation) {
+        if (token != generation || !active || firstBodyTokenSeen) return
+        if (highlights.isEmpty()) {
+            pending = emptyList()
+            return
+        }
+        if (delayElapsed) {
+            publish(highlights)
+        } else {
+            pending = highlights
+        }
+    }
+
+    fun onFirstBodyToken(token: Long = generation) {
+        if (token != generation) return
+        firstBodyTokenSeen = true
+        pending = emptyList()
+        cancelTimer()
+    }
+
+    fun cancel() {
+        cancelTimer()
+        active = false
+        pending = emptyList()
+        firstBodyTokenSeen = true
+        delayElapsed = false
+        generation += 1
+    }
+
+    private fun onTimer(token: Long) {
+        handle = null
+        if (token != generation || !active || firstBodyTokenSeen) return
+        delayElapsed = true
+        if (pending.isEmpty()) return
+        val toPublish = pending
+        pending = emptyList()
+        publish(toPublish)
+    }
+
+    private fun cancelTimer() {
+        handle?.cancel()
+        handle = null
+    }
 }
 
 internal typealias LiveAnswerRequester = (
@@ -1366,6 +1517,26 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
     private val main = Handler(Looper.getMainLooper())
     private var request: Call? = null
     private var retrievalJob: kotlinx.coroutines.Job? = null
+    private val localHighlightReveal = LocalHighlightRevealScheduler(
+        schedule = { delayMs, block ->
+            val job = viewModelScope.launch {
+                delay(delayMs)
+                block()
+            }
+            object : LocalHighlightRevealHandle {
+                override fun cancel() {
+                    job.cancel()
+                }
+            }
+        },
+        publish = { highlights ->
+            if (mutable.value.generating && mutable.value.answer.isBlank() &&
+                mutable.value.answerShort.isBlank() && mutable.value.answerRetryAttempt == 0
+            ) {
+                mutable.value = mutable.value.copy(localAnswerHighlights = highlights)
+            }
+        },
+    )
     private var healthCheckJob: kotlinx.coroutines.Job? = null
     private var fragmentFlushJob: kotlinx.coroutines.Job? = null
     private val answerRequests = AnswerRequestGate()
@@ -2047,6 +2218,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             oralAnswers.clearDedupKey()
             retrievalJob?.cancel()
             retrievalJob = null
+            localHighlightReveal.cancel()
             request?.cancel()
             request = null
             val replacementSession = historyState.activeLiveSession
@@ -2588,6 +2760,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
         oralAnswers.cancelActiveRequest(now)
         retrievalJob?.cancel()
         retrievalJob = null
+        localHighlightReveal.cancel()
         healthCheckJob?.cancel()
         healthCheckJob = null
         request?.cancel()
@@ -3757,6 +3930,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             dispatchedDedupKey = dispatchedDedupKey,
         )
         val id = started.gateId
+        val localHighlightToken = localHighlightReveal.begin()
         val effectiveOralQuestionId = started.questionId
         val startedOralRequestId = started.requestId
         liveDiagnostics?.record(LiveDiagnosticEventKind.ANSWER_REQUESTED, source = "ANSWER",
@@ -3903,11 +4077,14 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                     KnowledgeAnswerInjectionResolver.retrieve(localController, retrievalQuery, topK = 5)
                 }
             } else KnowledgeAnswerInjection.EMPTY
-            // Local retrieval is normally <100ms: publish 2-3 short points immediately so the
-            // overlay can show them while the remote model is still waiting for its first token.
-            val pendingHighlights = buildLocalAnswerHighlights(pendingLocalInjection.outcome?.hits.orEmpty())
-            if (pendingHighlights.isNotEmpty() && answerRequests.isCurrent(id)) {
-                mutable.value = mutable.value.copy(localAnswerHighlights = pendingHighlights)
+            // Local retrieval is normally <100ms, but points are held back for the anti-flicker
+            // delay (see LocalHighlightRevealScheduler) so fast AI replies never flash them.
+            val pendingHighlights = buildLocalAnswerHighlights(
+                pendingLocalInjection.outcome?.hits.orEmpty(),
+                query = retrievalQuery,
+            )
+            if (answerRequests.isCurrent(id)) {
+                localHighlightReveal.offer(pendingHighlights, localHighlightToken)
             }
             val retrieved = if (current.remoteQuestionEnabled) {
                 RemoteQuestionLibrary.retrieveWithin(retrievalQuery, baseUrl = current.remoteQuestionBaseUrl)
@@ -3924,7 +4101,10 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             val localContext = localInjection.context
             val localSources = localInjection.sources
             val localStatus = localInjection.status
-            val localHighlights = buildLocalAnswerHighlights(localInjection.outcome?.hits.orEmpty())
+            val localHighlights = buildLocalAnswerHighlights(
+                localInjection.outcome?.hits.orEmpty(),
+                query = retrievalQuery,
+            )
             lateinit var attemptGate: AnswerAttemptAuthorizationGate
             lateinit var translationAuthGate: TranslationAuthorizationGate
             if (!answerRequests.publishIfCurrent(id) {
@@ -3936,12 +4116,13 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                             else -> "题库暂不可用或无匹配，使用本地资料继续回答"
                         },
                         localKnowledgeSources = localSources,
-                        localKnowledgeStatus = localStatus,
-                        localAnswerHighlights = localHighlights)
+                        localKnowledgeStatus = localStatus)
                 }) {
                 cancelTurnTranslationScope(translationScope)
+                localHighlightReveal.cancel()
                 return@launch
             }
+            localHighlightReveal.offer(localHighlights, localHighlightToken)
             val onRetryCallback: (Int, Int, String) -> Unit = { retryAttempt, maxRetries, errorClass ->
                 main.post {
                     val revokedOnRetry = isRequestSessionDeletedOrSwitched(requestSessionId, historyWriteToken)
@@ -3992,6 +4173,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             runCatching { syncWithHistoryState(historyController().state.value, historyController()) }
             if (isRequestSessionDeletedOrSwitched(requestSessionId, historyWriteToken) || !answerRequests.isCurrent(id)) {
                 cancelTurnTranslationScope(translationScope)
+                localHighlightReveal.cancel()
                 return@launch
             }
             val liveStateBeforeRequest = mutable.value
@@ -4412,6 +4594,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                                 if (parsed.answerBody.isNotBlank()) parsed.answerBody else mutable.value.answerShort
                             }
                             val streamedShortChinese = parsed.shortChineseAnswer.ifBlank { mutable.value.answerShortChinese }
+                            if (parsed.answerBody.isNotBlank()) localHighlightReveal.onFirstBodyToken()
                             mutable.value = syncOralHistory(mutable.value.copy(
                                 answer = if (parsed.waitingForHeaderLine && preservePartial) mutable.value.answer else parsed.answerBody,
                                 answerShort = streamedShort,
@@ -4445,6 +4628,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                 main.post {
                     val revokedBeforeDone = isRequestSessionDeletedOrSwitched(requestSessionId, historyWriteToken)
                     if (answerRequests.isCurrent(id)) {
+                        localHighlightReveal.cancel()
                         request = null
                         if (revokedBeforeDone) {
                             cancelActiveTranslations()
@@ -4857,6 +5041,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             if (!dispatched) {
                 cancelTurnTranslationScope(translationScope)
                 clearTranslationRetryContext()
+                localHighlightReveal.cancel()
                 if (manualRequest) transcriptQuestionDispatcher.onManualAnswerFailed()
                 runCatching { syncWithHistoryState(historyController().state.value, historyController()) }
                 return@launch
@@ -4864,6 +5049,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             if (syncDispatchFailure != null) {
                 cancelTurnTranslationScope(translationScope)
                 clearTranslationRetryContext()
+                localHighlightReveal.cancel()
                 oralAnswers.fail(id, dispatchedDedupKey, "请求配置无效，请检查模型和凭证")
                 liveDiagnostics?.record(LiveDiagnosticEventKind.ANSWER_FAILED, source = "ANSWER",
                     questionId = effectiveOralQuestionId, requestId = id, revision = boundOralRevision,
@@ -4884,6 +5070,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             if (isRequestSessionDeletedOrSwitched(requestSessionId, historyWriteToken) || !answerRequests.isCurrent(id)) {
                 cancelTurnTranslationScope(translationScope)
                 clearTranslationRetryContext()
+                localHighlightReveal.cancel()
                 dispatchedCall?.cancel()
                 request = null
                 runCatching { syncWithHistoryState(historyController().state.value, historyController()) }
@@ -4908,6 +5095,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
         recordLocalMicDiagnostic("session_stopped")
         retrievalJob?.cancel()
         retrievalJob = null
+        localHighlightReveal.cancel()
         request?.cancel()
         request = null
         healthCheckJob?.cancel()
@@ -4943,6 +5131,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
         transcriptQuestionDispatcher.onAnswerStopped(stoppedKey)
         retrievalJob?.cancel()
         retrievalJob = null
+        localHighlightReveal.cancel()
         healthCheckJob?.cancel()
         healthCheckJob = null
         request?.cancel()
@@ -4996,6 +5185,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
         recordLocalMicDiagnostic("assist_stopped")
         retrievalJob?.cancel()
         retrievalJob = null
+        localHighlightReveal.cancel()
         request?.cancel()
         request = null
         healthCheckJob?.cancel()

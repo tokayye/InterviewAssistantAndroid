@@ -662,6 +662,188 @@ class AnswerTimeoutHardeningTest {
         assertTrue(en.contains("overlay_action_paused_pending_answer_updates"))
     }
 
+    @Test
+    fun localHighlightsFilterLabelsQuestionsHeadingsAndShortFragments() {
+        fun hit(text: String, title: String = "doc", score: Double = 1.0) = KnowledgeSearchHit(
+            chunk = KnowledgeChunk(id = "c-$title-${text.hashCode()}", chunkIndex = 0, text = text),
+            source = KnowledgeSourceRef(
+                libraryId = "lib",
+                libraryName = "Library",
+                documentId = "doc-$title",
+                documentTitle = title,
+                sourceType = KnowledgeSourceType.TEXT,
+            ),
+            score = score,
+        )
+        // Every pure noise line is rejected on its own (never falls back to title/heading).
+        listOf(
+            "A2.", "A20.", "Q1:", "1.", "（1）", "(1)", "一、", "**短**。", "## 标题",
+            "项目中有哪些亮点？", "什么是 IoC？", "目录", "Table of Contents",
+            "一、Java 基础", "纯标题没有标点", "问题：Spring 是什么？", "标题：",
+        ).forEach { noise ->
+            assertTrue(
+                "noise line must not produce a point: $noise",
+                buildLocalAnswerHighlights(listOf(hit(noise))).isEmpty(),
+            )
+        }
+        // A chunk whose leading lines are noise still yields its first real answer line.
+        val mixed = buildLocalAnswerHighlights(
+            listOf(
+                hit(
+                    "A2.\nA20.\nQ1: 项目中有哪些亮点？\n# Spring Core\n" +
+                        "Spring Core 的核心是 IoC 容器与 AOP 动态代理。\n" +
+                        "另一条无关要点不应该出现。",
+                    "mixed",
+                ),
+            ),
+        )
+        assertEquals(listOf("Spring Core 的核心是 IoC 容器与 AOP 动态代理。"), mixed)
+    }
+
+    @Test
+    fun localHighlightsRequireHighRelevanceToCurrentQuestion() {
+        fun hit(text: String, title: String, score: Double = 1.0, semanticScore: Double = 0.0) =
+            KnowledgeSearchHit(
+                chunk = KnowledgeChunk(id = "c-$title", chunkIndex = 0, text = text),
+                source = KnowledgeSourceRef(
+                    libraryId = "lib",
+                    libraryName = "Library",
+                    documentId = "doc-$title",
+                    documentTitle = title,
+                    sourceType = KnowledgeSourceType.TEXT,
+                ),
+                score = score,
+                semanticScore = semanticScore,
+            )
+        val hits = listOf(
+            // Unrelated generic interview content that used to leak into "Spring Core".
+            hit("项目中有哪些亮点？回答时突出业务价值与量化结果。", "项目中有哪些亮点？"),
+            hit("Spring Boot 自动配置通过条件注解装配 Bean。", "Spring Boot"),
+            // Only partially overlapping (spring but no core) and below the overlap threshold.
+            hit("Spring 事务通过代理与线程绑定连接实现。", "Spring 事务"),
+            // Low retrieval score is rejected even when text matches.
+            hit("Spring Core 的低分片段不应展示。", "Spring Core 低分", score = 0.2),
+            // High relevance: both core keywords present with a strong score.
+            hit("Spring Core 的核心是 IoC 容器与 AOP 动态代理。", "Spring Core 面试要点", score = 0.9),
+        )
+        val highlights = buildLocalAnswerHighlights(hits, query = "介绍一下 Spring Core。")
+        assertEquals(listOf("Spring Core 的核心是 IoC 容器与 AOP 动态代理。"), highlights)
+
+        // With no query context (legacy callers/tests), only the score gate applies.
+        val legacy = buildLocalAnswerHighlights(
+            listOf(hit("复盘时要总结可迁移的方法论。", "d", score = 1.0)),
+        )
+        assertEquals(listOf("复盘时要总结可迁移的方法论。"), legacy)
+    }
+
+    @Test
+    fun localHighlightsStayHiddenWhenAiFirstTokenArrivesBeforeDelay() {
+        val clock = FakeRevealClock()
+        val published = mutableListOf<List<String>>()
+        val scheduler = LocalHighlightRevealScheduler(
+            delayMs = LOCAL_HIGHLIGHT_REVEAL_DELAY_MS,
+            schedule = clock::schedule,
+            publish = { published += it },
+        )
+        assertEquals(800L, LOCAL_HIGHLIGHT_REVEAL_DELAY_MS)
+        val token = scheduler.begin()
+        scheduler.offer(listOf("Spring Core 通过 IoC 容器管理 Bean 生命周期。"), token)
+        clock.advanceTo(300L)
+        assertTrue("nothing may flash before 800ms", published.isEmpty())
+
+        // AI first valid body token arrives at 300ms (<800ms): cancel the pending reveal.
+        scheduler.onFirstBodyToken(token)
+        clock.advanceTo(800L)
+        clock.advanceTo(5_000L)
+        assertTrue("fast AI reply must never flash local points", published.isEmpty())
+
+        // Overlay content never contained local points for this fast turn.
+        val fastState = InterviewState(
+            generating = true,
+            activeQuestion = "介绍一下 Spring Core。",
+            answer = "正式回答正文",
+            answerShort = "正式回答正文",
+        )
+        val fastContent = OverlayRenderPolicy.liveContent(fastState)
+        assertEquals("正式回答正文", fastContent.answer)
+        assertTrue(fastContent.localAnswerHighlights.isEmpty())
+    }
+
+    @Test
+    fun localHighlightsAppearAfter800msAndReplaceSeamlesslyOnFirstToken() {
+        val clock = FakeRevealClock()
+        val published = mutableListOf<List<String>>()
+        val scheduler = LocalHighlightRevealScheduler(
+            delayMs = LOCAL_HIGHLIGHT_REVEAL_DELAY_MS,
+            schedule = clock::schedule,
+            publish = { published += it },
+        )
+        val token = scheduler.begin()
+        val points = listOf(
+            "Spring Core 的核心是 IoC 容器与 AOP 动态代理机制。",
+            "Bean 默认单例，可通过作用域与生命周期回调管理。",
+        )
+        scheduler.offer(points, token)
+        clock.advanceTo(799L)
+        assertTrue("points must not appear before 800ms", published.isEmpty())
+        clock.advanceTo(800L)
+        assertEquals(listOf(points), published)
+
+        // Placeholder is visible after 800ms while AI has not produced a body token.
+        val waitingState = InterviewState(
+            generating = true,
+            activeQuestion = "介绍一下 Spring Core。",
+            localAnswerHighlights = published.single(),
+        )
+        val waitingContent = OverlayRenderPolicy.liveContent(waitingState)
+        assertEquals(points, waitingContent.localAnswerHighlights)
+        assertEquals("", waitingContent.answer)
+        assertTrue(
+            overlayStateContentKey(waitingState) !=
+                overlayStateContentKey(waitingState.copy(localAnswerHighlights = emptyList())),
+        )
+
+        // First AI body token arrives later: placeholder is removed and real answer replaces it.
+        scheduler.onFirstBodyToken(token)
+        val answeredState = waitingState.copy(
+            answer = "Spring Core 是 Spring 框架的基础模块……",
+            answerShort = "Spring Core 是 Spring 框架的基础模块……",
+            localAnswerHighlights = emptyList(),
+        )
+        val answeredContent = OverlayRenderPolicy.liveContent(answeredState)
+        assertEquals("Spring Core 是 Spring 框架的基础模块……", answeredContent.answer)
+        assertTrue(answeredContent.localAnswerHighlights.isEmpty())
+        assertTrue(published.size == 1)
+    }
+
+    private class FakeRevealClock {
+        private data class Task(val dueAt: Long, val block: () -> Unit, var cancelled: Boolean = false)
+        private var now = 0L
+        private val tasks = mutableListOf<Task>()
+
+        fun schedule(delayMs: Long, block: () -> Unit): LocalHighlightRevealHandle {
+            val task = Task(now + delayMs, block)
+            tasks += task
+            return object : LocalHighlightRevealHandle {
+                override fun cancel() {
+                    task.cancelled = true
+                }
+            }
+        }
+
+        fun advanceTo(target: Long) {
+            now = target
+            tasks.filter { !it.cancelled && it.dueAt <= target }
+                .sortedBy { it.dueAt }
+                .forEach { task ->
+                    if (!task.cancelled) {
+                        task.cancelled = true
+                        task.block()
+                    }
+                }
+        }
+    }
+
     private fun sseResponse(chain: okhttp3.Interceptor.Chain, content: String): Response {
         val payload = "data: {\"choices\":[{\"delta\":{\"content\":\"$content\"},\"finish_reason\":\"stop\"}]}\n\n" +
             "data: [DONE]\n\n"
