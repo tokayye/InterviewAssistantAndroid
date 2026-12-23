@@ -32,7 +32,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Relay push failed.' }
 $common = @('-s', $Serial, 'shell')
 $serverArgs = $common + @('CLASSPATH=/data/local/tmp/ia-scrcpy-server.jar', 'app_process', '/',
     'com.genymobile.scrcpy.Server', '5.0.1', 'scid=001a2b3c', 'video=false',
-    'audio=true', 'control=false', 'audio_source=playback', 'audio_codec=raw',
+    'audio=true', 'control=false', 'audio_source=playback', 'audio_dup=true', 'audio_codec=raw',
     'raw_stream=true', 'tunnel_forward=true', 'cleanup=false')
 $relayArgs = $common + @('CLASSPATH=/data/local/tmp/ia-relay.jar', 'app_process', '/', 'AudioBridgeRelay')
 $serverProcess = Start-Process $adb -ArgumentList $serverArgs -WindowStyle Hidden -PassThru -RedirectStandardOutput "$build/server.log" -RedirectStandardError "$build/server-error.log"

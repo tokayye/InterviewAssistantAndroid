@@ -9,7 +9,7 @@ internal object MeetingCaptureCommand {
         return listOf(
             "/system/bin/app_process", "/", "com.genymobile.scrcpy.Server", "5.0.1",
             "scid=${scidHex(sessionId)}", "video=false", "audio=true", "control=false",
-            "audio_source=playback", "audio_codec=raw", "raw_stream=true",
+            "audio_source=playback", "audio_dup=true", "audio_codec=raw", "raw_stream=true",
             "tunnel_forward=true", "cleanup=false",
         )
     }
