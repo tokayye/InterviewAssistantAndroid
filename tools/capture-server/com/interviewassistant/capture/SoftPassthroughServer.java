@@ -1180,34 +1180,41 @@ public final class SoftPassthroughServer {
     private void forwardLoop(OutputStream output) {
         byte[] mixed = new byte[CHUNK_BYTES];
         byte[] silence = new byte[CHUNK_BYTES];
+        long nextSilenceTickMs = 0L;
         try {
             while (running.get()) {
-                boolean hasChunk = false;
+                byte[] outChunk = null;
                 String mode = captureMode;
                 if (CAPTURE_MODE_VOIP.equals(mode) && dualMixActive) {
+                    nextSilenceTickMs = 0L;
                     byte[] a = mix1ForwardQueue.poll(20, TimeUnit.MILLISECONDS);
-                    byte[] b = mix2ForwardQueue.poll();
-                    if (a != null || b != null) {
-                        mixPcm(a == null ? silence : a, b == null ? silence : b, mixed);
-                        hasChunk = true;
+                    if (a != null) {
+                        byte[] b = mix2ForwardQueue.poll();
+                        mixPcm(a, b == null ? silence : b, mixed);
+                        outChunk = mixed;
                     }
                 } else if (CAPTURE_MODE_CELLULAR.equals(mode) && cellularActive.get()) {
+                    nextSilenceTickMs = 0L;
                     byte[] a = cellularForwardQueue.poll(20, TimeUnit.MILLISECONDS);
                     if (a != null) {
                         System.arraycopy(a, 0, mixed, 0, mixed.length);
-                        hasChunk = true;
+                        outChunk = mixed;
                     }
                 } else {
-                    sleepInterruptible(20);
-                }
-                if (!hasChunk) {
+                    long now = System.currentTimeMillis();
+                    if (nextSilenceTickMs == 0L) nextSilenceTickMs = now;
+                    long waitMs = nextSilenceTickMs - now;
+                    if (waitMs > 0) sleepInterruptible(waitMs);
+                    nextSilenceTickMs = System.currentTimeMillis() + 20L;
                     System.arraycopy(silence, 0, mixed, 0, mixed.length);
+                    outChunk = mixed;
                 }
+                if (outChunk == null) continue;
                 if (!running.get()) return;
-                output.write(mixed);
+                output.write(outChunk);
                 output.flush();
                 lastForwardWriteMs.set(System.currentTimeMillis());
-                socketBytes.addAndGet(mixed.length);
+                socketBytes.addAndGet(outChunk.length);
             }
         } catch (Throwable error) {
             if (running.get()) failSafe("forward_socket_error_" + error);

@@ -146,6 +146,27 @@ class CaptureServerModePolicyTest {
     }
 
     @Test
+    fun forwardLoopOnlyEmitsRealChunksWhileCaptureIsActive() {
+        val forward = methodBody("private void forwardLoop(OutputStream output)")
+        val cellStart = forward.indexOf("} else if (CAPTURE_MODE_CELLULAR.equals(mode) && cellularActive.get())")
+        val idleStart = forward.indexOf("} else {")
+        assertTrue(cellStart > 0)
+        assertTrue(idleStart > cellStart)
+        val voip = forward.substring(0, cellStart)
+        val cellular = forward.substring(cellStart, idleStart)
+        val idle = forward.substring(idleStart)
+
+        assertTrue("active chunks must be gated by a non-null mix1 chunk", voip.contains("if (a != null)"))
+        assertTrue(voip.indexOf("outChunk = mixed;") > voip.indexOf("if (a != null)"))
+        assertTrue("active chunks must be gated by a non-null cellular chunk", cellular.contains("if (a != null)"))
+        assertTrue(cellular.indexOf("outChunk = mixed;") > cellular.indexOf("if (a != null)"))
+        assertTrue("empty polls must not emit an extra silence chunk", forward.contains("if (outChunk == null) continue;"))
+        assertFalse("must not pad every poll iteration with silence", forward.contains("boolean hasChunk"))
+        assertTrue("idle modes keep the socket alive with paced silence", idle.contains("nextSilenceTickMs = System.currentTimeMillis() + 20L"))
+        assertTrue(idle.contains("sleepInterruptible(waitMs)"))
+    }
+
+    @Test
     fun modeConstantsAndSourcesMatchTheStateMachineContract() {
         assertEquals(200L, Regex("MODE_POLL_MS\\s*=\\s*(\\d+)L?").find(sourceText)!!.groupValues[1].toLong())
         assertTrue(sourceText.contains("CAPTURE_MODE_VOIP = \"VOIP_MEETING\""))

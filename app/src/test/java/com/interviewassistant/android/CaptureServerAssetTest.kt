@@ -20,9 +20,9 @@ import org.junit.Test
  */
 class CaptureServerAssetTest {
     private val expectedAssetSha256 =
-        "ad18f24087f7e208308ba0389dbb2d0a340f9ca288eb196d640fb57932d4a99d"
+        "f974a86662d2d3a49fe7dcce8f8b703646bae7205d8632b00cf2a6e37b9cfcf0"
     private val expectedDexSha256 =
-        "f951f00b020e131f43ea6b3eb8f4a71ea4183d061aff11bf0a21109c8375e687"
+        "882b11f8bc5cd509a6b585877a9ecb76ffc52b51a73ff5d5a89fdd0c31056efc"
 
     @Test
     fun bundledCaptureServerIsAValidSingleDexJarWithExpectedDigest() {
