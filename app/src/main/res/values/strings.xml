@@ -550,6 +550,7 @@
     <string name="overlay_review_fallback">Online review failed; using local result</string>
     <string name="overlay_question_prefix">Q: %1$s</string>
     <string name="overlay_question_translation_info_a11y">Question Chinese meaning: %1$s. Info: the answer Chinese reference is unavailable.</string>
+    <string name="overlay_question_translation_failed_info_a11y">%1$s. Question Chinese meaning is unavailable; the English question and suggestion are unaffected. Use More to retry translation.</string>
     <string name="overlay_auto_height_on">Auto height: On</string>
     <string name="overlay_auto_height_off">Auto height: Off</string>
     <string name="overlay_label_min_height">Min height</string>

@@ -550,6 +550,7 @@
     <string name="overlay_review_fallback">在线复核失败，已回退本地结果</string>
     <string name="overlay_question_prefix">问题：%1$s</string>
     <string name="overlay_question_translation_info_a11y">中文释义：%1$s。信息：答案中文对照暂不可用。</string>
+    <string name="overlay_question_translation_failed_info_a11y">%1$s。题目中文释义暂不可用，不影响英文题目与建议回答。可在「更多」菜单中重试翻译。</string>
     <string name="overlay_auto_height_on">自动增高：开</string>
     <string name="overlay_auto_height_off">自动增高：关</string>
     <string name="overlay_label_min_height">最小高度</string>

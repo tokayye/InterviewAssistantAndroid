@@ -93,6 +93,7 @@ class OverlayWindowManager(
     private var latestContent: OverlayContent? = null
     private var rawQuestionControl: TextView? = null
     private var reviewControl: TextView? = null
+    private var retryTranslationControl: TextView? = null
     private var fullAnswerToggleControl: TextView? = null
     private var immediateAnswerControl: TextView? = null
     private var maximizeControl: TextView? = null
@@ -348,6 +349,17 @@ class OverlayWindowManager(
                     }.apply { minHeight = dp(44) }
                     addView(rawQuestionControl, LinearLayout.LayoutParams(0, -2, 1f))
                 })
+                retryTranslationControl = control(context.getString(R.string.bil_action_retry_translation), 0) {
+                    moreMenuOpen = false
+                    moreMenu?.isVisible = false
+                    adjustPanel?.isVisible = false
+                    scheduleAnswerHeightUpdate()
+                    onRetryTranslationCallback?.invoke()
+                }.apply {
+                    isVisible = false
+                    contentDescription = context.getString(R.string.bil_action_retry_translation)
+                }
+                moreMenu?.addView(retryTranslationControl, LinearLayout.LayoutParams(-1, -2))
                 addView(control(context.getString(R.string.overlay_action_adjust), 0) { toggleAdjustments() },
                     LinearLayout.LayoutParams(-1, -2))
             }
@@ -813,9 +825,9 @@ class OverlayWindowManager(
 
     private fun questionNeedsExpandNow(): Boolean {
         val compact = isCompactPanel()
-        val body = questionText?.text?.toString().orEmpty()
+        val body = plainInlineInfoText(questionText?.text?.toString().orEmpty())
         val translation = if (questionTranslationText?.isVisible == true) {
-            questionTranslationText?.text?.toString().orEmpty()
+            plainInlineInfoText(questionTranslationText?.text?.toString().orEmpty())
         } else {
             ""
         }
@@ -1691,13 +1703,25 @@ class OverlayWindowManager(
         )
         val baseQuestion = if (questionLabel.isNotBlank()) context.getString(R.string.overlay_question_prefix, questionLabel)
             else context.getString(R.string.overlay_waiting_question)
+        val isReviewing = viewedQuestionId != null || content.historyTurnId != null
+        val questionFailedInfo = OverlayDisplayPolicy.questionMeaningFailed(
+            questionTranslation = content.questionTranslation,
+            questionTranslationStatus = content.questionTranslationStatus,
+            isReviewing = isReviewing,
+        )
+        val displayedQuestion = OverlayDisplayPolicy.questionDisplayText(
+            questionText = baseQuestion,
+            showFailedInfoGlyph = questionFailedInfo,
+        )
         val rawText = if (questionPresentation.rawTranscriptLine.isNotBlank()) {
             context.getString(R.string.asr_raw_transcript_inline, questionPresentation.rawTranscriptLine)
         } else ""
         val translationText = if (questionPresentation.translationLine.isNotBlank()) {
             context.getString(R.string.asr_bilingual_translation_inline, questionPresentation.translationLine)
         } else ""
-        val questionChanged = questionText?.text?.toString() != baseQuestion
+        // Compare the real question body so adding/removing the passive inline glyph never looks
+        // like a new question (no expansion reset or scroll jump when retry status changes).
+        val questionChanged = plainInlineInfoText(questionText?.text?.toString().orEmpty()) != baseQuestion
         if (questionChanged) {
             questionExpanded = false
             if (!isReviewingOld()) hasNewQuestion = false
@@ -1739,7 +1763,12 @@ class OverlayWindowManager(
         )
         val wasAtTop = (answerScrollView?.scrollY ?: 0) <= dp(4)
         renderLiveRows(content)
-        questionText?.text = baseQuestion
+        questionText?.text = styledInlineInfoGlyph(displayedQuestion)
+        questionText?.contentDescription = if (questionFailedInfo) {
+            context.getString(R.string.overlay_question_translation_failed_info_a11y, baseQuestion)
+        } else {
+            null
+        }
         questionRawText?.text = rawText
         questionRawText?.isVisible = rawText.isNotBlank()
         val showQuestionMeaningInfo = OverlayDisplayPolicy.showQuestionMeaningInfoIcon(
@@ -1747,13 +1776,13 @@ class OverlayWindowManager(
             answerChinese = content.answerChinese,
             answerShortChinese = content.answerShortChinese,
             answerTranslationStatus = content.translationStatus,
-            isReviewing = viewedQuestionId != null || content.historyTurnId != null,
+            isReviewing = isReviewing,
         )
         val displayedTranslation = OverlayDisplayPolicy.questionTranslationDisplayText(
             translationLine = translationText,
             showInfoIcon = showQuestionMeaningInfo,
         )
-        questionTranslationText?.text = styledQuestionTranslation(displayedTranslation)
+        questionTranslationText?.text = styledInlineInfoGlyph(displayedTranslation)
         questionTranslationText?.contentDescription = if (showQuestionMeaningInfo) {
             context.getString(
                 R.string.overlay_question_translation_info_a11y,
@@ -1768,31 +1797,43 @@ class OverlayWindowManager(
             questionTranslationStatus = content.questionTranslationStatus,
             answerTranslationStatus = content.translationStatus,
             hasAnswer = content.answer.isNotBlank() || content.answerShort.isNotBlank() || content.generating,
-            isReviewing = viewedQuestionId != null || content.historyTurnId != null,
+            isReviewing = isReviewing,
             retryDisabled = content.retryDisabled,
             retryBlockedMessage = content.retryBlockedMessage,
         )
-        val noticeMessages = buildList {
-            if (notice.questionFailed) {
-                add(context.getString(R.string.bil_question_translation_failed_non_blocking))
-            }
-            if (notice.retryDisabled && notice.blockedMessage.isNotBlank()) {
-                add(UiMessageLocalizer.render(context, notice.blockedMessage).trim())
-            }
-        }
-        val retrySuffix = if (notice.retryable) {
-            " · " + context.getString(R.string.bil_action_retry_translation)
+        val noticeText = if (notice.visible) {
+            UiMessageLocalizer.render(context, notice.blockedMessage).trim()
         } else {
             ""
         }
-        val noticeText = if (noticeMessages.isEmpty()) "" else noticeMessages.joinToString(" ") + retrySuffix
         translationNoticeControl?.text = noticeText
         translationNoticeControl?.contentDescription = noticeText
         translationNoticeControl?.isVisible = notice.visible && noticeText.isNotBlank()
-        translationNoticeControl?.isEnabled = notice.retryable
-        translationNoticeControl?.isClickable = notice.retryable
-        translationNoticeControl?.isFocusable = notice.retryable
-        translationNoticeControl?.alpha = if (notice.retryable) 1f else 0.6f
+        translationNoticeControl?.isEnabled = false
+        translationNoticeControl?.isClickable = false
+        translationNoticeControl?.isFocusable = false
+        translationNoticeControl?.alpha = 0.6f
+        val retryEntry = OverlayDisplayPolicy.questionRetryEntry(
+            questionTranslation = content.questionTranslation,
+            questionTranslationStatus = content.questionTranslationStatus,
+            isReviewing = isReviewing,
+            retryDisabled = content.retryDisabled,
+        )
+        retryTranslationControl?.let { control ->
+            val label = context.getString(R.string.bil_action_retry_translation)
+            control.isVisible = retryEntry.visible
+            control.isEnabled = retryEntry.enabled
+            control.isClickable = retryEntry.enabled
+            control.isFocusable = retryEntry.enabled
+            control.alpha = if (retryEntry.enabled) 1f else 0.55f
+            if (control.text.toString() != label) control.text = label
+            val blocked = UiMessageLocalizer.render(context, content.retryBlockedMessage).trim()
+            control.contentDescription = if (retryEntry.enabled || blocked.isBlank()) {
+                label
+            } else {
+                "$label · $blocked"
+            }
+        }
         applyQuestionCollapseState()
         if (!preserveScroll) {
             if (questionChanged) {
@@ -2157,7 +2198,7 @@ class OverlayWindowManager(
         answerScrollView?.post { answerScrollView?.scrollTo(0, 0) }
     }
 
-    private fun styledQuestionTranslation(raw: String): CharSequence {
+    private fun styledInlineInfoGlyph(raw: String): CharSequence {
         val iconStart = raw.lastIndexOf(OVERLAY_TRANSLATION_INFO_ICON)
         if (iconStart < 0) return raw
         val styled = SpannableString(raw)
@@ -2169,6 +2210,9 @@ class OverlayWindowManager(
         )
         return styled
     }
+
+    private fun plainInlineInfoText(raw: String): String =
+        raw.removeSuffix(" $OVERLAY_TRANSLATION_INFO_ICON")
 
     private fun styledAnswer(answer: String): CharSequence {
         val parsed = OverlayMarkdown.parse(answer)

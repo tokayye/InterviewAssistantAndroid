@@ -1497,7 +1497,9 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
         requestChineseTranslation: Boolean,
         knowledgeProvenance: AnswerPromptProvenance = AnswerPromptProvenance.EMPTY,
     ) {
-        if (turnId.isBlank() || question.isBlank() || answer.isBlank() || effectiveLanguage != "en-US") return
+        if (turnId.isBlank() || question.isBlank() || answer.isBlank() ||
+            !shouldRetainTranslationRetryContext(effectiveLanguage, requestChineseTranslation)
+        ) return
         cancelTranslationRetryCalls()
         translationRetryRequestId.incrementAndGet()
         activeTranslationRetryContext = TranslationRetryTurnContext(
@@ -4593,7 +4595,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                                     translationScope.lastPersistedChinese = persistedInitialChinese
                                 }
                             }
-                            if (isBilingualEnglishTurn) {
+                            if (shouldRetainTranslationRetryContext(effectiveAnswerLanguage, requestChineseTranslation)) {
                                 val deliveredSnapshot = mutable.value
                                 registerTranslationRetryContext(
                                     turnId = turnId,

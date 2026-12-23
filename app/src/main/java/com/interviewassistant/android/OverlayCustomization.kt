@@ -400,15 +400,18 @@ internal data class OverlayQuestionPresentation(
 )
 
 internal data class OverlayTranslationNotice(
-    val questionFailed: Boolean = false,
     val retryDisabled: Boolean = false,
     val blockedMessage: String = "",
 ) {
-    val visible: Boolean get() = questionFailed || (retryDisabled && blockedMessage.isNotBlank())
-    val retryable: Boolean get() = questionFailed && !retryDisabled
+    val visible: Boolean get() = retryDisabled && blockedMessage.isNotBlank()
 }
 
-/** Passive inline info glyph shown after the Chinese question meaning when answer translation failed. */
+internal data class OverlayQuestionRetryEntry(
+    val visible: Boolean = false,
+    val enabled: Boolean = false,
+)
+
+/** Passive inline info glyph shown after the Chinese meaning/question when a translation failed. */
 internal const val OVERLAY_TRANSLATION_INFO_ICON = "🛈"
 
 internal object OverlayDisplayPolicy {
@@ -435,7 +438,53 @@ internal object OverlayDisplayPolicy {
         )
     }
 
-    /** Failure feedback stays visible even while the Chinese reference is collapsed by default. */
+    /**
+     * Active-turn question meaning failed with no usable Chinese text. The overlay shows only a
+     * small passive inline glyph at the end of the question and never a main-panel notice row.
+     */
+    fun questionMeaningFailed(
+        questionTranslation: String,
+        questionTranslationStatus: BilingualTranslationStatus,
+        isReviewing: Boolean = false,
+    ): Boolean = !isReviewing &&
+        questionTranslation.isBlank() &&
+        questionTranslationStatus == BilingualTranslationStatus.FAILED
+
+    /** Appends the small info glyph inline at the question end without changing the question body. */
+    fun questionDisplayText(questionText: String, showFailedInfoGlyph: Boolean): String =
+        if (showFailedInfoGlyph && questionText.isNotBlank()) {
+            "$questionText $OVERLAY_TRANSLATION_INFO_ICON"
+        } else {
+            questionText
+        }
+
+    /**
+     * Retry for a failed question meaning moves into the existing More menu, keeping the original
+     * question-only translation retry (never answer regeneration) without a visible notice row.
+     */
+    fun questionRetryEntry(
+        questionTranslation: String,
+        questionTranslationStatus: BilingualTranslationStatus,
+        isReviewing: Boolean = false,
+        retryDisabled: Boolean = false,
+    ): OverlayQuestionRetryEntry {
+        val failed = questionMeaningFailed(
+            questionTranslation = questionTranslation,
+            questionTranslationStatus = questionTranslationStatus,
+            isReviewing = isReviewing,
+        )
+        return if (!failed) {
+            OverlayQuestionRetryEntry()
+        } else {
+            OverlayQuestionRetryEntry(visible = true, enabled = !retryDisabled)
+        }
+    }
+
+    /**
+     * Main-panel notice row stays empty for question or answer translation failure: those states
+     * use only passive inline glyphs plus the More-menu retry entry. Non-failure retry blocks keep
+     * their explicit disabled feedback.
+     */
     fun translationNotice(
         questionTranslation: String,
         questionTranslationStatus: BilingualTranslationStatus,
@@ -446,19 +495,15 @@ internal object OverlayDisplayPolicy {
         retryBlockedMessage: String = "",
     ): OverlayTranslationNotice {
         if (isReviewing) return OverlayTranslationNotice()
-        val questionFailed = questionTranslation.isBlank() &&
-            questionTranslationStatus == BilingualTranslationStatus.FAILED
+        val questionFailed = questionMeaningFailed(
+            questionTranslation = questionTranslation,
+            questionTranslationStatus = questionTranslationStatus,
+        )
         val answerFailed = hasAnswer &&
             answerTranslationStatus == BilingualTranslationStatus.FAILED
-        // Answer-level translation failure is represented only by the passive inline info icon
-        // after the displayed Chinese meaning. Never surface "Chinese reference unavailable" copy
-        // or a disabled retry control alongside a correctly displayed question explanation.
-        if (answerFailed && !questionFailed) {
-            return OverlayTranslationNotice()
-        }
+        if (questionFailed || answerFailed) return OverlayTranslationNotice()
         val blocked = retryBlockedMessage.trim()
         return OverlayTranslationNotice(
-            questionFailed = questionFailed,
             retryDisabled = retryDisabled,
             blockedMessage = if (retryDisabled) blocked else "",
         )

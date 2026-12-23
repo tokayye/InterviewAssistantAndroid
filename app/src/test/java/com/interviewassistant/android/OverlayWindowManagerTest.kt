@@ -307,9 +307,40 @@ class OverlayWindowManagerTest {
             answerTranslationStatus = BilingualTranslationStatus.READY,
             hasAnswer = true,
         )
-        assertTrue(questionFailed.questionFailed)
-        assertTrue(questionFailed.visible)
-        assertTrue(questionFailed.retryable)
+        // A failed question meaning removes the whole main-panel notice/retry row: only the
+        // passive inline glyph and the More-menu question retry entry remain.
+        assertFalse(questionFailed.visible)
+        assertEquals("", questionFailed.blockedMessage)
+        assertTrue(
+            OverlayDisplayPolicy.questionMeaningFailed(
+                questionTranslation = "",
+                questionTranslationStatus = BilingualTranslationStatus.FAILED,
+            ),
+        )
+        val questionRetry = OverlayDisplayPolicy.questionRetryEntry(
+            questionTranslation = "",
+            questionTranslationStatus = BilingualTranslationStatus.FAILED,
+        )
+        assertTrue(questionRetry.visible)
+        assertTrue(questionRetry.enabled)
+        val disabledQuestionRetry = OverlayDisplayPolicy.questionRetryEntry(
+            questionTranslation = "",
+            questionTranslationStatus = BilingualTranslationStatus.FAILED,
+            retryDisabled = true,
+        )
+        assertTrue(disabledQuestionRetry.visible)
+        assertFalse(disabledQuestionRetry.enabled)
+        // Even while retry is blocked, a failed question meaning never resurrects visible text.
+        assertFalse(
+            OverlayDisplayPolicy.translationNotice(
+                questionTranslation = "",
+                questionTranslationStatus = BilingualTranslationStatus.FAILED,
+                answerTranslationStatus = BilingualTranslationStatus.FAILED,
+                hasAnswer = true,
+                retryDisabled = true,
+                retryBlockedMessage = "正在生成回答，翻译重试已禁用，请等待生成完成",
+            ).visible,
+        )
 
         val answerFailed = OverlayDisplayPolicy.translationNotice(
             questionTranslation = "题目释义",
@@ -317,9 +348,7 @@ class OverlayWindowManagerTest {
             answerTranslationStatus = BilingualTranslationStatus.FAILED,
             hasAnswer = true,
         )
-        assertFalse(answerFailed.questionFailed)
         assertFalse(answerFailed.visible)
-        assertFalse(answerFailed.retryable)
         // Even when an answer-only failure previously offered/disabled retry, the question
         // meaning stays clean: no "Chinese reference unavailable" notice or disabled control.
         assertFalse(
@@ -330,6 +359,12 @@ class OverlayWindowManagerTest {
                 hasAnswer = true,
                 retryDisabled = true,
                 retryBlockedMessage = "翻译重试已禁用，请等待生成完成",
+            ).visible,
+        )
+        assertFalse(
+            OverlayDisplayPolicy.questionRetryEntry(
+                questionTranslation = "题目释义",
+                questionTranslationStatus = BilingualTranslationStatus.FAILED,
             ).visible,
         )
 
@@ -351,12 +386,10 @@ class OverlayWindowManagerTest {
             ).visible,
         )
         assertFalse(
-            OverlayDisplayPolicy.translationNotice(
+            OverlayDisplayPolicy.questionMeaningFailed(
                 questionTranslation = "题目释义",
                 questionTranslationStatus = BilingualTranslationStatus.FAILED,
-                answerTranslationStatus = BilingualTranslationStatus.READY,
-                hasAnswer = true,
-            ).questionFailed,
+            ),
         )
         assertFalse(
             OverlayDisplayPolicy.translationNotice(
@@ -376,6 +409,188 @@ class OverlayWindowManagerTest {
                 isReviewing = true,
             ).visible,
         )
+        assertFalse(
+            OverlayDisplayPolicy.questionMeaningFailed(
+                questionTranslation = "",
+                questionTranslationStatus = BilingualTranslationStatus.FAILED,
+                isReviewing = true,
+            ),
+        )
+        assertFalse(
+            OverlayDisplayPolicy.questionRetryEntry(
+                questionTranslation = "",
+                questionTranslationStatus = BilingualTranslationStatus.FAILED,
+                isReviewing = true,
+            ).visible,
+        )
+    }
+
+    @Test
+    fun overlayQuestionFailureUsesInlineGlyphWithSyntheticFailedReadyAndNarrowScenarios() {
+        val syntheticQuestion = "Explain how you would isolate a latency regression in a cache cluster."
+        val prefixedQuestion = "问题：$syntheticQuestion"
+        val syntheticMeaning = "请说明你会如何定位缓存集群中的延迟回退。"
+        val syntheticAnswerChinese = "我会先对比监控分位值，再逐步隔离节点。"
+        val syntheticAnswer = "I would compare percentile metrics first, then isolate nodes."
+
+        // Question FAILED + answer translation READY coexist: the real answer Chinese stays
+        // untouched and switchable, while the failed question meaning shows only an inline glyph.
+        val failedQuestion = OverlayRenderPolicy.liveContent(
+            state = InterviewState(
+                activeQuestion = syntheticQuestion,
+                answer = syntheticAnswer,
+                answerChinese = syntheticAnswerChinese,
+                activeQuestionTranslation = "",
+                activeQuestionTranslationStatus = BilingualTranslationStatus.FAILED,
+                answerTranslationStatus = BilingualTranslationStatus.READY,
+                activeAnswerEffectiveLanguage = "en-US",
+            ),
+        )
+        assertTrue(
+            OverlayDisplayPolicy.questionMeaningFailed(
+                failedQuestion.questionTranslation,
+                failedQuestion.questionTranslationStatus,
+            ),
+        )
+        val failedQuestionText = OverlayDisplayPolicy.questionDisplayText(
+            questionText = prefixedQuestion,
+            showFailedInfoGlyph = true,
+        )
+        assertEquals("$prefixedQuestion $OVERLAY_TRANSLATION_INFO_ICON", failedQuestionText)
+        assertFalse(failedQuestionText.contains("\n"))
+        assertEquals(
+            prefixedQuestion,
+            OverlayDisplayPolicy.questionDisplayText(prefixedQuestion, showFailedInfoGlyph = false),
+        )
+        assertEquals("", OverlayDisplayPolicy.questionDisplayText("", showFailedInfoGlyph = true))
+        assertFalse(
+            OverlayDisplayPolicy.translationNotice(
+                questionTranslation = failedQuestion.questionTranslation,
+                questionTranslationStatus = failedQuestion.questionTranslationStatus,
+                answerTranslationStatus = failedQuestion.translationStatus,
+                hasAnswer = true,
+            ).visible,
+        )
+        val failedRetry = OverlayDisplayPolicy.questionRetryEntry(
+            questionTranslation = failedQuestion.questionTranslation,
+            questionTranslationStatus = failedQuestion.questionTranslationStatus,
+            retryDisabled = failedQuestion.retryDisabled,
+        )
+        assertTrue(failedRetry.visible)
+        assertTrue(failedRetry.enabled)
+        // The existing answer-side real translation remains visible and its 中文 switch works.
+        assertEquals(
+            syntheticAnswerChinese,
+            OverlayDisplayPolicy.answerChineseDisplayText(
+                answerChinese = failedQuestion.answerChinese,
+                answerShortChinese = failedQuestion.answerShortChinese,
+                showFullAnswer = false,
+                translationStatus = failedQuestion.translationStatus,
+                streamingMessage = "streaming",
+            ),
+        )
+        assertTrue(
+            OverlayDisplayPolicy.showChineseHeaderToggle(
+                effectiveLanguage = failedQuestion.effectiveLanguage,
+                hasChinese = failedQuestion.answerChinese.isNotBlank(),
+            ),
+        )
+
+        // Question READY + answer READY: full Chinese meaning stays verbatim, no failure glyph
+        // and no retry entry appear.
+        val readyQuestion = failedQuestion.copy(
+            questionTranslation = syntheticMeaning,
+            questionTranslationStatus = BilingualTranslationStatus.READY,
+        )
+        assertFalse(
+            OverlayDisplayPolicy.questionMeaningFailed(
+                readyQuestion.questionTranslation,
+                readyQuestion.questionTranslationStatus,
+            ),
+        )
+        assertEquals(
+            prefixedQuestion,
+            OverlayDisplayPolicy.questionDisplayText(prefixedQuestion, showFailedInfoGlyph = false),
+        )
+        val readyLine = "中文释义：$syntheticMeaning"
+        assertEquals(
+            readyLine,
+            OverlayDisplayPolicy.questionTranslationDisplayText(readyLine, showInfoIcon = false),
+        )
+        assertFalse(
+            OverlayDisplayPolicy.questionRetryEntry(
+                questionTranslation = readyQuestion.questionTranslation,
+                questionTranslationStatus = readyQuestion.questionTranslationStatus,
+            ).visible,
+        )
+        assertFalse(
+            OverlayDisplayPolicy.translationNotice(
+                questionTranslation = readyQuestion.questionTranslation,
+                questionTranslationStatus = readyQuestion.questionTranslationStatus,
+                answerTranslationStatus = readyQuestion.translationStatus,
+                hasAnswer = true,
+            ).visible,
+        )
+
+        // Question FAILED + answer FAILED: the answer-side inline info glyph logic is unchanged.
+        assertTrue(
+            OverlayDisplayPolicy.showQuestionMeaningInfoIcon(
+                questionTranslation = syntheticMeaning,
+                answerChinese = "",
+                answerShortChinese = "",
+                answerTranslationStatus = BilingualTranslationStatus.FAILED,
+            ),
+        )
+        assertEquals(
+            "",
+            OverlayDisplayPolicy.answerChineseDisplayText(
+                answerChinese = "",
+                answerShortChinese = "",
+                showFullAnswer = false,
+                translationStatus = BilingualTranslationStatus.FAILED,
+                streamingMessage = "streaming",
+            ),
+        )
+
+        // 240dp narrow compact window: dropping the question-failed notice row frees question
+        // budget without squeezing the 44dp answer floor.
+        val compactHeight = 220
+        val density = 1f
+        val noNoticeArea = OverlayCustomization.questionAreaMaxHeight(
+            compactHeight, density, compact = true, reserveNotice = false,
+        )
+        val noNoticeScroll = OverlayCustomization.questionScrollMaxHeight(
+            compactHeight, density, compact = true, reserveNotice = false,
+        )
+        val withNoticeArea = OverlayCustomization.questionAreaMaxHeight(
+            compactHeight, density, compact = true, reserveNotice = true,
+        )
+        assertTrue(noNoticeArea > withNoticeArea)
+        assertEquals(noNoticeArea - 24, noNoticeScroll)
+        assertTrue(OverlayCustomization.compactAnswerMinHeight(density) >= 44)
+        assertEquals(
+            noNoticeArea,
+            OverlayCustomization.questionAreaMaxHeight(
+                compactHeight, density, compact = true, reserveNotice = false, expanded = false,
+            ),
+        )
+        assertTrue(
+            OverlayCustomization.questionScrollMaxHeight(
+                compactHeight, density, compact = true, reserveNotice = false, expanded = true,
+            ) > noNoticeScroll,
+        )
+        val evidenceSummary = listOf(
+            "questionFailed=${failedQuestion.questionTranslationStatus}",
+            "answerTranslation=${failedQuestion.translationStatus}",
+            "questionText=$failedQuestionText",
+            "noticeVisible=false",
+            "retryMenu=${if (failedRetry.enabled) "enabled" else "disabled"}",
+            "answerChinese=$syntheticAnswerChinese",
+            "compactQuestionArea=${noNoticeArea}dp",
+            "compactQuestionScroll=${noNoticeScroll}dp",
+        ).joinToString(" | ")
+        assertTrue(evidenceSummary.contains("noticeVisible=false"))
+        assertTrue(evidenceSummary.contains(OVERLAY_TRANSLATION_INFO_ICON))
     }
 
     @Test
@@ -535,19 +750,35 @@ class OverlayWindowManagerTest {
         val render = source.substringAfter("private fun renderContent(")
             .substringBefore("private fun contentForReview(")
         assertFalse(render.contains("bil_translation_failed_non_blocking"))
+        assertFalse(render.contains("bil_question_translation_failed_non_blocking"))
         assertFalse(render.contains("notice.answerFailed"))
+        assertFalse(render.contains("retrySuffix"))
         assertTrue(render.contains("answerChineseDisplayText"))
         assertTrue(render.contains("showQuestionMeaningInfoIcon"))
         assertTrue(render.contains("questionTranslationDisplayText"))
-        assertTrue(render.contains("styledQuestionTranslation(displayedTranslation)"))
+        assertTrue(render.contains("questionMeaningFailed"))
+        assertTrue(render.contains("questionDisplayText"))
+        assertTrue(render.contains("styledInlineInfoGlyph(displayedQuestion)"))
+        assertTrue(render.contains("styledInlineInfoGlyph(displayedTranslation)"))
         assertTrue(render.contains("overlay_question_translation_info_a11y"))
+        assertTrue(render.contains("overlay_question_translation_failed_info_a11y"))
         assertTrue(render.contains("questionTranslationText?.isVisible = displayedTranslation.isNotBlank()"))
+        assertTrue(render.contains("questionRetryEntry"))
+        assertTrue(render.contains("retryTranslationControl"))
+        assertTrue(render.contains("translationNoticeControl?.isVisible = notice.visible && noticeText.isNotBlank()"))
+        assertTrue(render.contains("translationNoticeControl?.isClickable = false"))
 
-        val styledTranslation = source.substringAfter("private fun styledQuestionTranslation(")
-            .substringBefore("private fun styledAnswer(")
+        val styledTranslation = source.substringAfter("private fun styledInlineInfoGlyph(")
+            .substringBefore("private fun plainInlineInfoText(")
         assertTrue(styledTranslation.contains("RelativeSizeSpan"))
         assertTrue(styledTranslation.contains("OVERLAY_TRANSLATION_INFO_ICON"))
         assertTrue(styledTranslation.contains("SpannableString"))
+        assertTrue(source.contains("private fun plainInlineInfoText("))
+
+        val panel = source.substringAfter("private fun createFullPanel(")
+            .substringBefore("private fun toggleMoreMenu(")
+        assertTrue(panel.contains("retryTranslationControl = control(context.getString(R.string.bil_action_retry_translation)"))
+        assertTrue(panel.contains("onRetryTranslationCallback?.invoke()"))
 
         val toggle = source.substringAfter("private fun refreshChineseToggleState()")
             .substringBefore("private fun lastContentEnglishAsLanguage")
@@ -909,9 +1140,17 @@ class OverlayWindowManagerTest {
             retryDisabled = true,
             retryBlockedMessage = "正在生成回答，翻译重试已禁用，请等待生成完成",
         )
-        assertTrue(blockedFailure.visible)
-        assertFalse(blockedFailure.retryable)
-        assertTrue(blockedFailure.blockedMessage.isNotBlank())
+        // Failed question meaning never shows a main-panel notice, even when retry is blocked;
+        // the More-menu retry entry carries the disabled state instead.
+        assertFalse(blockedFailure.visible)
+        assertEquals("", blockedFailure.blockedMessage)
+        val blockedQuestionRetry = OverlayDisplayPolicy.questionRetryEntry(
+            questionTranslation = "",
+            questionTranslationStatus = BilingualTranslationStatus.FAILED,
+            retryDisabled = true,
+        )
+        assertTrue(blockedQuestionRetry.visible)
+        assertFalse(blockedQuestionRetry.enabled)
 
         val blockedWithoutFailure = OverlayDisplayPolicy.translationNotice(
             questionTranslation = "释义",
@@ -922,7 +1161,7 @@ class OverlayWindowManagerTest {
             retryBlockedMessage = "当前没有失败的中文翻译",
         )
         assertTrue(blockedWithoutFailure.visible)
-        assertFalse(blockedWithoutFailure.retryable)
+        assertEquals("当前没有失败的中文翻译", blockedWithoutFailure.blockedMessage)
 
         val disabledNoMessage = OverlayDisplayPolicy.translationNotice(
             questionTranslation = "释义",
@@ -942,8 +1181,15 @@ class OverlayWindowManagerTest {
             retryDisabled = false,
             retryBlockedMessage = "stale ignored",
         )
-        assertTrue(normalRetry.retryable)
+        assertFalse(normalRetry.visible)
         assertEquals("", normalRetry.blockedMessage)
+        assertTrue(
+            OverlayDisplayPolicy.questionRetryEntry(
+                questionTranslation = "",
+                questionTranslationStatus = BilingualTranslationStatus.FAILED,
+                retryDisabled = false,
+            ).enabled,
+        )
 
         fun key(retryMessage: String, retryBlocked: Boolean) = overlayContentKey(
             question = "Why?",
