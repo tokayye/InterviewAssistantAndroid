@@ -23,7 +23,7 @@ Remote question retrieval is off in a fresh install. Its URL is entered and stor
 
 Embedded wireless ADB contacts only this phone's wireless debugging service. Android DNS-SD discovery may send local-network queries; manual input accepts local service ports only. The pairing code is used in memory from the notification reply. The app stores the public host certificate separately from the private key encrypted with an Android Keystore-protected AES-GCM key. Forgetting the local identity does not remove a record from Android Settings.
 
-Phone capture runs after the user starts capture or assist through embedded ADB or the explicitly selected Shizuku fallback. Bundled scrcpy processes playback audio on the phone and relays it over an authenticated loopback socket. Capture-only never starts a transcription provider. The optional PowerShell bridge is a developer tool that requires explicit use.
+Phone capture runs after the user starts capture or assist through embedded ADB or the explicitly selected Shizuku fallback. The bundled capture server processes playback audio on the phone, renders captured voice playback locally, and relays mixed PCM over an authenticated loopback socket. Capture-only never starts a transcription provider. The optional PowerShell bridge is a developer tool that requires explicit use.
 
 The Android file picker supports PDF, DOCX, TXT, and Markdown for resumes and project documents. PDF text extraction does not perform OCR. Imported document text remains in app-private storage until removed or app data is cleared. Online summary and answer actions send document content as described above.
 

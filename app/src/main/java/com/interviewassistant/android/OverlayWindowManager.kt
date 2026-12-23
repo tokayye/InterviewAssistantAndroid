@@ -1611,6 +1611,7 @@ class OverlayWindowManager(
             previous.showFullAnswer != content.showFullAnswer ||
             previous.generating != content.generating ||
             previous.oralStatus != content.oralStatus ||
+            previous.captureSilenceWarning != content.captureSilenceWarning ||
             previous.effectiveLanguage != content.effectiveLanguage ||
             previous.historyTurnId != content.historyTurnId ||
             previous.questionId != content.questionId ||
@@ -1679,9 +1680,9 @@ class OverlayWindowManager(
         scheduleAnswerHeightUpdate()
     }
 
-    private fun phaseLabel(status: OralQuestionStatus): String = context.getString(
+    private fun phaseLabel(status: OralQuestionStatus, captureSilenceWarning: Boolean = false): String = context.getString(
         when (status) {
-            OralQuestionStatus.LISTENING -> R.string.overlay_phase_listening
+            OralQuestionStatus.LISTENING -> if (captureSilenceWarning) R.string.runtime_capture_no_peer_signal else R.string.overlay_phase_listening
             OralQuestionStatus.NEEDS_DETAIL -> R.string.overlay_phase_needs_detail
             OralQuestionStatus.ANSWERING -> R.string.overlay_phase_answering
             OralQuestionStatus.COMPLETED -> R.string.overlay_phase_completed
@@ -1734,7 +1735,10 @@ class OverlayWindowManager(
             showFullAnswer = showFullNow,
         ).ifBlank {
             when (content.oralStatus) {
-                OralQuestionStatus.LISTENING -> context.getString(R.string.overlay_phase_listening)
+                OralQuestionStatus.LISTENING -> context.getString(
+                    if (content.captureSilenceWarning) R.string.runtime_capture_no_peer_signal
+                    else R.string.overlay_phase_listening,
+                )
                 OralQuestionStatus.NEEDS_DETAIL -> context.getString(R.string.overlay_phase_needs_detail)
                 OralQuestionStatus.ANSWERING -> context.getString(R.string.overlay_generating_answer)
                 OralQuestionStatus.FAILED -> context.getString(R.string.overlay_phase_failed)

@@ -109,6 +109,8 @@ class OverlayService : Service() {
     private var overlayWindow: OverlayWindowManager? = null
     private val scope = MainScope()
     private var viewState = OverlayViewState()
+    private var latestPlan: OverlayViewPlan? = null
+    private var captureSilenceWarning = false
     private val answerUpdatesPaused: Boolean get() = viewState.paused
     private val hasPendingAnswer: Boolean get() = viewState.pending
     private var latestState: InterviewState? = null
@@ -122,6 +124,17 @@ class OverlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         scope.launch { interviewSession.state.collect(::updateContent) }
+        scope.launch {
+            PlaybackCaptureService.state.collect { capture ->
+                val warning = capture.running && capture.silenceWarning
+                if (warning != captureSilenceWarning) {
+                    captureSilenceWarning = warning
+                    latestPlan?.let { plan ->
+                        overlayWindow?.updateContent(withCaptureSilence(contentForPlan(plan)))
+                    }
+                }
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -221,10 +234,15 @@ class OverlayService : Service() {
         }
     }
 
+    private fun withCaptureSilence(content: OverlayContent): OverlayContent =
+        if (content.captureSilenceWarning == captureSilenceWarning) content
+        else content.copy(captureSilenceWarning = captureSilenceWarning)
+
     private fun applyPlan(plan: OverlayViewPlan) {
+        latestPlan = plan
         viewState = plan.viewState
         overlayWindow?.updateHistoryNavigation(plan.historyIndex, plan.liveRowsState.history.size)
-        overlayWindow?.updateContent(contentForPlan(plan))
+        overlayWindow?.updateContent(withCaptureSilence(contentForPlan(plan)))
     }
 
     private fun currentLiveState(): InterviewState = latestState ?: interviewSession.state.value

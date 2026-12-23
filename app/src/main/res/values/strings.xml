@@ -585,6 +585,7 @@
     <string name="runtime_capture_starting_adb">Starting phone audio through built-in Wireless ADB</string>
     <string name="runtime_capture_adb_connected">Built-in Wireless ADB phone audio service connected</string>
     <string name="runtime_capture_shizuku_connected">Shizuku phone audio service connected</string>
+    <string name="runtime_capture_no_peer_signal">No peer voice signal detected (confirm the other party is speaking or check the call audio route)</string>
     <string name="runtime_transcription_paused">Transcription paused</string>
     <string name="runtime_transcription_not_started">Transcription has not started</string>
     <string name="runtime_asr_loading">Loading the local offline model. You can start speaking.</string>
@@ -654,6 +655,7 @@
     <string name="ui_b_materials_no_offline_model_note">Note: Missing offline speech model only affects local voice transcription and never blocks text Q&amp;A, summaries, or typed mock interviews.</string>
 
     <string name="ui_b_live_pill_listening">Listening</string>
+    <string name="ui_b_live_pill_no_peer_signal">No peer voice</string>
     <string name="ui_b_live_pill_capture_paused">Capture paused</string>
     <string name="ui_b_live_pill_capture_idle">Capture idle</string>
     <string name="ui_b_live_pill_asr_offline">Offline ASR</string>

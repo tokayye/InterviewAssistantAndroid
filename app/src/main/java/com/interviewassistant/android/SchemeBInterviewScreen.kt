@@ -1151,6 +1151,11 @@ internal fun SchemeBLiveTabContent(
         ) {
             // Capture pipeline status
             when {
+                session.autoAssist && capture.running && capture.silenceWarning -> SchemeBStatusPill(
+                    label = stringResource(R.string.ui_b_live_pill_no_peer_signal),
+                    tone = SchemeBStatusTone.WARNING,
+                    icon = { c -> SchemeBAlertTriangleIcon(c, 14.dp) },
+                )
                 session.autoAssist && capture.running -> SchemeBStatusPill(
                     label = stringResource(R.string.ui_b_live_pill_listening),
                     tone = SchemeBStatusTone.IRIS,
@@ -1268,7 +1273,11 @@ internal fun SchemeBLiveTabContent(
                     if (!session.showingOfflinePreview && (session.autoAssist || session.activeQuestion.isNotBlank())) {
                         val phaseText = stringResource(
                             when (session.oralStatus) {
-                                OralQuestionStatus.LISTENING -> R.string.overlay_phase_listening
+                                OralQuestionStatus.LISTENING -> if (capture.running && capture.silenceWarning) {
+                                    R.string.runtime_capture_no_peer_signal
+                                } else {
+                                    R.string.overlay_phase_listening
+                                }
                                 OralQuestionStatus.NEEDS_DETAIL -> R.string.overlay_phase_needs_detail
                                 OralQuestionStatus.ANSWERING -> R.string.overlay_phase_answering
                                 OralQuestionStatus.COMPLETED -> R.string.overlay_phase_completed

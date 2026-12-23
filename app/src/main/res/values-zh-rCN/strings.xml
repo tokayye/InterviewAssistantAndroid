@@ -585,6 +585,7 @@
     <string name="runtime_capture_starting_adb">正在通过内置无线 ADB 启动手机收音</string>
     <string name="runtime_capture_adb_connected">内置无线 ADB 手机收音服务已连接</string>
     <string name="runtime_capture_shizuku_connected">Shizuku 手机收音服务已连接</string>
+    <string name="runtime_capture_no_peer_signal">未检测到对方语音信号（请确认对方正在发声或检查通话音频路由）</string>
     <string name="runtime_transcription_paused">转写已暂停</string>
     <string name="runtime_transcription_not_started">尚未开始转写</string>
     <string name="runtime_asr_loading">正在加载本地离线模型，可开始说话</string>
@@ -654,6 +655,7 @@
     <string name="ui_b_materials_no_offline_model_note">提示：未安装离线语音模型仅影响本地转写，不阻断文字问答、摘要整理与打字模拟。</string>
 
     <string name="ui_b_live_pill_listening">收音中</string>
+    <string name="ui_b_live_pill_no_peer_signal">未检测到对方语音</string>
     <string name="ui_b_live_pill_capture_paused">已暂停收音</string>
     <string name="ui_b_live_pill_capture_idle">未收音</string>
     <string name="ui_b_live_pill_asr_offline">离线转写</string>

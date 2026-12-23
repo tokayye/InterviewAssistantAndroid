@@ -6,7 +6,7 @@
 
 ### 范围与工作方式
 
-准备页使用统一的「会议收音」入口。它沿用既有 scrcpy 5.0.1 playback 音轨和本机鉴权 PCM relay；音频来源仍可选内置无线 ADB（系统 TLS 配对、NSD 发现、最近成功端口缓存及失败后 NSD 回退）或 Shizuku。USB 仅用于开发安装和诊断，不参与手机收音桥接。普通媒体采集仍是独立的 Android MediaProjection / AudioPlaybackCapture 路径。
+准备页使用统一的「会议收音」入口。它使用项目自研的 soft-passthrough 采集服务（双 AudioPolicy + 进程内 AudioTrack 语音回放）和本机鉴权 PCM relay；音频来源仍可选内置无线 ADB（系统 TLS 配对、NSD 发现、最近成功端口缓存及失败后 NSD 回退）或 Shizuku。USB 仅用于开发安装和诊断，不参与手机收音桥接。普通媒体采集仍是独立的 Android MediaProjection / AudioPlaybackCapture 路径。
 
 收音状态分为无线身份已配对、ADB TLS 已连接、shell 音频服务启动、PCM 帧到达、检测到播放声音、转写和回答。静音帧、已配对或连接状态均不能证明对端声音已收进来；播放声音活动也不能单独证明声音来自会议对端。转写与回答仍由用户显式开始，使用现有本地或已配置云服务。
 
@@ -42,7 +42,7 @@ Android 官方 AudioPlaybackCapture 要求 `RECORD_AUDIO`、用户批准 MediaPr
 
 ### Scope and behavior
 
-The Prepare page has one **Meeting audio** entry. It reuses the existing scrcpy 5.0.1 playback track and authenticated local PCM relay. The source remains either embedded Wireless ADB (system TLS pairing, NSD discovery, last successful port cache, then NSD fallback) or Shizuku. USB is for development installation and diagnostics only. Ordinary media capture remains a separate Android MediaProjection / AudioPlaybackCapture path.
+The Prepare page has one **Meeting audio** entry. It uses the project's own soft-passthrough capture server (dual AudioPolicy plus in-process AudioTrack voice playback) and an authenticated local PCM relay. The source remains either embedded Wireless ADB (system TLS pairing, NSD discovery, last successful port cache, then NSD fallback) or Shizuku. USB is for development installation and diagnostics only. Ordinary media capture remains a separate Android MediaProjection / AudioPlaybackCapture path.
 
 Status distinguishes paired identity, ADB TLS connection, shell audio service startup, PCM frames, detected playback activity, transcription, and answers. Silent frames, pairing, and connection do not prove remote meeting audio arrived. Playback activity alone cannot prove that the sound came from a remote participant. Transcription and answers still require explicit user action and use the existing local or configured cloud provider.
 

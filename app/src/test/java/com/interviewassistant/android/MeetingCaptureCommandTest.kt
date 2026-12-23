@@ -6,36 +6,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MeetingCaptureCommandTest {
-    @Test fun commandUsesOnlyFixedPlaybackCaptureArguments() {
+    @Test fun commandStartsBundledSoftPassthroughServerWithOnlyScid() {
         val command = MeetingCaptureCommand.arguments("0123456789abcdef0123456789abcdef")
 
         assertEquals(
             listOf(
-                "/system/bin/app_process", "/", "com.genymobile.scrcpy.Server", "5.0.1",
-                "scid=01234567", "video=false", "audio=true", "control=false",
-                "audio_source=playback", "audio_dup=true", "audio_codec=raw", "raw_stream=true",
-                "tunnel_forward=true", "cleanup=false",
+                "/system/bin/app_process", "/", "com.interviewassistant.capture.SoftPassthroughServer",
+                "scid=01234567",
             ),
             command,
         )
     }
 
-    @Test fun playbackCaptureKeepsAudioPlayingOnDeviceWithoutChangingLifecycleFlags() {
+    @Test fun commandCarriesNoLegacyScrcpyOptionsOrUserData() {
         val command = MeetingCaptureCommand.arguments("0123456789abcdef0123456789abcdef")
 
-        assertEquals(1, command.count { it.startsWith("audio_dup=") })
-        assertEquals("audio_dup=true", command[command.indexOf("audio_source=playback") + 1])
-        assertFalse(command.contains("audio_dup=false"))
-        assertEquals(
-            listOf("/system/bin/app_process", "/", "com.genymobile.scrcpy.Server", "5.0.1"),
-            command.take(4),
-        )
-        assertTrue(
-            command.containsAll(
-                listOf("video=false", "audio=true", "control=false", "audio_source=playback",
-                    "audio_codec=raw", "raw_stream=true", "tunnel_forward=true", "cleanup=false"),
-            ),
-        )
+        assertTrue(command.none { it.startsWith("audio_dup=") })
+        assertTrue(command.none { it.startsWith("audio_source=") })
+        assertTrue(command.none { it.contains("scrcpy", ignoreCase = true) })
+        assertEquals(1, command.count { it.startsWith("scid=") })
+        assertFalse(command.any { it.contains("0123456789abcdef0123456789abcdef") })
     }
 
     @Test fun invalidOrUserSuppliedCommandDataIsRejected() {

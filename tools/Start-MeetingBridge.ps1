@@ -1,6 +1,4 @@
 param(
-    # Retained for backward compatibility. The bundled patched asset is used instead.
-    [string]$ScrcpyDirectory,
     [string]$Serial
 )
 $ErrorActionPreference = 'Stop'
@@ -18,26 +16,24 @@ if (($status -join ' ') -match 'running=true.*source=BRIDGE') {
     Write-Output 'Meeting bridge is already connected.'
     return
 }
-# Use the same patched scrcpy 5.0.1 server asset as the app. Upstream 5.0.1 requests
-# USAGE_VOICE_COMMUNICATION in its LOOP_BACK_RENDER rule, which Android 13 rejects
-# for shell uid 2000 without CAPTURE_VOICE_COMMUNICATION_OUTPUT.
-$server = Join-Path (Split-Path $PSScriptRoot -Parent) 'app/src/main/assets/scrcpy-server'
-if (!(Test-Path -LiteralPath $server)) { throw 'Bundled patched scrcpy 5.0.1 server asset is missing.' }
+# Use the same bundled soft-passthrough capture server asset as the app: it registers
+# separate voice (USAGE_VOICE_COMMUNICATION, LOOP_BACK) and non-voice (LOOP_BACK_RENDER)
+# capture policies and renders voice playback in-process from shell uid 2000.
+$server = Join-Path (Split-Path $PSScriptRoot -Parent) 'app/src/main/assets/ia-capture-server.jar'
+if (!(Test-Path -LiteralPath $server)) { throw 'Bundled capture server asset is missing.' }
 $build = Join-Path $env:TEMP ('ia-relay-' + [guid]::NewGuid())
 New-Item -ItemType Directory $build | Out-Null
 & javac --release 8 -cp "$sdk/platforms/android-35/android.jar" -d $build "$PSScriptRoot/AudioBridgeRelay.java"
 if ($LASTEXITCODE -ne 0) { throw 'Relay compilation failed.' }
 & "$sdk/build-tools/35.0.0/d8.bat" --lib "$sdk/platforms/android-35/android.jar" --output "$build/relay.jar" "$build/AudioBridgeRelay.class"
 if ($LASTEXITCODE -ne 0) { throw 'Relay dex conversion failed.' }
-& $adb -s $Serial push $server /data/local/tmp/ia-scrcpy-server.jar
+& $adb -s $Serial push $server /data/local/tmp/ia-capture-server.jar
 if ($LASTEXITCODE -ne 0) { throw 'Capture server push failed.' }
 & $adb -s $Serial push "$build/relay.jar" /data/local/tmp/ia-relay.jar
 if ($LASTEXITCODE -ne 0) { throw 'Relay push failed.' }
 $common = @('-s', $Serial, 'shell')
-$serverArgs = $common + @('CLASSPATH=/data/local/tmp/ia-scrcpy-server.jar', 'app_process', '/',
-    'com.genymobile.scrcpy.Server', '5.0.1', 'scid=001a2b3c', 'video=false',
-    'audio=true', 'control=false', 'audio_source=playback', 'audio_dup=true', 'audio_codec=raw',
-    'raw_stream=true', 'tunnel_forward=true', 'cleanup=false')
+$serverArgs = $common + @('CLASSPATH=/data/local/tmp/ia-capture-server.jar', 'app_process', '/',
+    'com.interviewassistant.capture.SoftPassthroughServer', 'scid=001a2b3c')
 $relayArgs = $common + @('CLASSPATH=/data/local/tmp/ia-relay.jar', 'app_process', '/', 'AudioBridgeRelay')
 $serverProcess = Start-Process $adb -ArgumentList $serverArgs -WindowStyle Hidden -PassThru -RedirectStandardOutput "$build/server.log" -RedirectStandardError "$build/server-error.log"
 $relayProcess = Start-Process $adb -ArgumentList $relayArgs -WindowStyle Hidden -PassThru -RedirectStandardOutput "$build/relay.log" -RedirectStandardError "$build/relay-error.log"

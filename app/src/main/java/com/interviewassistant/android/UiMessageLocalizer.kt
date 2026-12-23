@@ -30,6 +30,7 @@ internal object UiMessageLocalizer {
         "正在通过内置无线 ADB 启动手机收音" to R.string.runtime_capture_starting_adb,
         "内置无线 ADB 手机收音服务已连接" to R.string.runtime_capture_adb_connected,
         "Shizuku 手机收音服务已连接" to R.string.runtime_capture_shizuku_connected,
+        "未检测到对方语音信号（请确认对方正在发声或检查通话音频路由）" to R.string.runtime_capture_no_peer_signal,
         "转写已暂停" to R.string.runtime_transcription_paused,
         "尚未开始转写" to R.string.runtime_transcription_not_started,
         "正在加载本地离线模型，可开始说话" to R.string.runtime_asr_loading,

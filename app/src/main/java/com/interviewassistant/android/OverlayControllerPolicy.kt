@@ -37,6 +37,8 @@ internal data class OverlayContent(
     /** Live turn identity/generation state kept visible while paging history (V3 new-question hint). */
     val liveQuestionId: Long? = null,
     val liveGenerating: Boolean = false,
+    /** True when capture has produced only zero PCM beyond the silence threshold. */
+    val captureSilenceWarning: Boolean = false,
 )
 
 internal fun overlayStateContentKey(state: InterviewState, status: String = state.answerStatus): String =

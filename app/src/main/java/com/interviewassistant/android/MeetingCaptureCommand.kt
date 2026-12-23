@@ -7,10 +7,8 @@ internal object MeetingCaptureCommand {
     fun arguments(sessionId: String): List<String> {
         require(isValidSessionId(sessionId))
         return listOf(
-            "/system/bin/app_process", "/", "com.genymobile.scrcpy.Server", "5.0.1",
-            "scid=${scidHex(sessionId)}", "video=false", "audio=true", "control=false",
-            "audio_source=playback", "audio_dup=true", "audio_codec=raw", "raw_stream=true",
-            "tunnel_forward=true", "cleanup=false",
+            "/system/bin/app_process", "/", "com.interviewassistant.capture.SoftPassthroughServer",
+            "scid=${scidHex(sessionId)}",
         )
     }
 
