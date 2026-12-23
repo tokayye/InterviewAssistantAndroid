@@ -523,6 +523,10 @@
     <string name="overlay_action_pause">Pause</string>
     <string name="overlay_action_pause_answer_updates">Pause answer updates</string>
     <string name="overlay_action_resume_answer_updates">Resume answer updates</string>
+    <string name="overlay_action_paused_pending_answer_updates">Updates paused · New answer ready (tap to resume)</string>
+    <string name="overlay_paused_pending_banner">Updates paused · New answer ready (tap to resume)</string>
+    <string name="overlay_local_points_preview_title">⚡ Local key points first (AI generating…)</string>
+    <string name="overlay_answer_early_warning">Response is slow, switching faster… (restate the question or outline dimensions while waiting)</string>
     <string name="overlay_action_stop_generation">Stop generating</string>
     <string name="overlay_action_stop_assist">Stop assist</string>
     <string name="overlay_action_latest">New content · Latest</string>

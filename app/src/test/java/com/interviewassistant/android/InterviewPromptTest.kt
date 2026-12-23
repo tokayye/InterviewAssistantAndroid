@@ -193,7 +193,10 @@ class InterviewPromptTest {
         assertEquals(2_200, AnswerPurpose.PROJECT_SUMMARY.maxTokens)
         assertEquals(90, AnswerPurpose.RESUME_SUMMARY.timeoutSeconds)
         assertEquals(90, AnswerPurpose.PROJECT_SUMMARY.timeoutSeconds)
-        assertEquals(0, AnswerPurpose.INTERVIEW.timeoutSeconds)
+        assertEquals(INTERVIEW_TOTAL_TIMEOUT_SECONDS, AnswerPurpose.INTERVIEW.timeoutSeconds)
+        assertEquals(INTERVIEW_ATTEMPT_TIMEOUT_SECONDS, AnswerPurpose.INTERVIEW.attemptTimeoutSeconds)
+        assertEquals(18, AnswerPurpose.INTERVIEW.timeoutSeconds)
+        assertEquals(15, AnswerPurpose.INTERVIEW.attemptTimeoutSeconds)
         assertEquals(8_000, AnswerPurpose.MOCK_INTERVIEW.maxTokens)
         assertEquals(180, AnswerPurpose.MOCK_INTERVIEW.timeoutSeconds)
     }

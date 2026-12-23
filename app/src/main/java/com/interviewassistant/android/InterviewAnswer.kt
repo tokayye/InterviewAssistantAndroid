@@ -53,8 +53,23 @@ internal data class InterviewTurn(
 
 internal const val INTERVIEW_PROMPT_RENDERED_TURNS: Int = 4
 
-internal enum class AnswerPurpose(val maxTokens: Int, val timeoutSeconds: Long) {
-    INTERVIEW(1_200, 0),
+internal const val INTERVIEW_CONNECT_TIMEOUT_SECONDS: Long = 4
+internal const val INTERVIEW_READ_TIMEOUT_SECONDS: Long = 6
+internal const val INTERVIEW_ATTEMPT_TIMEOUT_SECONDS: Long = 15
+internal const val INTERVIEW_TOTAL_TIMEOUT_SECONDS: Long = 18
+internal const val INTERVIEW_FIRST_TOKEN_TIMEOUT_MS: Long = 6_000L
+internal const val ANSWER_SSE_FIRST_TOKEN_TIMEOUT_MS: Long = INTERVIEW_FIRST_TOKEN_TIMEOUT_MS
+internal const val ANSWER_SSE_IDLE_TIMEOUT_MS: Long = 6_000L
+internal const val INTERVIEW_EARLY_WARNING_MS: Long = 2_500L
+internal const val INTERVIEW_HEDGE_DELAY_MS: Long = 3_000L
+internal const val INTERVIEW_RETRY_BASE_DELAY_MS: Long = 200L
+
+internal enum class AnswerPurpose(
+    val maxTokens: Int,
+    val timeoutSeconds: Long,
+    val attemptTimeoutSeconds: Long = timeoutSeconds,
+) {
+    INTERVIEW(1_200, INTERVIEW_TOTAL_TIMEOUT_SECONDS, INTERVIEW_ATTEMPT_TIMEOUT_SECONDS),
     BILINGUAL_TRANSLATION(900, 30),
     MOCK_INTERVIEW(8_000, 180),
     SESSION_REVIEW(6_000, 180),
@@ -79,7 +94,25 @@ private data class AnswerAttemptFailure(
 )
 
 internal fun isRetryableAnswerFailureMessage(message: String): Boolean =
-    message.contains("响应在完成前中断") || message.contains("响应处理中断")
+    message.contains("响应在完成前中断") ||
+        message.contains("响应处理中断") ||
+        message.contains("响应超时，未收到有效内容")
+
+/**
+ * Content-free logcat line for answer attempts: only attempt index, error class, timings and
+ * outcome enum are emitted. Never include keys, prompts, questions or answer text.
+ */
+internal fun formatAnswerAttemptLog(
+    attempt: Int,
+    errorClass: String,
+    firstTokenMs: Long,
+    elapsedMs: Long,
+    outcome: String,
+): String {
+    val safeClass = errorClass.takeIf { it.matches(Regex("[A-Z0-9_]{1,32}")) } ?: "UNKNOWN"
+    val safeOutcome = outcome.takeIf { it.matches(Regex("[A-Z0-9_]{1,32}")) } ?: "UNKNOWN"
+    return "attempt=$attempt errorClass=$safeClass firstTokenMs=$firstTokenMs elapsedMs=$elapsedMs outcome=$safeOutcome"
+}
 
 /** Parses Retry-After (delta-seconds or HTTP-date) into a bounded wait in milliseconds. */
 internal fun parseRetryAfterMs(value: String?, nowMs: Long = System.currentTimeMillis()): Long? {
@@ -286,6 +319,9 @@ internal fun readAnswerStream(
     providerName: String = "AI 服务",
     protocol: ProviderProtocol = ProviderProtocol.OPENAI_COMPATIBLE,
     onUsage: ((UsageSnapshot) -> Unit)? = null,
+    idleTimeoutMs: Long = ANSWER_SSE_IDLE_TIMEOUT_MS,
+    firstTokenTimeoutMs: Long = ANSWER_SSE_FIRST_TOKEN_TIMEOUT_MS,
+    clockMs: () -> Long = { System.nanoTime() / 1_000_000L },
 ): UsageSnapshot {
     val data = mutableListOf<String>()
     var gotDone = false
@@ -293,6 +329,10 @@ internal fun readAnswerStream(
     var sawReasoning = false
     var visibleContent = false
     var usage = UsageSnapshot()
+    // SSE comments/heartbeats can keep OkHttp's read timeout alive forever; require a real
+    // non-blank data payload at least once per idle window after the first visible token.
+    val streamStartedAtMs = clockMs()
+    var lastValidDataAtMs = streamStartedAtMs
 
     fun dispatchEvent() {
         if (data.isEmpty()) return
@@ -354,12 +394,25 @@ internal fun readAnswerStream(
             ProviderProtocol.UNKNOWN -> throw AnswerFailure("不支持此文本服务协议")
         }
         if (!token.isNullOrEmpty()) {
+            val wasVisible = visibleContent
             visibleContent = visibleContent || token.isNotBlank()
+            if (!wasVisible && visibleContent) {
+                // Start the post-first-token silence window from the first visible body token.
+                lastValidDataAtMs = clockMs()
+            }
             onToken(token)
         }
     }
 
     while (true) {
+        val now = clockMs()
+        if (!visibleContent) {
+            if (firstTokenTimeoutMs > 0L && now - streamStartedAtMs >= firstTokenTimeoutMs) {
+                throw AnswerFailure("$providerName 响应超时，未收到有效内容")
+            }
+        } else if (idleTimeoutMs > 0L && now - lastValidDataAtMs >= idleTimeoutMs) {
+            throw AnswerFailure("$providerName 响应超时，未收到有效内容")
+        }
         val line = reader.readLine()
         if (line.isNullOrEmpty() && data.isNotEmpty()) {
             dispatchEvent()
@@ -369,7 +422,11 @@ internal fun readAnswerStream(
             dispatchEvent()
             break
         }
-        if (line.startsWith("data:")) data += line.substringAfter(':').removePrefix(" ")
+        if (line.startsWith("data:")) {
+            val payload = line.substringAfter(':').removePrefix(" ")
+            if (payload.isNotBlank() && visibleContent) lastValidDataAtMs = clockMs()
+            data += payload
+        }
     }
     answerFinishFailure(finishReason, providerName, sawReasoning)?.let { throw it }
     when {
@@ -547,13 +604,17 @@ internal object InterviewNetwork {
         onDone: (String?) -> Unit,
         requestClient: OkHttpClient = client,
         maxRetries: Int = if (purpose == AnswerPurpose.INTERVIEW) 2 else 0,
-        retryBaseDelayMs: Long = 800L,
+        retryBaseDelayMs: Long = if (purpose == AnswerPurpose.INTERVIEW) INTERVIEW_RETRY_BASE_DELAY_MS else 800L,
         onRetry: ((retryAttempt: Int, maxRetries: Int, errorClass: String) -> Unit)? = null,
         beforeAttempt: ((attemptIndex: Int) -> String?)? = null,
         attemptSendLock: Any? = null,
         scene: AnswerScene? = null,
         onUsage: ((AnswerUsageReport) -> Unit)? = null,
         fallbackAuthorized: (() -> Boolean)? = null,
+        onEarlyWarning: (() -> Unit)? = null,
+        onHedgeStarted: (() -> Unit)? = null,
+        earlyWarningMs: Long = if (purpose == AnswerPurpose.INTERVIEW) INTERVIEW_EARLY_WARNING_MS else 0L,
+        hedgeDelayMs: Long = if (purpose == AnswerPurpose.INTERVIEW) INTERVIEW_HEDGE_DELAY_MS else 0L,
     ): Call {
         val effectiveScene = scene ?: sceneForPurpose(purpose)
         val provider = resolveTextProvider(credentials, effectiveScene)
@@ -562,8 +623,8 @@ internal object InterviewNetwork {
         // Keep eager request construction so configuration errors still fail synchronously, while
         // every actual attempt (first send and each scheduled retry) can refresh the system prompt.
         val initialRequest = buildRequestForProvider(credentials, provider, system, question, purpose)
-        val selectedClient = if (purpose.timeoutSeconds > 0) requestClient.newBuilder()
-            .callTimeout(purpose.timeoutSeconds, TimeUnit.SECONDS).build() else requestClient
+        val selectedClient = answerClientForPurpose(requestClient, purpose)
+        val totalBudgetMs = if (purpose.timeoutSeconds > 0) purpose.timeoutSeconds * 1000L else 0L
         val attemptRequestProvider: (Int, TextProvider) -> Request? = { attemptIndex, attemptProvider ->
             val refreshedSystem = beforeAttempt?.invoke(attemptIndex)
             if (beforeAttempt != null && refreshedSystem == null) null
@@ -578,6 +639,7 @@ internal object InterviewNetwork {
             selectedClient = selectedClient,
             maxRetries = maxRetries.coerceAtLeast(0),
             baseDelayMs = retryBaseDelayMs.coerceAtLeast(0L),
+            totalBudgetMs = totalBudgetMs,
             onToken = onToken,
             onDone = onDone,
             onRetry = onRetry,
@@ -585,9 +647,30 @@ internal object InterviewNetwork {
             scheduler = retryScheduler,
             activeRequests = activeRequests,
             attemptSendLock = attemptSendLock,
+            earlyWarningMs = earlyWarningMs,
+            hedgeDelayMs = hedgeDelayMs,
+            onEarlyWarning = onEarlyWarning,
+            onHedgeStarted = onHedgeStarted,
+            firstTokenTimeoutMs = if (purpose == AnswerPurpose.INTERVIEW) INTERVIEW_FIRST_TOKEN_TIMEOUT_MS else 0L,
+            sseIdleTimeoutMs = if (purpose == AnswerPurpose.INTERVIEW) ANSWER_SSE_IDLE_TIMEOUT_MS else 20_000L,
         )
         retrying.start()
         return retrying
+    }
+
+    /**
+     * INTERVIEW uses a bounded per-attempt policy (4s connect / 6s first-token & stream-silence /
+     * 15s call) while the retry wrapper enforces the 18s end-to-end budget across attempts.
+     */
+    internal fun answerClientForPurpose(requestClient: OkHttpClient, purpose: AnswerPurpose): OkHttpClient = when {
+        purpose == AnswerPurpose.INTERVIEW -> requestClient.newBuilder()
+            .connectTimeout(INTERVIEW_CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(INTERVIEW_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .callTimeout(purpose.attemptTimeoutSeconds, TimeUnit.SECONDS)
+            .build()
+        purpose.timeoutSeconds > 0L -> requestClient.newBuilder()
+            .callTimeout(purpose.attemptTimeoutSeconds, TimeUnit.SECONDS).build()
+        else -> requestClient
     }
 
     private val retryScheduler: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { runnable ->
@@ -628,7 +711,10 @@ internal object InterviewNetwork {
                             val body = it.body ?: throw AnswerFailure("${provider.name} 未返回响应内容")
                             when (answerResponseFormat(body.contentType())) {
                                 AnswerResponseFormat.SERVER_SENT_EVENTS ->
-                                    readAnswerStream(body.charStream().buffered(), onToken, provider.name, provider.protocol)
+                                    readAnswerStream(
+                                        body.charStream().buffered(), onToken, provider.name, provider.protocol,
+                                        idleTimeoutMs = 20_000L, firstTokenTimeoutMs = 0L,
+                                    )
                                 AnswerResponseFormat.JSON ->
                                     readAnswerJson(body.string(), onToken, provider.name, provider.protocol)
                                 AnswerResponseFormat.UNSUPPORTED -> throw AnswerFailure("${provider.name} 响应格式不受支持")
@@ -660,7 +746,7 @@ internal object InterviewNetwork {
  * - reports per-attempt token usage (including retries, fallback and missing usage) and
  * - delivers exactly one terminal [onDone] callback; [cancel] stops active calls and pending retries.
  */
-private class RetryingAnswerCall(
+internal class RetryingAnswerCall(
     private val request: Request,
     private val attemptRequestProvider: (attemptIndex: Int, provider: TextProvider) -> Request?,
     private val primaryProvider: TextProvider,
@@ -669,6 +755,9 @@ private class RetryingAnswerCall(
     private val selectedClient: OkHttpClient,
     private val maxRetries: Int,
     private val baseDelayMs: Long,
+    private val totalBudgetMs: Long = 0L,
+    private val clockMs: () -> Long = { System.currentTimeMillis() },
+    private val monoMs: () -> Long = { System.nanoTime() / 1_000_000L },
     private val onToken: (String) -> Unit,
     private val onDone: (String?) -> Unit,
     private val onRetry: ((retryAttempt: Int, maxRetries: Int, errorClass: String) -> Unit)?,
@@ -676,6 +765,12 @@ private class RetryingAnswerCall(
     private val scheduler: ScheduledExecutorService,
     private val activeRequests: AtomicInteger,
     private val attemptSendLock: Any? = null,
+    private val earlyWarningMs: Long = 0L,
+    private val hedgeDelayMs: Long = 0L,
+    private val onEarlyWarning: (() -> Unit)? = null,
+    private val onHedgeStarted: (() -> Unit)? = null,
+    private val firstTokenTimeoutMs: Long = 0L,
+    private val sseIdleTimeoutMs: Long = ANSWER_SSE_IDLE_TIMEOUT_MS,
 ) : Call {
     private val lock = Any()
     private var started = false
@@ -683,13 +778,90 @@ private class RetryingAnswerCall(
     private var completed = false
     private var retriesDone = 0
     private var attemptsLaunched = 0
+    private var nextAttemptId = 0
     private var currentCall: Call? = null
+    private var hedgeCall: Call? = null
+    private var winnerAttemptId = -1
     private var pendingRetry: ScheduledFuture<*>? = null
+    private var earlyWarningFuture: ScheduledFuture<*>? = null
+    private var hedgeFuture: ScheduledFuture<*>? = null
+    private var warningFired = false
+    private var hedgeFired = false
     private var usingFallback = false
     private var fallbackUsed = false
     private var visibleOutputEmitted = false
     private var lastPrimaryFailureMessage: String? = null
+    @Volatile private var deadlineAtMs: Long = Long.MAX_VALUE
     private val attempts = ArrayList<AttemptUsage>()
+
+    private data class AttemptLaunch(
+        val attemptIndex: Int,
+        val attemptId: Int,
+        val attemptNumber: Int,
+        val isFallbackAttempt: Boolean,
+        val isHedgeAttempt: Boolean,
+    )
+
+    private fun cancelAttemptTimersLocked() {
+        earlyWarningFuture?.cancel(false)
+        earlyWarningFuture = null
+        hedgeFuture?.cancel(false)
+        hedgeFuture = null
+    }
+
+    private fun scheduleEarlyWarningAndHedgeLocked() {
+        if (earlyWarningMs > 0L) {
+            earlyWarningFuture = runCatching {
+                scheduler.schedule({
+                    var fire = false
+                    synchronized(lock) {
+                        if (!warningFired && !completed && !canceled && !visibleOutputEmitted) {
+                            warningFired = true
+                            fire = true
+                        }
+                    }
+                    if (fire) runCatching { onEarlyWarning?.invoke() }
+                }, earlyWarningMs, TimeUnit.MILLISECONDS)
+            }.getOrNull()
+        }
+        if (hedgeDelayMs > 0L) {
+            hedgeFuture = runCatching {
+                scheduler.schedule({
+                    var fire = false
+                    synchronized(lock) {
+                        if (!hedgeFired && !completed && !canceled && !visibleOutputEmitted &&
+                            winnerAttemptId == -1 && currentCall != null && hedgeCall == null
+                        ) {
+                            hedgeFired = true
+                            fire = true
+                        }
+                    }
+                    if (fire) {
+                        runCatching { onHedgeStarted?.invoke() }
+                        launchAttempt(hedge = true)
+                    }
+                }, hedgeDelayMs, TimeUnit.MILLISECONDS)
+            }.getOrNull()
+        }
+    }
+
+    private fun isHedgeLoser(attemptId: Int): Boolean = synchronized(lock) {
+        winnerAttemptId != -1 && winnerAttemptId != attemptId
+    }
+
+    private fun remainingBudgetMs(): Long =
+        if (deadlineAtMs == Long.MAX_VALUE) Long.MAX_VALUE else deadlineAtMs - clockMs()
+
+    private fun timeoutMessage(provider: TextProvider): String = "${provider.name} 请求超时，未能完成"
+
+    private fun logAttempt(attempt: Int, errorClass: String, firstTokenMs: Long, elapsedMs: Long, outcome: String) {
+        runCatching {
+            android.util.Log.i(
+                "InterviewAnswer",
+                formatAnswerAttemptLog(attempt, errorClass, firstTokenMs, elapsedMs, outcome),
+            )
+        }
+    }
 
     private fun isFallbackAuthorizedNow(): Boolean =
         fallbackProvider != null && (fallbackAuthorized?.invoke() ?: true)
@@ -698,6 +870,8 @@ private class RetryingAnswerCall(
         val shouldStart = synchronized(lock) {
             if (started || completed) false else {
                 started = true
+                if (totalBudgetMs > 0L) deadlineAtMs = clockMs() + totalBudgetMs
+                scheduleEarlyWarningAndHedgeLocked()
                 true
             }
         }
@@ -724,29 +898,53 @@ private class RetryingAnswerCall(
         synchronized(lock) { attempts += attempt }
     }
 
-    private fun launchAttempt() {
+    private fun launchAttempt(hedge: Boolean = false) {
         val attemptState = synchronized(lock) {
             if (completed || canceled) null else {
                 val index = attemptsLaunched
                 attemptsLaunched += 1
-                index to usingFallback
+                val attemptId = nextAttemptId
+                nextAttemptId += 1
+                val isFallback = if (hedge) {
+                    fallbackProvider != null && isFallbackAuthorizedNow()
+                } else {
+                    usingFallback
+                }
+                AttemptLaunch(
+                    attemptIndex = index,
+                    attemptId = attemptId,
+                    attemptNumber = index + 1,
+                    isFallbackAttempt = isFallback,
+                    isHedgeAttempt = hedge,
+                )
             }
         }
         if (attemptState == null) {
             if (isCanceled()) finish(CANCELED_ANSWER_MESSAGE)
             return
         }
-        val (attemptIndex, isFallbackAttempt) = attemptState
+        val attemptIndex = attemptState.attemptIndex
+        val attemptId = attemptState.attemptId
+        val attemptNumber = attemptState.attemptNumber
+        val isFallbackAttempt = attemptState.isFallbackAttempt
+        val isHedgeAttempt = attemptState.isHedgeAttempt
         val attemptProvider = if (isFallbackAttempt) fallbackProvider ?: primaryProvider else primaryProvider
+        val attemptStartedAtMs = monoMs()
+        val firstTokenMs = java.util.concurrent.atomic.AtomicLong(-1L)
+        fun elapsedMs(): Long = (monoMs() - attemptStartedAtMs).coerceAtLeast(0L)
         var rejectedSend = false
         var configFailure = false
         var cancelRequested = false
         var enqueueFailure = false
         var unauthorizedFallback = false
+        var budgetExhausted = false
         val sendSection: () -> Unit = {
-            if (isFallbackAttempt && !isFallbackAuthorizedNow()) {
+            if (deadlineAtMs != Long.MAX_VALUE && clockMs() >= deadlineAtMs) {
+                budgetExhausted = true
+            } else if (isFallbackAttempt && !isFallbackAuthorizedNow()) {
                 unauthorizedFallback = true
             } else {
+                logAttempt(attemptNumber, "NONE", -1L, 0L, "START")
                 val prepared = runCatching {
                     attemptRequestProvider(attemptIndex, attemptProvider)
                 }
@@ -756,24 +954,82 @@ private class RetryingAnswerCall(
                 } else {
                     val call = synchronized(lock) {
                         if (completed || canceled) null
-                        else selectedClient.newCall(attemptRequest).also { currentCall = it }
+                        else if (winnerAttemptId != -1 && winnerAttemptId != attemptId) null
+                        else selectedClient.newCall(attemptRequest).also {
+                            if (isHedgeAttempt) {
+                                hedgeCall = it
+                                if (isFallbackAttempt) fallbackUsed = true
+                            } else {
+                                currentCall = it
+                            }
+                        }
                     }
                     if (call == null) {
                         cancelRequested = isCanceled()
                     } else {
+                        val remaining = remainingBudgetMs()
+                        val clientCap = selectedClient.callTimeoutMillis.toLong()
+                        val effectiveTimeout = when {
+                            remaining == Long.MAX_VALUE -> clientCap
+                            clientCap <= 0L -> remaining
+                            else -> minOf(remaining, clientCap)
+                        }
+                        if (effectiveTimeout > 0L &&
+                            (remaining != Long.MAX_VALUE || effectiveTimeout != clientCap)
+                        ) {
+                            runCatching {
+                                call.timeout().timeout(effectiveTimeout.coerceAtLeast(1L), TimeUnit.MILLISECONDS)
+                            }
+                        }
                         val attemptRecorded = java.util.concurrent.atomic.AtomicBoolean(false)
                         var attemptUsage = UsageSnapshot()
                         val usageSink: (UsageSnapshot) -> Unit = { snapshot ->
                             attemptUsage = snapshot
                         }
                         val wrappedOnToken: (String) -> Unit = { token ->
-                            if (token.isNotBlank()) synchronized(lock) { visibleOutputEmitted = true }
-                            onToken(token)
+                            var deliver = false
+                            var loserToCancel: Call? = null
+                            var firstVisible = false
+                            synchronized(lock) {
+                                if (!completed && !canceled) {
+                                    when {
+                                        winnerAttemptId == attemptId -> deliver = true
+                                        winnerAttemptId != -1 -> deliver = false
+                                        token.isNotBlank() -> {
+                                            winnerAttemptId = attemptId
+                                            visibleOutputEmitted = true
+                                            firstTokenMs.compareAndSet(-1L, elapsedMs())
+                                            cancelAttemptTimersLocked()
+                                            if (isHedgeAttempt && isFallbackAttempt) usingFallback = true
+                                            if (isHedgeAttempt) {
+                                                loserToCancel = currentCall
+                                                currentCall = null
+                                            } else {
+                                                loserToCancel = hedgeCall
+                                                hedgeCall = null
+                                            }
+                                            deliver = true
+                                            firstVisible = true
+                                        }
+                                        // A blank token before the first visible token is only
+                                        // delivered from the primary request to avoid duplicate
+                                        // whitespace if a hedged request is already racing.
+                                        !isHedgeAttempt -> deliver = true
+                                    }
+                                }
+                            }
+                            if (firstVisible) {
+                                // Winner took the answer: cancel the slower racing request before
+                                // delivering the first token so it can never emit visible output.
+                                runCatching { loserToCancel?.cancel() }
+                            }
+                            if (deliver) onToken(token)
                         }
                         val enqueued = runCatching {
                             call.enqueue(object : Callback {
                                 override fun onFailure(call: Call, e: IOException) {
                                     recordAttempt(attemptProvider, attemptUsage, attemptRecorded)
+                                    if (isHedgeLoser(attemptId)) return
                                     val failure = when {
                                         call.isCanceled() || isCanceled() ->
                                             AnswerAttemptFailure(CANCELED_ANSWER_MESSAGE, retryable = false, errorClass = "CANCELLED")
@@ -786,15 +1042,26 @@ private class RetryingAnswerCall(
                                         else ->
                                             AnswerAttemptFailure("无法连接 ${attemptProvider.name}，请检查网络", retryable = true, errorClass = "NETWORK")
                                     }
-                                    handleFailure(failure, isFallbackAttempt)
+                                    handleFailure(
+                                        failure, isFallbackAttempt, attemptNumber, firstTokenMs.get(), elapsedMs(),
+                                        attemptId = attemptId, isHedgeAttempt = isHedgeAttempt,
+                                    )
                                 }
 
                                 override fun onResponse(call: Call, response: Response) {
                                     try {
                                         response.use { resp ->
+                                            if (isHedgeLoser(attemptId)) {
+                                                recordAttempt(attemptProvider, attemptUsage, attemptRecorded)
+                                                return
+                                            }
                                             if (call.isCanceled() || isCanceled()) {
                                                 recordAttempt(attemptProvider, attemptUsage, attemptRecorded)
-                                                handleFailure(AnswerAttemptFailure(CANCELED_ANSWER_MESSAGE, retryable = false, errorClass = "CANCELLED"), isFallbackAttempt)
+                                                handleFailure(
+                                                    AnswerAttemptFailure(CANCELED_ANSWER_MESSAGE, retryable = false, errorClass = "CANCELLED"),
+                                                    isFallbackAttempt, attemptNumber, firstTokenMs.get(), elapsedMs(),
+                                                    attemptId = attemptId, isHedgeAttempt = isHedgeAttempt,
+                                                )
                                                 return
                                             }
                                             if (!resp.isSuccessful) {
@@ -809,7 +1076,8 @@ private class RetryingAnswerCall(
                                                 val retryAfter = if (retryable) parseRetryAfterMs(resp.header("Retry-After")) else null
                                                 handleFailure(
                                                     AnswerAttemptFailure("${attemptProvider.name} 请求失败（HTTP $code）", retryable, errorClass, retryAfter),
-                                                    isFallbackAttempt,
+                                                    isFallbackAttempt, attemptNumber, firstTokenMs.get(), elapsedMs(),
+                                                    attemptId = attemptId, isHedgeAttempt = isHedgeAttempt,
                                                 )
                                                 return
                                             }
@@ -823,6 +1091,8 @@ private class RetryingAnswerCall(
                                                             attemptProvider.name,
                                                             attemptProvider.protocol,
                                                             usageSink,
+                                                            idleTimeoutMs = sseIdleTimeoutMs,
+                                                            firstTokenTimeoutMs = firstTokenTimeoutMs,
                                                         )
                                                     AnswerResponseFormat.JSON ->
                                                         readAnswerJson(
@@ -840,13 +1110,39 @@ private class RetryingAnswerCall(
                                             if (failure == null) {
                                                 recordAttempt(attemptProvider, status.getOrDefault(attemptUsage), attemptRecorded)
                                                 if (call.isCanceled() || isCanceled()) {
-                                                    handleFailure(AnswerAttemptFailure(CANCELED_ANSWER_MESSAGE, retryable = false, errorClass = "CANCELLED"), isFallbackAttempt)
+                                                    handleFailure(
+                                                        AnswerAttemptFailure(CANCELED_ANSWER_MESSAGE, retryable = false, errorClass = "CANCELLED"),
+                                                        isFallbackAttempt, attemptNumber, firstTokenMs.get(), elapsedMs(),
+                                                        attemptId = attemptId, isHedgeAttempt = isHedgeAttempt,
+                                                    )
                                                 } else {
-                                                    finish(null)
+                                                    val ignoreEmptyCompletion = synchronized(lock) {
+                                                        if (completed) {
+                                                            true
+                                                        } else if (winnerAttemptId != -1 && winnerAttemptId != attemptId) {
+                                                            true
+                                                        } else if (winnerAttemptId == -1 && !visibleOutputEmitted) {
+                                                            // Completed without any visible token while the other
+                                                            // racing request is still active: wait for it instead
+                                                            // of ending the answer empty.
+                                                            if (isHedgeAttempt) hedgeCall = null else currentCall = null
+                                                            if (isHedgeAttempt) currentCall != null else hedgeCall != null
+                                                        } else {
+                                                            false
+                                                        }
+                                                    }
+                                                    if (!ignoreEmptyCompletion) {
+                                                        logAttempt(attemptNumber, "NONE", firstTokenMs.get(), elapsedMs(), "SUCCESS")
+                                                        finish(null)
+                                                    }
                                                 }
                                             } else {
                                                 recordAttempt(attemptProvider, attemptUsage, attemptRecorded)
-                                                handleFailure(classifyAttemptException(call, failure, attemptProvider), isFallbackAttempt)
+                                                handleFailure(
+                                                    classifyAttemptException(call, failure, attemptProvider),
+                                                    isFallbackAttempt, attemptNumber, firstTokenMs.get(), elapsedMs(),
+                                                    attemptId = attemptId, isHedgeAttempt = isHedgeAttempt,
+                                                )
                                             }
                                         }
                                     } catch (t: Throwable) {
@@ -854,7 +1150,8 @@ private class RetryingAnswerCall(
                                         recordAttempt(attemptProvider, attemptUsage, attemptRecorded)
                                         handleFailure(
                                             AnswerAttemptFailure("${attemptProvider.name} 响应处理中断，请检查网络", retryable = true, errorClass = "NETWORK"),
-                                            isFallbackAttempt,
+                                            isFallbackAttempt, attemptNumber, firstTokenMs.get(), elapsedMs(),
+                                            attemptId = attemptId, isHedgeAttempt = isHedgeAttempt,
                                         )
                                     }
                                 }
@@ -877,7 +1174,13 @@ private class RetryingAnswerCall(
             sendSection()
         }
         when {
+            budgetExhausted -> {
+                if (isHedgeAttempt) return
+                logAttempt(attemptNumber, "TIMEOUT", -1L, elapsedMs(), "FAILED")
+                finish(timeoutMessage(attemptProvider))
+            }
             unauthorizedFallback -> {
+                if (isHedgeAttempt) return
                 val message = lastPrimaryFailureMessage ?: "备用模型未授权"
                 finish(message)
             }
@@ -887,9 +1190,11 @@ private class RetryingAnswerCall(
                     retryable = false,
                     errorClass = "CONFIG",
                 ),
-                isFallbackAttempt,
+                isFallbackAttempt, attemptNumber, firstTokenMs.get(), elapsedMs(),
+                attemptId = attemptId, isHedgeAttempt = isHedgeAttempt,
             )
             rejectedSend -> {
+                if (isHedgeAttempt) return
                 // The attempt guard rejected this actual send (for example the bound live session
                 // was deleted/switched during retry backoff): never enqueue another request.
                 val firstCancel = synchronized(lock) {
@@ -902,7 +1207,8 @@ private class RetryingAnswerCall(
             }
             enqueueFailure -> handleFailure(
                 AnswerAttemptFailure("无法连接 ${attemptProvider.name}，请检查网络", retryable = true, errorClass = "NETWORK"),
-                isFallbackAttempt,
+                isFallbackAttempt, attemptNumber, firstTokenMs.get(), elapsedMs(),
+                attemptId = attemptId, isHedgeAttempt = isHedgeAttempt,
             )
             cancelRequested -> if (isCanceled()) finish(CANCELED_ANSWER_MESSAGE)
         }
@@ -927,25 +1233,54 @@ private class RetryingAnswerCall(
             AnswerAttemptFailure("${provider.name} 响应处理中断，请检查网络", retryable = false, errorClass = "UNKNOWN")
     }
 
-    private fun handleFailure(failure: AnswerAttemptFailure, isFallbackAttempt: Boolean) {
+    private fun handleFailure(
+        failure: AnswerAttemptFailure,
+        isFallbackAttempt: Boolean,
+        attemptNumber: Int,
+        firstTokenMs: Long,
+        elapsedMs: Long,
+        attemptId: Int,
+        isHedgeAttempt: Boolean,
+    ) {
         var retryAttempt = 0
         var delayMs = 0L
         var errorClass = ""
         var terminalMessage: String? = null
         var shouldSchedule = false
         var switchToFallback = false
+        var outcome = "FAILED"
         synchronized(lock) {
             if (completed) return
-            currentCall = null
+            // A hedged request that lost the first-token race must never influence retries,
+            // fallback or terminal state.
+            if (winnerAttemptId != -1 && winnerAttemptId != attemptId) return
+            if (isHedgeAttempt) hedgeCall = null else currentCall = null
+            if (winnerAttemptId == attemptId) winnerAttemptId = -1
+            if (winnerAttemptId == -1 && !canceled) {
+                val otherActive = if (isHedgeAttempt) currentCall else hedgeCall
+                if (otherActive != null) {
+                    // The other racing request is still running: wait for it to win or fail.
+                    return
+                }
+            }
+            cancelAttemptTimersLocked()
             when {
-                canceled -> terminalMessage = CANCELED_ANSWER_MESSAGE
-                isFallbackAttempt -> terminalMessage = failure.message
+                canceled -> {
+                    terminalMessage = CANCELED_ANSWER_MESSAGE
+                    outcome = "CANCELLED"
+                }
+                isFallbackAttempt -> {
+                    terminalMessage = failure.message
+                    outcome = if (failure.errorClass == "CANCELLED") "CANCELLED" else "FAILED"
+                }
                 !failure.retryable || retriesDone >= maxRetries -> {
                     lastPrimaryFailureMessage = failure.message
                     if (fallbackProvider != null && !fallbackUsed && !visibleOutputEmitted && !canceled) {
                         switchToFallback = true
+                        outcome = "FALLBACK"
                     } else {
                         terminalMessage = failure.message
+                        outcome = "FAILED"
                     }
                 }
                 else -> {
@@ -958,10 +1293,20 @@ private class RetryingAnswerCall(
                             .coerceAtMost(MAX_RETRY_DELAY_MS)
                     }
                     delayMs = maxOf(backoff, failure.retryAfterMs ?: 0L).coerceAtMost(MAX_RETRY_DELAY_MS)
-                    shouldSchedule = true
+                    val remaining = remainingBudgetMs()
+                    if (remaining != Long.MAX_VALUE && remaining <= delayMs) {
+                        // No time left for another full attempt within the end-to-end budget.
+                        terminalMessage = timeoutMessage(primaryProvider)
+                        shouldSchedule = false
+                        outcome = "FAILED"
+                    } else {
+                        shouldSchedule = true
+                        outcome = "RETRY"
+                    }
                 }
             }
         }
+        logAttempt(attemptNumber, failure.errorClass, firstTokenMs, elapsedMs, outcome)
         if (switchToFallback) {
             val sendLock = attemptSendLock
             val switchAction: () -> Unit = {
@@ -1025,10 +1370,14 @@ private class RetryingAnswerCall(
 
     private fun finish(message: String?) {
         var report: AnswerUsageReport? = null
+        var callsToCancel: List<Call> = emptyList()
         val first = synchronized(lock) {
             if (completed) false else {
                 completed = true
+                cancelAttemptTimersLocked()
+                callsToCancel = listOfNotNull(currentCall, hedgeCall)
                 currentCall = null
+                hedgeCall = null
                 pendingRetry?.cancel(false)
                 pendingRetry = null
                 if (attempts.isNotEmpty()) {
@@ -1044,6 +1393,7 @@ private class RetryingAnswerCall(
             }
         }
         if (!first) return
+        callsToCancel.forEach { runCatching { it.cancel() } }
         try {
             report?.let { onUsage?.invoke(it) }
             onDone(message)
@@ -1061,21 +1411,23 @@ private class RetryingAnswerCall(
     }
 
     override fun cancel() {
-        var activeCall: Call? = null
+        var activeCalls: List<Call> = emptyList()
         var deliverCancel = false
         synchronized(lock) {
             if (canceled || completed) return
             canceled = true
+            cancelAttemptTimersLocked()
             val pending = pendingRetry
             pendingRetry = null
             if (pending != null) {
                 if (pending.cancel(false)) deliverCancel = true
             }
-            activeCall = currentCall
+            activeCalls = listOfNotNull(currentCall, hedgeCall)
             currentCall = null
-            if (pending == null && activeCall == null) deliverCancel = true
+            hedgeCall = null
+            if (pending == null && activeCalls.isEmpty()) deliverCancel = true
         }
-        activeCall?.cancel()
+        activeCalls.forEach { runCatching { it.cancel() } }
         if (deliverCancel) finish(CANCELED_ANSWER_MESSAGE)
     }
 
@@ -1083,7 +1435,7 @@ private class RetryingAnswerCall(
 
     override fun isCanceled(): Boolean = synchronized(lock) { canceled }
 
-    override fun timeout(): okio.Timeout = synchronized(lock) { currentCall?.timeout() } ?: okio.Timeout.NONE
+    override fun timeout(): okio.Timeout = synchronized(lock) { (currentCall ?: hedgeCall)?.timeout() } ?: okio.Timeout.NONE
 
     override fun clone(): Call = throw UnsupportedOperationException("Retrying answer calls cannot be cloned")
 }

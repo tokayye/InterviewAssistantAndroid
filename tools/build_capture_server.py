@@ -48,6 +48,22 @@ REQUIRED_STRINGS = (
     "STATS_FINAL",
     "trackRebuilds",
     "TEST_DEAD_TRACK_INJECTED",
+    "getMode",
+    "VOIP_MEETING",
+    "RINGTONE_YIELD",
+    "CELLULAR_CALL",
+    "VOIP_DEBOUNCE",
+    "VOICE_DOWNLINK",
+    "VOICE_CALL",
+    "ERROR_DEAD_OBJECT",
+    "MODE_TRANSITION",
+    "modeTransitions",
+    "captureMode",
+    "inputSource",
+    "audioMode",
+    "CELLULAR_CAPTURE_UNAVAILABLE",
+    "RINGTONE_YIELD audioMode=",
+    "VOIP_REACTIVATED",
 )
 
 

@@ -41,6 +41,14 @@ class UiMessageLocalizerTest {
         }
     }
 
+    @Test fun localizesAnswerSilenceTimeout() {
+        UiMessageLocalizer.render("DeepSeek 响应超时，未收到有效内容") { resource, args ->
+            assertEquals(R.string.runtime_answer_silence_timeout, resource)
+            assertEquals(listOf("DeepSeek"), args.map { it.toString() })
+            "localized"
+        }
+    }
+
     @Test fun localizesAnswerRetryStatusWithAttemptCounts() {
         val expected = mapOf(
             "TIMEOUT" to R.string.runtime_answer_retry_timeout,

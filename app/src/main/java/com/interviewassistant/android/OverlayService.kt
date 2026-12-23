@@ -76,6 +76,8 @@ internal fun overlayContentKey(
     answerTranslationError: String = "",
     translationRetryMessage: String = "",
     translationRetryBlocked: Boolean = false,
+    localAnswerHighlights: String = "",
+    answerEarlyWarning: Boolean = false,
 ): String = listOf(
     question,
     questionTranslation,
@@ -103,6 +105,8 @@ internal fun overlayContentKey(
     answerTranslationError,
     translationRetryMessage,
     translationRetryBlocked,
+    localAnswerHighlights,
+    answerEarlyWarning,
 ).joinToString("\u0000")
 
 class OverlayService : Service() {

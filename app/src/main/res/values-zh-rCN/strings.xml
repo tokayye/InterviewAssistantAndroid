@@ -523,6 +523,10 @@
     <string name="overlay_action_pause">暂停</string>
     <string name="overlay_action_pause_answer_updates">暂停答案更新</string>
     <string name="overlay_action_resume_answer_updates">恢复答案更新</string>
+    <string name="overlay_action_paused_pending_answer_updates">已暂停更新 · 有新回答待查看（点击恢复）</string>
+    <string name="overlay_paused_pending_banner">已暂停更新 · 有新回答待查看（点击恢复）</string>
+    <string name="overlay_local_points_preview_title">⚡ 本地要点先看（AI 生成中…）</string>
+    <string name="overlay_answer_early_warning">响应偏慢，正在加速切换…（可先复述题意/拆解维度过渡）</string>
     <string name="overlay_action_stop_generation">停止生成</string>
     <string name="overlay_action_stop_assist">停止辅助</string>
     <string name="overlay_action_latest">有新内容 · 回到最新</string>

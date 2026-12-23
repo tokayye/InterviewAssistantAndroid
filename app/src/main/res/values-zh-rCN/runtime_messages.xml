@@ -346,6 +346,7 @@
     <string name="runtime_answer_reasoning_only">%1$s 只返回了思考过程，没有生成可显示的正文</string>
     <string name="runtime_answer_no_text">%1$s 已结束请求，但没有生成可显示的正文</string>
     <string name="runtime_answer_timeout">%1$s 请求超时，未能完成</string>
+    <string name="runtime_answer_silence_timeout">%1$s 响应超时，未收到有效内容</string>
     <string name="runtime_answer_unreachable">无法连接 %1$s，请检查网络</string>
     <string name="runtime_answer_http">%1$s 请求失败（HTTP %2$s）</string>
     <string name="runtime_answer_empty_response">%1$s 未返回响应内容</string>

@@ -346,6 +346,7 @@
     <string name="runtime_answer_reasoning_only">%1$s returned reasoning without answer text</string>
     <string name="runtime_answer_no_text">%1$s completed the request without answer text</string>
     <string name="runtime_answer_timeout">The request to %1$s timed out</string>
+    <string name="runtime_answer_silence_timeout">The response from %1$s timed out without valid content</string>
     <string name="runtime_answer_unreachable">Could not connect to %1$s. Check your network.</string>
     <string name="runtime_answer_http">%1$s request failed (HTTP %2$s)</string>
     <string name="runtime_answer_empty_response">%1$s returned an empty response</string>

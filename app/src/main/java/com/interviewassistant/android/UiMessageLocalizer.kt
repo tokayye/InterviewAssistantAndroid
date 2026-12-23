@@ -510,6 +510,7 @@ internal object UiMessageLocalizer {
         Regex("""(.+) 返回了服务错误""") to R.string.runtime_answer_service_error,
         Regex("""(.+) 未能生成回答，内容未通过服务端筛选""") to R.string.runtime_answer_provider_filtered,
         Regex("""(.+) 响应在完成前中断""") to R.string.runtime_answer_interrupted,
+        Regex("""(.+) 响应超时，未收到有效内容""") to R.string.runtime_answer_silence_timeout,
         Regex("""(.+) 只返回了思考过程，没有生成可显示的正文""") to R.string.runtime_answer_reasoning_only,
         Regex("""(.+) 已结束请求，但?没有生成可显示的正文""") to R.string.runtime_answer_no_text,
         Regex("""(.+) 请求超时，未能完成""") to R.string.runtime_answer_timeout,

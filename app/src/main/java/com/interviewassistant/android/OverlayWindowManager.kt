@@ -68,6 +68,8 @@ class OverlayWindowManager(
     }.fontSizeSp
     private var securePrivacy = preferences.getBoolean("secure_privacy", false)
     private var answerUpdatesPaused = false
+    private var answerUpdatesPending = false
+    private var latestAnswerRetryStatus = ""
     private var hasNewQuestion = false
     private var chineseVisible = if (preferences.contains("chinese_collapsed")) {
         !preferences.getBoolean("chinese_collapsed", true)
@@ -372,18 +374,18 @@ class OverlayWindowManager(
                 setPadding(dp(8), dp(2), dp(4), dp(2))
                 isVisible = false
                 isClickable = true
-                setOnClickListener { returnToLatestOrLive() }
+                setOnClickListener { onBannerClicked() }
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) }
                 newQuestionBannerText = TextView(context).apply {
                     textSize = 11f
                     setTextColor(primaryText)
                     maxLines = 2
                     ellipsize = TextUtils.TruncateAt.END
-                    setOnClickListener { returnToLatestOrLive() }
+                    setOnClickListener { onBannerClicked() }
                 }
                 addView(newQuestionBannerText, LinearLayout.LayoutParams(0, -2, 1f))
                 newQuestionBannerAction = control(context.getString(R.string.overlay_action_back_to_latest), 0) {
-                    returnToLatestOrLive()
+                    onBannerClicked()
                 }.apply {
                     minHeight = dp(36)
                     textSize = 11f
@@ -814,11 +816,13 @@ class OverlayWindowManager(
                 historyIndex != null && historyCount > 0 -> (historyIndex!! + 1).coerceIn(1, historyCount)
                 else -> null
             }
-            val text = if (historyPosition != null) {
+            val baseText = if (historyPosition != null) {
                 context.getString(R.string.overlay_answer_label_history, base, historyPosition)
             } else {
                 base
             }
+            val retrySuffix = latestAnswerRetryStatus.takeIf { it.isNotBlank() && !isReviewingOld() }
+            val text = if (retrySuffix != null) "$baseText · $retrySuffix" else baseText
             if (label.text.toString() != text) label.text = text
         }
     }
@@ -894,12 +898,39 @@ class OverlayWindowManager(
         }
     }
 
+    private fun onBannerClicked() {
+        if (answerUpdatesPaused && answerUpdatesPending) {
+            onPauseCallback?.invoke()
+        } else {
+            returnToLatestOrLive()
+        }
+    }
+
     private fun refreshNewQuestionBanner() {
         val banner = newQuestionBanner ?: return
+        if (answerUpdatesPaused && answerUpdatesPending) {
+            banner.isVisible = true
+            val text = context.getString(R.string.overlay_paused_pending_banner)
+            if (newQuestionBannerText?.text?.toString() != text) {
+                newQuestionBannerText?.text = text
+            }
+            newQuestionBannerText?.contentDescription = text
+            val action = context.getString(R.string.overlay_action_resume_answer_updates)
+            if (newQuestionBannerAction?.text?.toString() != action) {
+                newQuestionBannerAction?.text = action
+            }
+            newQuestionBannerAction?.contentDescription = action
+            return
+        }
         val reviewing = isReviewingOld()
         val show = reviewing && hasNewQuestion
         banner.isVisible = show
         if (!show) return
+        val action = context.getString(R.string.overlay_action_back_to_latest)
+        if (newQuestionBannerAction?.text?.toString() != action) {
+            newQuestionBannerAction?.text = action
+        }
+        newQuestionBannerAction?.contentDescription = action
         val (index, total) = when {
             viewedQuestionId != null -> {
                 val position = oralHistory.indexOfFirst { it.id == viewedQuestionId }
@@ -1617,7 +1648,10 @@ class OverlayWindowManager(
             previous.historyTurnId != content.historyTurnId ||
             previous.questionId != content.questionId ||
             previous.translationStatus != content.translationStatus ||
-            previous.questionTranslationStatus != content.questionTranslationStatus
+            previous.questionTranslationStatus != content.questionTranslationStatus ||
+            previous.answerRetryStatus != content.answerRetryStatus ||
+            previous.localAnswerHighlights != content.localAnswerHighlights ||
+            previous.answerEarlyWarning != content.answerEarlyWarning
         if (contentChanged) holdRestoredBounds = false
         latestContent = content
         oralHistory = content.oralHistory
@@ -1695,6 +1729,12 @@ class OverlayWindowManager(
 
     private fun renderContent(content: OverlayContent, preserveScroll: Boolean = false) {
         applyCompactLayout()
+        latestAnswerRetryStatus = if (content.historyTurnId == null) {
+            UiMessageLocalizer.render(context, content.answerRetryStatus).trim()
+        } else {
+            ""
+        }
+        val retryStatusText = latestAnswerRetryStatus
         val cleanQuestion = content.question.substringAfterLast("\nQuestion: ").trim()
         val questionLabel = if (content.offlinePreview) context.getString(R.string.offline_preview_question) else cleanQuestion
         val questionPresentation = OverlayDisplayPolicy.questionPresentation(
@@ -1731,6 +1771,24 @@ class OverlayWindowManager(
         }
         val oldAnswer = answerText?.text?.toString().orEmpty()
         val showFullNow = content.showFullAnswer || isMaximized
+        val preAnswerPlaceholder = when {
+            content.localAnswerHighlights.isNotEmpty() &&
+                (content.generating || content.oralStatus == OralQuestionStatus.ANSWERING) -> {
+                buildString {
+                    append(context.getString(R.string.overlay_local_points_preview_title))
+                    content.localAnswerHighlights.forEach { point ->
+                        append('\n').append("• ").append(point)
+                    }
+                    if (retryStatusText.isNotBlank()) {
+                        append('\n').append(retryStatusText)
+                    }
+                }
+            }
+            content.answerEarlyWarning &&
+                (content.generating || content.oralStatus == OralQuestionStatus.ANSWERING) ->
+                context.getString(R.string.overlay_answer_early_warning)
+            else -> ""
+        }
         val displayAnswer = OverlayDisplayPolicy.displayAnswer(
             fullAnswer = content.answer,
             shortAnswer = content.answerShort,
@@ -1738,6 +1796,12 @@ class OverlayWindowManager(
         ).ifBlank {
             if (content.captureDisconnected) {
                 context.getString(R.string.runtime_capture_service_disconnected)
+            } else if (retryStatusText.isNotBlank() &&
+                (content.generating || content.oralStatus == OralQuestionStatus.ANSWERING)
+            ) {
+                if (preAnswerPlaceholder.isNotBlank()) preAnswerPlaceholder else retryStatusText
+            } else if (preAnswerPlaceholder.isNotBlank()) {
+                preAnswerPlaceholder
             } else when (content.oralStatus) {
                 OralQuestionStatus.LISTENING -> context.getString(
                     if (content.captureSilenceWarning) R.string.runtime_capture_no_peer_signal
@@ -1975,8 +2039,11 @@ class OverlayWindowManager(
 
     fun setAnswerUpdatesPaused(paused: Boolean, pending: Boolean) {
         answerUpdatesPaused = paused
-        pauseAnswerUpdatesControl?.text = answerUpdatesLabel()
-        pauseAnswerUpdatesControl?.contentDescription = answerUpdatesLabel()
+        answerUpdatesPending = pending
+        val label = answerUpdatesLabel()
+        pauseAnswerUpdatesControl?.text = label
+        pauseAnswerUpdatesControl?.contentDescription = label
+        refreshNewQuestionBanner()
     }
 
     fun updateHistoryNavigation(index: Int?, total: Int) {
@@ -2306,7 +2373,10 @@ class OverlayWindowManager(
     var onHistoryLatestCallback: (() -> Unit)? = null
 
     private fun answerUpdatesLabel() = context.getString(
-        if (answerUpdatesPaused) R.string.overlay_action_resume_answer_updates
-        else R.string.overlay_action_pause_answer_updates,
+        when (overlayAnswerUpdatesAction(answerUpdatesPaused, answerUpdatesPending)) {
+            OverlayAnswerUpdatesAction.PAUSE -> R.string.overlay_action_pause_answer_updates
+            OverlayAnswerUpdatesAction.RESUME -> R.string.overlay_action_resume_answer_updates
+            OverlayAnswerUpdatesAction.RESUME_PENDING -> R.string.overlay_action_paused_pending_answer_updates
+        },
     )
 }

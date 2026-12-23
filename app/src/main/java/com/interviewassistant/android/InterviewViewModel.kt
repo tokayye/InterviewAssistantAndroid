@@ -63,6 +63,10 @@ internal data class InterviewState(
     val answerRetryAttempt: Int = 0,
     val answerRetryMax: Int = 0,
     val answerRetryReason: String = "",
+    /** 2-3 short local-knowledge points shown while the first AI body token is pending. */
+    val localAnswerHighlights: List<String> = emptyList(),
+    /** True when the first request has not produced a body token after the early-warning delay. */
+    val answerEarlyWarning: Boolean = false,
     val pipelineStage: AssistPipelineStage = AssistPipelineStage.WAITING_FOR_SPEECH,
     val autoAssist: Boolean = false,
     val queuedQuestions: Int = 0,
@@ -117,7 +121,7 @@ internal data class InterviewState(
 
     fun withAnswerFailure(reason: String) = copy(generating = false, answerError = reason,
         pipelineStage = AssistPipelineStage.ANSWER_ERROR, answerRetryAttempt = 0, answerRetryMax = 0,
-        answerRetryReason = "")
+        answerRetryReason = "", localAnswerHighlights = emptyList(), answerEarlyWarning = false)
 }
 
 /** True only after an expected Chinese reference was actually marked failed (never during streaming). */
@@ -166,6 +170,45 @@ internal fun answerRetryStatusLabel(attempt: Int, maxRetries: Int, reason: Strin
         else -> "网络中断"
     }
     return "$label，正在自动重试（$attempt/$maxRetries）"
+}
+
+/**
+ * Builds 2-3 glanceable local-knowledge points from validated retrieval hits for the pre-answer
+ * placeholder. Each point is a single short line (<= [maxCharsPerItem] chars) so it never turns
+ * into a long wall of text; returns empty when no usable hit exists.
+ */
+internal fun buildLocalAnswerHighlights(
+    hits: List<KnowledgeSearchHit>,
+    maxItems: Int = 3,
+    maxCharsPerItem: Int = 36,
+): List<String> {
+    if (hits.isEmpty() || maxItems <= 0 || maxCharsPerItem <= 0) return emptyList()
+    val points = ArrayList<String>()
+    val seen = HashSet<String>()
+    for (hit in hits) {
+        if (points.size >= maxItems) break
+        val raw = hit.chunk.text.ifBlank { hit.chunk.heading }.ifBlank { hit.source.documentTitle }
+        val normalized = raw
+            .replace(Regex("[#*`>\\[\\]()]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (normalized.isBlank()) continue
+        val sentence = normalized
+            .split(Regex("(?<=[。！？.!?;；])\\s*"))
+            .firstOrNull { it.isNotBlank() }
+            ?.trim()
+            .orEmpty()
+            .ifBlank { normalized }
+        val clipped = if (sentence.length > maxCharsPerItem) {
+            sentence.take(maxCharsPerItem - 1).trimEnd() + "…"
+        } else {
+            sentence
+        }
+        val key = clipped.lowercase()
+        if (key.isBlank() || !seen.add(key)) continue
+        points += clipped
+    }
+    return points
 }
 
 internal typealias LiveAnswerRequester = (
@@ -3819,6 +3862,8 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             answerRetryAttempt = 0,
             answerRetryMax = 0,
             answerRetryReason = "",
+            localAnswerHighlights = emptyList(),
+            answerEarlyWarning = false,
             activeQuestion = question,
             activeQuestionRaw = oralRecord?.rawText?.takeIf { it.isNotBlank() } ?: matchedRaw.first,
             activeQuestionCorrections = matchedRaw.second,
@@ -3858,6 +3903,12 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                     KnowledgeAnswerInjectionResolver.retrieve(localController, retrievalQuery, topK = 5)
                 }
             } else KnowledgeAnswerInjection.EMPTY
+            // Local retrieval is normally <100ms: publish 2-3 short points immediately so the
+            // overlay can show them while the remote model is still waiting for its first token.
+            val pendingHighlights = buildLocalAnswerHighlights(pendingLocalInjection.outcome?.hits.orEmpty())
+            if (pendingHighlights.isNotEmpty() && answerRequests.isCurrent(id)) {
+                mutable.value = mutable.value.copy(localAnswerHighlights = pendingHighlights)
+            }
             val retrieved = if (current.remoteQuestionEnabled) {
                 RemoteQuestionLibrary.retrieveWithin(retrievalQuery, baseUrl = current.remoteQuestionBaseUrl)
             } else null
@@ -3873,6 +3924,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             val localContext = localInjection.context
             val localSources = localInjection.sources
             val localStatus = localInjection.status
+            val localHighlights = buildLocalAnswerHighlights(localInjection.outcome?.hits.orEmpty())
             lateinit var attemptGate: AnswerAttemptAuthorizationGate
             lateinit var translationAuthGate: TranslationAuthorizationGate
             if (!answerRequests.publishIfCurrent(id) {
@@ -3884,7 +3936,8 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                             else -> "题库暂不可用或无匹配，使用本地资料继续回答"
                         },
                         localKnowledgeSources = localSources,
-                        localKnowledgeStatus = localStatus)
+                        localKnowledgeStatus = localStatus,
+                        localAnswerHighlights = localHighlights)
                 }) {
                 cancelTurnTranslationScope(translationScope)
                 return@launch
@@ -4364,6 +4417,10 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                                 answerShort = streamedShort,
                                 answerShortChinese = streamedShortChinese,
                                 answerChinese = parsed.embeddedChineseAnswer.ifBlank { mutable.value.answerChinese },
+                                // First valid AI body token arrived: seamlessly replace the local
+                                // points/warning placeholder with the real streaming answer.
+                                localAnswerHighlights = if (parsed.answerBody.isNotBlank()) emptyList() else mutable.value.localAnswerHighlights,
+                                answerEarlyWarning = if (parsed.answerBody.isNotBlank()) false else mutable.value.answerEarlyWarning,
                                 answerTranslationStatus = if (parsed.embeddedChineseAnswer.isNotBlank()) {
                                     BilingualTranslationStatus.STREAMING
                                 } else {
@@ -4450,6 +4507,8 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                                     answerRetryAttempt = 0,
                                     answerRetryMax = 0,
                                     answerRetryReason = "",
+                                    localAnswerHighlights = emptyList(),
+                                    answerEarlyWarning = false,
                                 ))
                                 drain()
                                 return@post
@@ -4586,6 +4645,8 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                                 answerRetryAttempt = 0,
                                 answerRetryMax = 0,
                                 answerRetryReason = "",
+                                localAnswerHighlights = emptyList(),
+                                answerEarlyWarning = false,
                             ))
                             synchronized(translationScope.lock) {
                                 translationScope.persistedTurnId = turnId
@@ -4657,6 +4718,8 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                                     } else {
                                         completed.spokenTriggerStatus
                                     },
+                                    localAnswerHighlights = emptyList(),
+                                    answerEarlyWarning = false,
                                 ),
                             )
                         }
@@ -4739,6 +4802,24 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                         val liveFallback = fallbackTextProvider(latest)
                         fallbackSnapshot != null && liveFallback != null &&
                             sameProviderRoute(liveFallback, fallbackSnapshot)
+                    },
+                    onEarlyWarning = {
+                        main.post {
+                            if (answerRequests.isCurrent(id) &&
+                                !isRequestSessionDeletedOrSwitched(requestSessionId, historyWriteToken)
+                            ) {
+                                mutable.value = mutable.value.copy(answerEarlyWarning = true)
+                            }
+                        }
+                    },
+                    onHedgeStarted = {
+                        main.post {
+                            if (answerRequests.isCurrent(id) &&
+                                !isRequestSessionDeletedOrSwitched(requestSessionId, historyWriteToken)
+                            ) {
+                                mutable.value = mutable.value.copy(answerEarlyWarning = true)
+                            }
+                        }
                     },
                 )
             }
@@ -4835,6 +4916,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
         mutable.value = mutable.value.copy(generating = false, autoAssist = false, queuedQuestions = 0, answerError = "",
             answerShort = "", answerShortChinese = "", showFullAnswer = false,
             answerRetryAttempt = 0, answerRetryMax = 0, answerRetryReason = "",
+            localAnswerHighlights = emptyList(), answerEarlyWarning = false,
             latestTranscriptLine = "", latestTranscriptFinal = false,
             localMicTriggerActive = false,
             localMicTriggerStatus = if (mutable.value.localMicTriggerConsent) "会话已停止，本地麦克风触发已安全停止" else "本地麦克风触发已关闭",
@@ -4872,6 +4954,8 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             answerRetryAttempt = 0,
             answerRetryMax = 0,
             answerRetryReason = "",
+            localAnswerHighlights = emptyList(),
+            answerEarlyWarning = false,
             oralStatus = if (mutable.value.activeQuestion.isNotBlank()) OralQuestionStatus.FAILED else mutable.value.oralStatus,
             pipelineStage = if (mutable.value.autoAssist) transcript.stage else AssistPipelineStage.WAITING_FOR_SPEECH,
             remoteQuestionSources = emptyList(),

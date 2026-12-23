@@ -41,7 +41,21 @@ internal data class OverlayContent(
     val captureSilenceWarning: Boolean = false,
     /** True when the phone capture service unexpectedly disconnected and stopped. */
     val captureDisconnected: Boolean = false,
+    /** Localized-ready retry status while the live answer request is retrying; empty otherwise. */
+    val answerRetryStatus: String = "",
+    /** 2-3 short local-knowledge points shown before the first AI body token arrives. */
+    val localAnswerHighlights: List<String> = emptyList(),
+    /** True when no first token arrived after the early-warning delay (and no local points). */
+    val answerEarlyWarning: Boolean = false,
 )
+
+internal enum class OverlayAnswerUpdatesAction { PAUSE, RESUME, RESUME_PENDING }
+
+internal fun overlayAnswerUpdatesAction(paused: Boolean, pending: Boolean): OverlayAnswerUpdatesAction = when {
+    !paused -> OverlayAnswerUpdatesAction.PAUSE
+    pending -> OverlayAnswerUpdatesAction.RESUME_PENDING
+    else -> OverlayAnswerUpdatesAction.RESUME
+}
 
 internal fun overlayStateContentKey(state: InterviewState, status: String = state.answerStatus): String =
     // Keep transcriptLine/transcriptFinal/localMic* unset (defaults) on purpose: live rows keep
@@ -69,6 +83,8 @@ internal fun overlayStateContentKey(state: InterviewState, status: String = stat
         answerTranslationError = state.answerTranslationError,
         translationRetryMessage = state.translationRetryMessage,
         translationRetryBlocked = state.translationRetryBlocked,
+        localAnswerHighlights = state.localAnswerHighlights.joinToString("|"),
+        answerEarlyWarning = state.answerEarlyWarning,
     )
 
 /** Builds overlay payloads so no production render path can silently drop live rows or history fields. */
@@ -109,6 +125,20 @@ internal object OverlayRenderPolicy {
         historyTurnId = null,
         liveQuestionId = liveRowsState.activeQuestionId,
         liveGenerating = state.generating,
+        answerRetryStatus = if (state.generating && state.answerRetryAttempt > 0) {
+            answerRetryStatusLabel(state.answerRetryAttempt, state.answerRetryMax, state.answerRetryReason)
+        } else {
+            ""
+        },
+        localAnswerHighlights = if (state.generating && state.answerRetryAttempt == 0 &&
+            state.answer.isBlank() && state.answerShort.isBlank()
+        ) {
+            state.localAnswerHighlights
+        } else {
+            emptyList()
+        },
+        answerEarlyWarning = state.generating && state.answerRetryAttempt == 0 &&
+            state.answer.isBlank() && state.answerShort.isBlank() && state.answerEarlyWarning,
     )
 
     fun historyContent(

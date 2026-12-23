@@ -20,9 +20,9 @@ import org.junit.Test
  */
 class CaptureServerAssetTest {
     private val expectedAssetSha256 =
-        "231079cbf942b0b6d911adbc5b52fb72edb0d0802ced844efbe38f2983dd6e6d"
+        "ad18f24087f7e208308ba0389dbb2d0a340f9ca288eb196d640fb57932d4a99d"
     private val expectedDexSha256 =
-        "2697c86d3dc7ad3e490e1b015b259b4baa25e83bd67a0134b8d8e279f4667e90"
+        "f951f00b020e131f43ea6b3eb8f4a71ea4183d061aff11bf0a21109c8375e687"
 
     @Test
     fun bundledCaptureServerIsAValidSingleDexJarWithExpectedDigest() {
@@ -72,6 +72,22 @@ class CaptureServerAssetTest {
             "STATS_FINAL",
             "trackRebuilds",
             "TEST_DEAD_TRACK_INJECTED",
+            "getMode",
+            "VOIP_MEETING",
+            "RINGTONE_YIELD",
+            "CELLULAR_CALL",
+            "VOIP_DEBOUNCE",
+            "VOICE_DOWNLINK",
+            "VOICE_CALL",
+            "ERROR_DEAD_OBJECT",
+            "MODE_TRANSITION",
+            "modeTransitions",
+            "captureMode",
+            "inputSource",
+            "audioMode",
+            "CELLULAR_CAPTURE_UNAVAILABLE",
+            "RINGTONE_YIELD audioMode=",
+            "VOIP_REACTIVATED",
         )
         for (text in required) {
             assertTrue("Missing dex string: $text", dex.containsAscii(text))
