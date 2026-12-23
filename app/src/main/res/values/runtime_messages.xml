@@ -12,7 +12,8 @@
     <string name="runtime_capture_shizuku_bind_failed">Could not connect to Shizuku shell. Start Shizuku, grant permission, and retry.</string>
     <string name="runtime_capture_adb_not_connected">Built-in Wireless ADB is not connected. Complete the local TLS connection in the app, then retry.</string>
     <string name="runtime_capture_adb_timeout">Wireless ADB audio startup timed out. Check Wireless debugging and retry.</string>
-    <string name="runtime_capture_adb_lost">Wireless ADB audio could not start or disconnected. Reconnect and retry.</string>
+    <string name="runtime_capture_adb_lost">Audio capture service disconnected. Reconnect and retry.</string>
+    <string name="runtime_capture_service_disconnected">Audio capture service disconnected</string>
     <string name="runtime_capture_phone_failed">Could not connect meeting audio. Check Shizuku and retry.</string>
     <string name="runtime_capture_adb_ready">Built-in Wireless ADB audio service connected</string>
     <string name="runtime_capture_shizuku_ready">Shizuku audio service connected</string>

@@ -111,6 +111,7 @@ class OverlayService : Service() {
     private var viewState = OverlayViewState()
     private var latestPlan: OverlayViewPlan? = null
     private var captureSilenceWarning = false
+    private var captureDisconnected = false
     private val answerUpdatesPaused: Boolean get() = viewState.paused
     private val hasPendingAnswer: Boolean get() = viewState.pending
     private var latestState: InterviewState? = null
@@ -127,10 +128,12 @@ class OverlayService : Service() {
         scope.launch {
             PlaybackCaptureService.state.collect { capture ->
                 val warning = capture.running && capture.silenceWarning
-                if (warning != captureSilenceWarning) {
+                val disconnected = capture.captureDisconnected
+                if (warning != captureSilenceWarning || disconnected != captureDisconnected) {
                     captureSilenceWarning = warning
+                    captureDisconnected = disconnected
                     latestPlan?.let { plan ->
-                        overlayWindow?.updateContent(withCaptureSilence(contentForPlan(plan)))
+                        overlayWindow?.updateContent(withCaptureStatus(contentForPlan(plan)))
                     }
                 }
             }
@@ -234,15 +237,23 @@ class OverlayService : Service() {
         }
     }
 
-    private fun withCaptureSilence(content: OverlayContent): OverlayContent =
-        if (content.captureSilenceWarning == captureSilenceWarning) content
-        else content.copy(captureSilenceWarning = captureSilenceWarning)
+    private fun withCaptureStatus(content: OverlayContent): OverlayContent =
+        if (content.captureSilenceWarning == captureSilenceWarning &&
+            content.captureDisconnected == captureDisconnected
+        ) {
+            content
+        } else {
+            content.copy(
+                captureSilenceWarning = captureSilenceWarning,
+                captureDisconnected = captureDisconnected,
+            )
+        }
 
     private fun applyPlan(plan: OverlayViewPlan) {
         latestPlan = plan
         viewState = plan.viewState
         overlayWindow?.updateHistoryNavigation(plan.historyIndex, plan.liveRowsState.history.size)
-        overlayWindow?.updateContent(withCaptureSilence(contentForPlan(plan)))
+        overlayWindow?.updateContent(withCaptureStatus(contentForPlan(plan)))
     }
 
     private fun currentLiveState(): InterviewState = latestState ?: interviewSession.state.value

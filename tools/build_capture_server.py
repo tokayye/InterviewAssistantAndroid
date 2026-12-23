@@ -41,6 +41,13 @@ REQUIRED_STRINGS = (
     "mix2_media_loop_back_render_exclude_uid",
     "watchdog_mix1_read_stall_",
     "PLAYBACK_TRACK_RELEASED",
+    "ROUTE_SETTLE_BEGIN",
+    "PLAYBACK_TRACK_REBUILT",
+    "PLAYBACK_TRACK_REBUILD_REQUESTED",
+    "playback_track_rebuild_exhausted_",
+    "STATS_FINAL",
+    "trackRebuilds",
+    "TEST_DEAD_TRACK_INJECTED",
 )
 
 

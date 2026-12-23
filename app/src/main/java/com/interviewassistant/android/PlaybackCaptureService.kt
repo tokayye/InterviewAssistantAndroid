@@ -34,6 +34,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.UUID
 
+internal const val CAPTURE_DISCONNECTED_MARKER = "收音服务已断开"
+internal const val CAPTURE_DISCONNECTED_MESSAGE = "收音服务已断开，请重新连接后重试。"
+
 data class CaptureState(
     val running: Boolean = false,
     val message: String = "尚未开始采集",
@@ -47,6 +50,9 @@ data class CaptureState(
     val continuousSilenceMs: Long = 0,
     val silenceWarning: Boolean = false,
 ) {
+    internal val captureDisconnected: Boolean
+        get() = !running && message.contains(CAPTURE_DISCONNECTED_MARKER)
+
     internal fun hasFramesFrom(expectedSource: String): Boolean =
         running && frames > 0 && source == expectedSource
 
@@ -61,6 +67,7 @@ data class CaptureState(
     }
 
     internal fun assistAudioStatus(expectedSource: String): String = when {
+        captureDisconnected -> message
         expectedSource == "BRIDGE" && hasFramesFrom(expectedSource) && silenceWarning -> SILENCE_WARNING_MESSAGE
         expectedSource == "EMBEDDED_ADB" && hasFramesFrom(expectedSource) && silenceWarning -> SILENCE_WARNING_MESSAGE
         expectedSource == "BRIDGE" && hasAudibleSignalFrom(expectedSource) -> "Shizuku 收音服务已连接，检测到播放声音"
@@ -347,7 +354,7 @@ class PlaybackCaptureService : Service() {
             } catch (_: Exception) {
                 mainExecutor.execute {
                     if (recording === alive && alive.get()) {
-                        stopCapture("内置无线 ADB 采集启动失败或连接已断开。请重连后重试。", "embedded_adb_disconnected")
+                        stopCapture(CAPTURE_DISCONNECTED_MESSAGE, "embedded_adb_disconnected")
                     }
                 }
             }
@@ -855,7 +862,9 @@ class PlaybackCaptureService : Service() {
         if (!ownsCapture) return
         ownsCapture = false
         cancelAssistStartup(transcriptStatus)
-        if (TranscriptStore.state.value.active) interviewSession.notice(transcriptStatus)
+        if (TranscriptStore.state.value.active || transcriptStatus.contains(CAPTURE_DISCONNECTED_MARKER)) {
+            interviewSession.notice(transcriptStatus)
+        }
         interviewSession.setAutoAssist(false, keepNotice = true)
         stopTranscription(transcriptStatus)
         runCatching { liveDiagnostics?.requestStop("capture_released") }

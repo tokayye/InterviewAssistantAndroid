@@ -35,9 +35,10 @@ import java.util.concurrent.atomic.AtomicLong;
  * Both PCM streams are mixed and streamed as 48 kHz stereo PCM16 to the app over the abstract
  * socket scrcpy_<scid>, matching the existing raw PCM relay protocol.
  *
- * Fail-safe: if Mix 1 read or AudioTrack write stalls for more than 300 ms or errors, the server
- * releases AudioTrack/AudioRecords, attempts to unregister policies, and exits so AudioService
- * binderDied cleanup restores the original system route.
+ * Fail-safe: if Mix 1 read or forwarding stalls for more than 300 ms, or the playback AudioTrack
+ * cannot be rebuilt within the bounded retry budget, the server releases AudioTrack/AudioRecords,
+ * attempts to unregister policies, and exits so AudioService binderDied cleanup restores the
+ * original system route. A dead playback AudioTrack is rebuilt automatically (up to 5 attempts).
  */
 public final class SoftPassthroughServer {
     private static final int SAMPLE_RATE = 48000;
@@ -46,6 +47,12 @@ public final class SoftPassthroughServer {
     private static final int CHUNK_BYTES = SAMPLE_RATE * BYTES_PER_FRAME / 50; // 20 ms = 3840 bytes
     private static final int QUEUE_CAPACITY = 16;
     private static final long WATCHDOG_STALL_MS = 300;
+    private static final long STARTUP_GRACE_MS = 1500;
+    private static final long ROUTE_SETTLE_MS = 1200;
+    private static final long REBUILD_GRACE_MS = 1500;
+    private static final int MAX_TRACK_REBUILDS = 5;
+    private static final long STATS_FIRST_DELAY_MS = 500;
+    private static final long STATS_INTERVAL_MS = 1000;
     private static final int USAGE_VOICE_COMMUNICATION = AudioAttributes.USAGE_VOICE_COMMUNICATION;
     private static final int[] NON_VOICE_USAGES = {4, 11, 12, 13, 16, 14, 1, 5, 10, 6, 0, 3};
 
@@ -66,6 +73,13 @@ public final class SoftPassthroughServer {
     private final AtomicLong mix2Nonzero = new AtomicLong();
     private final AtomicLong mix1Peak = new AtomicLong();
     private final AtomicLong mix2Peak = new AtomicLong();
+    private final AtomicLong trackRebuilds = new AtomicLong();
+    private final AtomicLong startupGraceUntilMs = new AtomicLong();
+    private final AtomicLong playbackGraceUntilMs = new AtomicLong();
+    private final AtomicBoolean rebuildRequested = new AtomicBoolean(false);
+    private final AtomicBoolean playbackReady = new AtomicBoolean(false);
+    private final Object playbackLock = new Object();
+    private volatile String rebuildRequestReason;
     private final ArrayBlockingQueue<byte[]> mix1ForwardQueue = new ArrayBlockingQueue<>(QUEUE_CAPACITY);
     private final ArrayBlockingQueue<byte[]> mix2ForwardQueue = new ArrayBlockingQueue<>(QUEUE_CAPACITY);
     private final ArrayBlockingQueue<byte[]> playbackQueue = new ArrayBlockingQueue<>(QUEUE_CAPACITY);
@@ -91,8 +105,16 @@ public final class SoftPassthroughServer {
 
     private void run(String[] args) throws Exception {
         String scid = null;
+        long testDeadTrackMs = 0;
         for (String arg : args) {
             if (arg.startsWith("scid=")) scid = arg.substring(5);
+            if (arg.startsWith("testDeadTrackMs=")) {
+                try {
+                    long value = Long.parseLong(arg.substring("testDeadTrackMs=".length()));
+                    if (value > 0) testDeadTrackMs = value;
+                } catch (NumberFormatException ignored) {
+                }
+            }
         }
         if (scid == null || !scid.matches("[0-9a-f]{8}")) {
             throw new IllegalArgumentException("Missing or invalid scid argument");
@@ -101,7 +123,8 @@ public final class SoftPassthroughServer {
         if (myUid != 2000) {
             throw new IllegalStateException("Capture server must run as shell uid 2000, got " + myUid);
         }
-        log("START uid=" + myUid + " scid=" + scid + " sdk=" + android.os.Build.VERSION.SDK_INT);
+        log("START uid=" + myUid + " scid=" + scid + " sdk=" + android.os.Build.VERSION.SDK_INT
+                + (testDeadTrackMs > 0 ? " testDeadTrackMs=" + testDeadTrackMs : ""));
         shellContext = createShellContext();
 
         serverSocket = new LocalServerSocket("scrcpy_" + scid);
@@ -110,29 +133,29 @@ public final class SoftPassthroughServer {
         clientSocket = accepted;
         log("CLIENT_CONNECTED");
 
-        Object policy1 = registerPolicy("mix1_voice", buildMix(true));
+        // Register and start Mix2 (non-voice) first, then Mix1 (voice). Both AudioRecords
+        // must be recording before any playback track exists so the AudioPolicy/AudioFlinger
+        // route reconfiguration cannot kill a freshly created low-latency AudioTrack.
         Object policy2 = registerPolicy("mix2_media", buildMix(false));
-        policies.add(policy1);
+        Object policy1 = registerPolicy("mix1_voice", buildMix(true));
         policies.add(policy2);
-        Object mix1 = lastBuiltMix(true);
+        policies.add(policy1);
         Object mix2 = lastBuiltMix(false);
-        AudioRecord record1 = createSink(policy1, mix1, "mix1");
+        Object mix1 = lastBuiltMix(true);
         AudioRecord record2 = createSink(policy2, mix2, "mix2");
-        records.add(record1);
+        AudioRecord record1 = createSink(policy1, mix1, "mix1");
         records.add(record2);
-
-        playbackTrack = createPlaybackTrack();
-        playbackTrack.play();
-        log("PLAYBACK_TRACK state=" + playbackTrack.getState() + " playState=" + playbackTrack.getPlayState()
-                + " bufferBytes=" + playbackTrack.getBufferSizeInFrames() * BYTES_PER_FRAME);
+        records.add(record1);
 
         long now = System.currentTimeMillis();
         lastMix1ReadMs.set(now);
         lastMix2ReadMs.set(now);
         lastPlaybackWriteMs.set(now);
         lastForwardWriteMs.set(now);
-        record1.startRecording();
+        startupGraceUntilMs.set(now + STARTUP_GRACE_MS);
+        playbackGraceUntilMs.set(now + STARTUP_GRACE_MS);
         record2.startRecording();
+        record1.startRecording();
         if (record1.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING
                 || record2.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
             throw new IllegalStateException("AudioRecord did not enter RECORDING state");
@@ -142,15 +165,83 @@ public final class SoftPassthroughServer {
         OutputStream output = accepted.getOutputStream();
         startThread("ia-mix1-read", () -> readLoop(record1, "mix1"));
         startThread("ia-mix2-read", () -> readLoop(record2, "mix2"));
-        startThread("ia-playback", this::playbackLoop);
         startThread("ia-forward", () -> forwardLoop(output));
         startThread("ia-watchdog", this::watchdogLoop);
         startThread("ia-stats", this::statsLoop);
-        log("READY soft_passthrough=true");
+
+        log("ROUTE_SETTLE_BEGIN ms=" + ROUTE_SETTLE_MS);
+        sleepWhileRunning(ROUTE_SETTLE_MS);
+        if (!running.get()) {
+            cleanupAndExit();
+            return;
+        }
+        playbackQueue.clear();
+        playbackTrack = createInitialPlaybackTrack();
+        if (playbackTrack == null) {
+            cleanupAndExit();
+            return;
+        }
+        long playbackReadyAt = System.currentTimeMillis();
+        lastPlaybackWriteMs.set(playbackReadyAt);
+        playbackGraceUntilMs.set(playbackReadyAt + STARTUP_GRACE_MS);
+        playbackQueue.clear();
+        playbackReady.set(true);
+        startThread("ia-playback", this::playbackLoop);
+        log("READY soft_passthrough=true playbackTrackRebuilds=" + trackRebuilds.get());
+        if (testDeadTrackMs > 0) {
+            final long injectionDelayMs = testDeadTrackMs;
+            startThread("ia-test-dead-track", () -> {
+                sleepWhileRunning(injectionDelayMs);
+                if (!running.get()) return;
+                AudioTrack stale = playbackTrack;
+                log("TEST_DEAD_TRACK_INJECTED afterMs=" + injectionDelayMs + " hasTrack=" + (stale != null));
+                if (stale != null) {
+                    try {
+                        stale.release();
+                    } catch (Throwable error) {
+                        log("TEST_DEAD_TRACK_RELEASE_ERROR " + describeError(error));
+                    }
+                }
+            });
+        }
         while (running.get()) {
             Thread.sleep(50);
         }
         cleanupAndExit();
+    }
+
+    private void sleepWhileRunning(long millis) {
+        long deadline = System.currentTimeMillis() + millis;
+        while (running.get()) {
+            long remaining = deadline - System.currentTimeMillis();
+            if (remaining <= 0) return;
+            try {
+                Thread.sleep(Math.min(remaining, 50));
+            } catch (InterruptedException ignored) {
+                return;
+            }
+        }
+    }
+
+    private AudioTrack createInitialPlaybackTrack() {
+        for (int attempt = 1; attempt <= 3 && running.get(); attempt++) {
+            try {
+                AudioTrack track = createPlaybackTrack();
+                track.play();
+                if (track.getState() != AudioTrack.STATE_INITIALIZED
+                        || track.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) {
+                    throw new IllegalStateException("state=" + track.getState() + " playState=" + track.getPlayState());
+                }
+                log("PLAYBACK_TRACK state=" + track.getState() + " playState=" + track.getPlayState()
+                        + " bufferBytes=" + track.getBufferSizeInFrames() * BYTES_PER_FRAME);
+                return track;
+            } catch (Throwable error) {
+                log("PLAYBACK_TRACK_INIT_FAILED attempt=" + attempt + " error=" + describeError(error));
+                try { Thread.sleep(150L * attempt); } catch (InterruptedException ignored) { }
+            }
+        }
+        if (running.get()) failSafe("playback_track_create_failed");
+        return null;
     }
 
     private volatile String shutdownReason;
@@ -296,7 +387,9 @@ public final class SoftPassthroughServer {
                     lastMix1ReadMs.set(System.currentTimeMillis());
                     mix1Frames.addAndGet(read / BYTES_PER_FRAME);
                     trackStats(chunk, read, true);
-                    offerDropOldest(playbackQueue, chunk, playDropped);
+                    if (playbackReady.get()) {
+                        offerDropOldest(playbackQueue, chunk, playDropped);
+                    }
                     offerDropOldest(mix1ForwardQueue, chunk, mix1Dropped);
                 } else {
                     lastMix2ReadMs.set(System.currentTimeMillis());
@@ -337,27 +430,144 @@ public final class SoftPassthroughServer {
     }
 
     private void playbackLoop() {
-        AudioTrack track = playbackTrack;
-        try {
-            while (running.get()) {
-                byte[] chunk = playbackQueue.poll(100, java.util.concurrent.TimeUnit.MILLISECONDS);
-                if (chunk == null) continue;
-                if (!running.get()) return;
-                int written = track.write(chunk, 0, chunk.length, AudioTrack.WRITE_BLOCKING);
-                if (written < 0) {
-                    failSafe("playback_write_error_" + written);
-                    return;
-                }
-                if (written != chunk.length) {
-                    failSafe("playback_short_write_" + written + "_of_" + chunk.length);
-                    return;
-                }
-                lastPlaybackWriteMs.set(System.currentTimeMillis());
-                playBytes.addAndGet(written);
+        while (running.get()) {
+            byte[] chunk;
+            try {
+                chunk = playbackQueue.poll(100, java.util.concurrent.TimeUnit.MILLISECONDS);
+            } catch (InterruptedException ignored) {
+                continue;
             }
-        } catch (Throwable error) {
-            if (running.get()) failSafe("playback_exception_" + error);
+            if (chunk == null) continue;
+            if (!running.get()) return;
+            AudioTrack track = playbackTrack;
+            if (track == null) {
+                if (rebuildRequested.get()) {
+                    String pending = rebuildRequestReason == null ? "requested" : rebuildRequestReason;
+                    if (!rebuildPlaybackTrack(null, pending)) return;
+                }
+                continue;
+            }
+            int offset = 0;
+            String failure = null;
+            while (offset < chunk.length && running.get()) {
+                if (rebuildRequested.get()) {
+                    failure = rebuildRequestReason == null ? "requested" : rebuildRequestReason;
+                    break;
+                }
+                int written;
+                try {
+                    if (track.getState() != AudioTrack.STATE_INITIALIZED) {
+                        failure = "track_state_" + track.getState();
+                        break;
+                    }
+                    written = track.write(chunk, offset, chunk.length - offset, AudioTrack.WRITE_BLOCKING);
+                } catch (Throwable error) {
+                    failure = "exception_" + describeError(error);
+                    break;
+                }
+                if (written == AudioTrack.ERROR_DEAD_OBJECT) {
+                    failure = "write_dead_object_" + written;
+                    break;
+                }
+                if (written < 0) {
+                    failure = "write_error_" + written;
+                    break;
+                }
+                if (written == 0) {
+                    failure = "write_zero";
+                    break;
+                }
+                offset += written;
+                lastPlaybackWriteMs.set(System.currentTimeMillis());
+            }
+            if (!running.get()) return;
+            if (offset > 0) playBytes.addAndGet(offset);
+            if (failure != null) {
+                log("PLAYBACK_TRACK_FAILURE reason=" + failure + " offset=" + offset + " of=" + chunk.length);
+                if (!rebuildPlaybackTrack(track, failure)) return;
+            }
         }
+    }
+
+    private void requestPlaybackRebuild(String reason) {
+        if (!rebuildRequested.compareAndSet(false, true)) return;
+        rebuildRequestReason = reason;
+        playbackReady.set(false);
+        playbackQueue.clear();
+        long now = System.currentTimeMillis();
+        lastPlaybackWriteMs.set(now);
+        playbackGraceUntilMs.set(now + REBUILD_GRACE_MS);
+        log("PLAYBACK_TRACK_REBUILD_REQUESTED reason=" + reason);
+        final AudioTrack stale = playbackTrack;
+        if (stale != null) {
+            // Unblock a write stuck on a dead IAudioTrack; the playback thread rebuilds it.
+            startThread("ia-playback-unblock", () -> {
+                try { stale.stop(); } catch (Throwable ignored) { }
+                try { stale.release(); } catch (Throwable ignored) { }
+            });
+        }
+    }
+
+    private boolean rebuildPlaybackTrack(AudioTrack failedTrack, String reason) {
+        synchronized (playbackLock) {
+            if (!running.get()) return false;
+            AudioTrack current = playbackTrack;
+            if (current != null && current != failedTrack) {
+                rebuildRequested.set(false);
+                return true;
+            }
+            log("PLAYBACK_TRACK_REBUILD_START reason=" + reason + " previousRebuilds=" + trackRebuilds.get());
+            playbackReady.set(false);
+            playbackQueue.clear();
+            releasePlaybackTrack(failedTrack);
+            playbackTrack = null;
+            while (running.get()) {
+                if (trackRebuilds.get() >= MAX_TRACK_REBUILDS) {
+                    failSafe("playback_track_rebuild_exhausted_" + reason);
+                    return false;
+                }
+                long attempt = trackRebuilds.incrementAndGet();
+                long backoff = Math.min(600L, 120L * attempt);
+                playbackGraceUntilMs.set(System.currentTimeMillis() + REBUILD_GRACE_MS + backoff);
+                try { Thread.sleep(backoff); } catch (InterruptedException ignored) { }
+                if (!running.get()) return false;
+                try {
+                    AudioTrack fresh = createPlaybackTrack();
+                    fresh.play();
+                    if (fresh.getState() != AudioTrack.STATE_INITIALIZED
+                            || fresh.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) {
+                        throw new IllegalStateException("state=" + fresh.getState() + " playState=" + fresh.getPlayState());
+                    }
+                    playbackTrack = fresh;
+                    rebuildRequested.set(false);
+                    playbackQueue.clear();
+                    playbackReady.set(true);
+                    long now = System.currentTimeMillis();
+                    lastPlaybackWriteMs.set(now);
+                    playbackGraceUntilMs.set(now + REBUILD_GRACE_MS);
+                    log("PLAYBACK_TRACK_REBUILT attempt=" + attempt + " trackRebuilds=" + trackRebuilds.get()
+                            + " state=" + fresh.getState() + " playState=" + fresh.getPlayState()
+                            + " bufferBytes=" + fresh.getBufferSizeInFrames() * BYTES_PER_FRAME);
+                    return true;
+                } catch (Throwable error) {
+                    log("PLAYBACK_TRACK_REBUILD_FAILED attempt=" + attempt + " error=" + describeError(error));
+                }
+            }
+            return false;
+        }
+    }
+
+    private void releasePlaybackTrack(AudioTrack track) {
+        if (track == null) return;
+        try { track.pause(); } catch (Throwable ignored) { }
+        try { track.stop(); } catch (Throwable ignored) { }
+        try { track.flush(); } catch (Throwable ignored) { }
+        try { track.release(); } catch (Throwable ignored) { }
+        log("PLAYBACK_TRACK_RELEASED");
+    }
+
+    private static String describeError(Throwable error) {
+        return error.getClass().getSimpleName() + ":" + error.getMessage();
     }
 
     private void forwardLoop(OutputStream output) {
@@ -397,6 +607,7 @@ public final class SoftPassthroughServer {
             while (running.get()) {
                 Thread.sleep(50);
                 long now = System.currentTimeMillis();
+                if (now < startupGraceUntilMs.get()) continue;
                 long mix1Age = now - lastMix1ReadMs.get();
                 long mix2Age = now - lastMix2ReadMs.get();
                 long playAge = now - lastPlaybackWriteMs.get();
@@ -409,12 +620,21 @@ public final class SoftPassthroughServer {
                     failSafe("watchdog_mix2_read_stall_" + mix2Age + "ms");
                     return;
                 }
-                if (playAge > WATCHDOG_STALL_MS) {
-                    failSafe("watchdog_playback_write_stall_" + playAge + "ms");
-                    return;
-                }
                 if (forwardAge > WATCHDOG_STALL_MS) {
                     failSafe("watchdog_forward_write_stall_" + forwardAge + "ms");
+                    return;
+                }
+                if (playAge > WATCHDOG_STALL_MS) {
+                    if (now < playbackGraceUntilMs.get()) continue;
+                    if (rebuildRequested.get()) {
+                        failSafe("watchdog_playback_rebuild_stuck_" + playAge + "ms");
+                        return;
+                    }
+                    if (trackRebuilds.get() < MAX_TRACK_REBUILDS) {
+                        requestPlaybackRebuild("watchdog_playback_write_stall_" + playAge + "ms");
+                        continue;
+                    }
+                    failSafe("watchdog_playback_write_stall_" + playAge + "ms");
                     return;
                 }
             }
@@ -425,28 +645,53 @@ public final class SoftPassthroughServer {
 
     private void statsLoop() {
         long start = System.currentTimeMillis();
+        boolean first = true;
         try {
             while (running.get()) {
-                Thread.sleep(1000);
-                long t = (System.currentTimeMillis() - start) / 1000;
-                AudioTrack track = playbackTrack;
-                long bufferedFrames = Math.max(0, playBytes.get() / BYTES_PER_FRAME - (track == null ? 0 : track.getPlaybackHeadPosition()));
-                log("STATS t=" + t + "s m1Frames=" + mix1Frames.get() + " m1Peak=" + mix1Peak.get()
-                        + " m1Nonzero=" + mix1Nonzero.get() + " m2Frames=" + mix2Frames.get()
-                        + " m2Peak=" + mix2Peak.get() + " m2Nonzero=" + mix2Nonzero.get()
-                        + " playBytes=" + playBytes.get() + " socketBytes=" + socketBytes.get()
-                        + " dropMix1=" + mix1Dropped.get() + " dropMix2=" + mix2Dropped.get()
-                        + " dropPlay=" + playDropped.get()
-                        + " playState=" + (track == null ? -1 : track.getPlayState())
-                        + " head=" + (track == null ? -1 : track.getPlaybackHeadPosition())
-                        + " bufferedFrames=" + bufferedFrames
-                        + " bufferedMs=" + (bufferedFrames * 1000L / SAMPLE_RATE)
-                        + " queueDepth=" + playbackQueue.size());
-                mix1Peak.set(0);
-                mix2Peak.set(0);
+                Thread.sleep(first ? STATS_FIRST_DELAY_MS : STATS_INTERVAL_MS);
+                first = false;
+                if (!running.get()) break;
+                logStats("periodic", (System.currentTimeMillis() - start) / 1000L);
             }
         } catch (Throwable ignored) {
         }
+    }
+
+    private void logStats(String kind, long tSeconds) {
+        AudioTrack track = playbackTrack;
+        long bufferedFrames = 0;
+        long playState = -1;
+        long head = -1;
+        try {
+            if (track != null) {
+                bufferedFrames = Math.max(0, playBytes.get() / BYTES_PER_FRAME - track.getPlaybackHeadPosition());
+                playState = track.getPlayState();
+                head = track.getPlaybackHeadPosition();
+            }
+        } catch (Throwable ignored) {
+        }
+        log("STATS kind=" + kind + " t=" + tSeconds + "s m1Frames=" + mix1Frames.get() + " m1Peak=" + mix1Peak.get()
+                + " m1Nonzero=" + mix1Nonzero.get() + " m2Frames=" + mix2Frames.get()
+                + " m2Peak=" + mix2Peak.get() + " m2Nonzero=" + mix2Nonzero.get()
+                + " playBytes=" + playBytes.get() + " socketBytes=" + socketBytes.get()
+                + " dropMix1=" + mix1Dropped.get() + " dropMix2=" + mix2Dropped.get()
+                + " dropPlay=" + playDropped.get()
+                + " playState=" + playState
+                + " head=" + head
+                + " bufferedFrames=" + bufferedFrames
+                + " bufferedMs=" + (bufferedFrames * 1000L / SAMPLE_RATE)
+                + " queueDepth=" + playbackQueue.size()
+                + " trackRebuilds=" + trackRebuilds.get());
+    }
+
+    private void logFinalStats(String reason) {
+        log("STATS_FINAL reason=" + reason + " m1Frames=" + mix1Frames.get() + " m1Peak=" + mix1Peak.get()
+                + " m1Nonzero=" + mix1Nonzero.get() + " m2Frames=" + mix2Frames.get()
+                + " m2Peak=" + mix2Peak.get() + " m2Nonzero=" + mix2Nonzero.get()
+                + " playBytes=" + playBytes.get() + " socketBytes=" + socketBytes.get()
+                + " dropMix1=" + mix1Dropped.get() + " dropMix2=" + mix2Dropped.get()
+                + " dropPlay=" + playDropped.get() + " trackRebuilds=" + trackRebuilds.get());
+        System.out.flush();
     }
 
     private void failSafe(String reason) {
@@ -454,16 +699,17 @@ public final class SoftPassthroughServer {
         shutdownReason = reason;
         running.set(false);
         log("FAILSAFE_TRIGGERED reason=" + reason);
+        logFinalStats("failsafe:" + reason);
     }
 
     private void cleanupAndExit() {
         String reason = shutdownReason == null ? "stopped" : shutdownReason;
+        logFinalStats("exit:" + reason);
         try {
             AudioTrack track = playbackTrack;
+            playbackTrack = null;
             if (track != null) {
-                try { track.stop(); } catch (Throwable ignored) { }
-                try { track.release(); } catch (Throwable ignored) { }
-                log("PLAYBACK_TRACK_RELEASED");
+                releasePlaybackTrack(track);
             }
         } catch (Throwable ignored) { }
         for (AudioRecord record : records) {

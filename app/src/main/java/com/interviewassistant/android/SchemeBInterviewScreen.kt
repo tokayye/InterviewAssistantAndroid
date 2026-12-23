@@ -992,6 +992,7 @@ internal fun SchemeBLiveTabContent(
     modifier: Modifier = Modifier,
 ) {
     val palette = schemeBColors()
+    val captureDisconnected = capture.captureDisconnected
     val uiContext = LocalContext.current
     val localMicPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -1151,6 +1152,11 @@ internal fun SchemeBLiveTabContent(
         ) {
             // Capture pipeline status
             when {
+                captureDisconnected -> SchemeBStatusPill(
+                    label = stringResource(R.string.runtime_capture_service_disconnected),
+                    tone = SchemeBStatusTone.DANGER,
+                    icon = { c -> SchemeBAlertTriangleIcon(c, 14.dp) },
+                )
                 session.autoAssist && capture.running && capture.silenceWarning -> SchemeBStatusPill(
                     label = stringResource(R.string.ui_b_live_pill_no_peer_signal),
                     tone = SchemeBStatusTone.WARNING,
@@ -1219,6 +1225,9 @@ internal fun SchemeBLiveTabContent(
         if (session.notice.isNotBlank()) {
             NoticeSurface(runtimeMessage(session.notice))
         }
+        if (captureDisconnected) {
+            NoticeSurface(runtimeMessage(capture.message))
+        }
 
         if (session.droppedTranscriptEntryCount > 0) {
             LiveTranscriptOverflowBannerCard(session = session)
@@ -1252,7 +1261,11 @@ internal fun SchemeBLiveTabContent(
                         cleanActiveQuestion.ifBlank {
                             interview.correctedFinalized(transcript).lastOrNull()
                                 ?: transcript.finalized.lastOrNull()
-                                ?: stringResource(R.string.placeholder_waiting_question)
+                                ?: if (captureDisconnected) {
+                                    stringResource(R.string.runtime_capture_service_disconnected)
+                                } else {
+                                    stringResource(R.string.placeholder_waiting_question)
+                                }
                         }
                     }
                     val liveFavoriteQuestion = if (session.showingOfflinePreview) {

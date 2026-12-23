@@ -40,6 +40,26 @@ class AssistCaptureReadinessTest {
         }
     }
 
+    @Test fun disconnectedEmbeddedAdbCaptureReportsDisconnectedInsteadOfWaiting() {
+        val capture = CaptureState(
+            running = false,
+            message = CAPTURE_DISCONNECTED_MESSAGE,
+            frames = 3200,
+            source = "EMBEDDED_ADB",
+        )
+
+        assertTrue(capture.captureDisconnected)
+        assertEquals(CAPTURE_DISCONNECTED_MESSAGE, capture.assistAudioStatus("EMBEDDED_ADB"))
+        assertFalse(capture.assistAudioStatus("EMBEDDED_ADB").contains("等待"))
+        assertFalse(capture.assistAudioStatus("EMBEDDED_ADB").contains("普通媒体"))
+    }
+
+    @Test fun normalStoppedCaptureIsNotReportedAsUnexpectedDisconnect() {
+        val capture = CaptureState(running = false, message = "已停止辅助", source = "EMBEDDED_ADB")
+
+        assertFalse(capture.captureDisconnected)
+    }
+
     @Test fun continuousAllZeroBeyondThresholdShowsNoPeerSignalWarning() {
         for (source in listOf("BRIDGE", "EMBEDDED_ADB")) {
             val silent = CaptureState(

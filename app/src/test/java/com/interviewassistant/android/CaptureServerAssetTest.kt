@@ -20,9 +20,9 @@ import org.junit.Test
  */
 class CaptureServerAssetTest {
     private val expectedAssetSha256 =
-        "c023b30871998ba0817f2d6378390aae8d01bd08e0dce0d4783ab99e97f8be74"
+        "231079cbf942b0b6d911adbc5b52fb72edb0d0802ced844efbe38f2983dd6e6d"
     private val expectedDexSha256 =
-        "15aba67bd41e9f606d92456e5ae7977bb931e99c37f7369c19fd0c5c3ee04933"
+        "2697c86d3dc7ad3e490e1b015b259b4baa25e83bd67a0134b8d8e279f4667e90"
 
     @Test
     fun bundledCaptureServerIsAValidSingleDexJarWithExpectedDigest() {
@@ -65,6 +65,13 @@ class CaptureServerAssetTest {
             "FAILSAFE_TRIGGERED",
             "POLICY_UNREGISTERED",
             "PLAYBACK_TRACK_RELEASED",
+            "ROUTE_SETTLE_BEGIN",
+            "PLAYBACK_TRACK_REBUILT",
+            "PLAYBACK_TRACK_REBUILD_REQUESTED",
+            "playback_track_rebuild_exhausted_",
+            "STATS_FINAL",
+            "trackRebuilds",
+            "TEST_DEAD_TRACK_INJECTED",
         )
         for (text in required) {
             assertTrue("Missing dex string: $text", dex.containsAscii(text))

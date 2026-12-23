@@ -195,10 +195,33 @@ internal class OwnedMeetingCapture {
                 if (sessionId != null && MeetingCaptureCommand.isValidSessionId(sessionId!!) &&
                     expected?.canonicalFile == workDirectory.canonicalFile &&
                     workDirectory.parentFile?.canonicalFile == File("/data/local/tmp").canonicalFile
-                ) workDirectory.deleteRecursively()
+                ) {
+                    preserveServerLogTail(workDirectory)
+                    workDirectory.deleteRecursively()
+                }
             }
         }
         directory = null
         sessionId = null
+    }
+
+    /** Copies a redacted tail of capture-server.log to logcat before the temp directory is removed. */
+    private fun preserveServerLogTail(workDirectory: File) {
+        runCatching {
+            val logFile = File(workDirectory, "capture-server.log")
+            if (!logFile.isFile) return
+            val secretPattern = Regex("(?i)(secret|token|password)=\\S+")
+            val longHexPattern = Regex("\\b[0-9a-fA-F]{32,}\\b")
+            logFile.readLines(Charsets.UTF_8)
+                .filter { it.isNotBlank() }
+                .takeLast(80)
+                .forEach { raw ->
+                    val line = raw
+                        .replace(secretPattern, "$1=<redacted>")
+                        .replace(longHexPattern, "<redacted>")
+                        .take(400)
+                    android.util.Log.i("IA_CAPTURE_TAIL", line)
+                }
+        }
     }
 }

@@ -39,6 +39,8 @@ internal data class OverlayContent(
     val liveGenerating: Boolean = false,
     /** True when capture has produced only zero PCM beyond the silence threshold. */
     val captureSilenceWarning: Boolean = false,
+    /** True when the phone capture service unexpectedly disconnected and stopped. */
+    val captureDisconnected: Boolean = false,
 )
 
 internal fun overlayStateContentKey(state: InterviewState, status: String = state.answerStatus): String =

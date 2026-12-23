@@ -1612,6 +1612,7 @@ class OverlayWindowManager(
             previous.generating != content.generating ||
             previous.oralStatus != content.oralStatus ||
             previous.captureSilenceWarning != content.captureSilenceWarning ||
+            previous.captureDisconnected != content.captureDisconnected ||
             previous.effectiveLanguage != content.effectiveLanguage ||
             previous.historyTurnId != content.historyTurnId ||
             previous.questionId != content.questionId ||
@@ -1703,6 +1704,7 @@ class OverlayWindowManager(
             questionTranslation = content.questionTranslation,
         )
         val baseQuestion = if (questionLabel.isNotBlank()) context.getString(R.string.overlay_question_prefix, questionLabel)
+            else if (content.captureDisconnected) context.getString(R.string.runtime_capture_service_disconnected)
             else context.getString(R.string.overlay_waiting_question)
         val isReviewing = viewedQuestionId != null || content.historyTurnId != null
         val questionFailedInfo = OverlayDisplayPolicy.questionMeaningFailed(
@@ -1734,7 +1736,9 @@ class OverlayWindowManager(
             shortAnswer = content.answerShort,
             showFullAnswer = showFullNow,
         ).ifBlank {
-            when (content.oralStatus) {
+            if (content.captureDisconnected) {
+                context.getString(R.string.runtime_capture_service_disconnected)
+            } else when (content.oralStatus) {
                 OralQuestionStatus.LISTENING -> context.getString(
                     if (content.captureSilenceWarning) R.string.runtime_capture_no_peer_signal
                     else R.string.overlay_phase_listening,

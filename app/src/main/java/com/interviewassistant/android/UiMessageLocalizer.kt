@@ -61,7 +61,7 @@ internal object UiMessageLocalizer {
         "无法连接 Shizuku shell 服务。请确认 Shizuku 已启动并授予权限，然后重试。" to R.string.runtime_capture_shizuku_bind_failed,
         "内置无线 ADB 尚未连接。请在应用中完成本机 TLS 连接后重试。" to R.string.runtime_capture_adb_not_connected,
         "内置无线 ADB 采集启动超时。请检查无线调试状态后重试。" to R.string.runtime_capture_adb_timeout,
-        "内置无线 ADB 采集启动失败或连接已断开。请重连后重试。" to R.string.runtime_capture_adb_lost,
+        "收音服务已断开，请重新连接后重试。" to R.string.runtime_capture_adb_lost,
         "手机会议音频连接失败。请检查 Shizuku 状态并重试。" to R.string.runtime_capture_phone_failed,
         "内置无线 ADB 收音服务已连接" to R.string.runtime_capture_adb_ready,
         "Shizuku 收音服务已连接" to R.string.runtime_capture_shizuku_ready,
