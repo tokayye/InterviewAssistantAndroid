@@ -1,5 +1,6 @@
 param(
-    [Parameter(Mandatory = $true)][string]$ScrcpyDirectory,
+    # Retained for backward compatibility. The bundled patched asset is used instead.
+    [string]$ScrcpyDirectory,
     [string]$Serial
 )
 $ErrorActionPreference = 'Stop'
@@ -17,8 +18,11 @@ if (($status -join ' ') -match 'running=true.*source=BRIDGE') {
     Write-Output 'Meeting bridge is already connected.'
     return
 }
-$server = Join-Path $ScrcpyDirectory 'scrcpy-server'
-if (!(Test-Path -LiteralPath $server)) { throw 'Select the extracted scrcpy 5.0.1 directory.' }
+# Use the same patched scrcpy 5.0.1 server asset as the app. Upstream 5.0.1 requests
+# USAGE_VOICE_COMMUNICATION in its LOOP_BACK_RENDER rule, which Android 13 rejects
+# for shell uid 2000 without CAPTURE_VOICE_COMMUNICATION_OUTPUT.
+$server = Join-Path (Split-Path $PSScriptRoot -Parent) 'app/src/main/assets/scrcpy-server'
+if (!(Test-Path -LiteralPath $server)) { throw 'Bundled patched scrcpy 5.0.1 server asset is missing.' }
 $build = Join-Path $env:TEMP ('ia-relay-' + [guid]::NewGuid())
 New-Item -ItemType Directory $build | Out-Null
 & javac --release 8 -cp "$sdk/platforms/android-35/android.jar" -d $build "$PSScriptRoot/AudioBridgeRelay.java"
