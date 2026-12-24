@@ -676,6 +676,16 @@
     <string name="ui_b_live_action_close_overlay">Close overlay</string>
     <string name="ui_b_live_action_open_overlay">Show overlay</string>
     <string name="ui_b_live_action_semantics_hint">Pause capture keeps current answer; Stop generating cancels streaming; Close overlay hides only the floating window.</string>
+    <string name="ui_b_live_compact_label_pause">Pause</string>
+    <string name="ui_b_live_compact_label_resume">Resume</string>
+    <string name="ui_b_live_compact_label_cancel_start">Cancel</string>
+    <string name="ui_b_live_compact_label_stop_generating">Stop</string>
+    <string name="ui_b_live_compact_label_overlay">Overlay</string>
+    <string name="ui_b_live_compact_label_stop_assist">End</string>
+    <string name="ui_b_live_compact_state_generating">Generating</string>
+    <string name="ui_b_live_compact_state_idle">Idle</string>
+    <string name="ui_b_live_compact_state_overlay_on">On</string>
+    <string name="ui_b_live_compact_state_overlay_off">Off</string>
     <string name="ui_b_live_error_preserved_hint">Partial text and transcript are preserved on error.</string>
 
     <string name="ui_b_diag_page_title">Permissions · ADB · Model</string>

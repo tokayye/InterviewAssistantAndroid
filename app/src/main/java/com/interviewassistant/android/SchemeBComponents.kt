@@ -69,11 +69,29 @@ internal enum class SchemeBStatusTone {
     MUTED_DASHED,
 }
 
+internal const val LIVE_COMPACT_ACTION_BAR_MIN_HEIGHT_DP = 54
+internal const val LIVE_COMPACT_ACTION_BUTTON_MIN_TOUCH_DP = 48
+
+internal fun shouldStackCompactActionsFor(screenWidthDp: Int, fontScale: Float): Boolean =
+    screenWidthDp <= 360 || fontScale >= 1.25f
+
 @Composable
 internal fun shouldStackCompactActions(): Boolean {
     val config = LocalConfiguration.current
     val density = LocalDensity.current
-    return config.screenWidthDp <= 360 || density.fontScale >= 1.25f
+    return shouldStackCompactActionsFor(config.screenWidthDp, density.fontScale)
+}
+
+internal enum class LiveCompactPauseAction {
+    RESUME,
+    PAUSE,
+    CANCEL_START,
+}
+
+internal fun liveCompactPauseAction(autoAssist: Boolean, assistStarting: Boolean): LiveCompactPauseAction = when {
+    autoAssist -> LiveCompactPauseAction.PAUSE
+    assistStarting -> LiveCompactPauseAction.CANCEL_START
+    else -> LiveCompactPauseAction.RESUME
 }
 
 /**
@@ -934,6 +952,101 @@ internal fun SchemeBStopSquareIcon(
             topLeft = Offset(pad, pad),
             size = Size(side, side),
             cornerRadius = CornerRadius(corner, corner),
+        )
+    }
+}
+
+@Composable
+internal fun SchemeBPlayIcon(
+    tint: Color,
+    size: Dp = 18.dp,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val path = Path().apply {
+            moveTo(this@Canvas.size.width * 0.26f, this@Canvas.size.height * 0.16f)
+            lineTo(this@Canvas.size.width * 0.84f, this@Canvas.size.height * 0.50f)
+            lineTo(this@Canvas.size.width * 0.26f, this@Canvas.size.height * 0.84f)
+            close()
+        }
+        drawPath(path = path, color = tint)
+    }
+}
+
+@Composable
+internal fun SchemeBCloseIcon(
+    tint: Color,
+    size: Dp = 18.dp,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val stroke = this.size.minDimension * 0.13f
+        drawLine(
+            color = tint,
+            start = Offset(this.size.width * 0.24f, this.size.height * 0.24f),
+            end = Offset(this.size.width * 0.76f, this.size.height * 0.76f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(this.size.width * 0.76f, this.size.height * 0.24f),
+            end = Offset(this.size.width * 0.24f, this.size.height * 0.76f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+@Composable
+internal fun SchemeBOverlayIcon(
+    tint: Color,
+    size: Dp = 18.dp,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val stroke = this.size.minDimension * 0.11f
+        val pad = this.size.minDimension * 0.14f
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(pad, pad),
+            size = Size(this.size.width - pad * 2f, this.size.height - pad * 2f),
+            cornerRadius = CornerRadius(this.size.minDimension * 0.18f, this.size.minDimension * 0.18f),
+            style = Stroke(width = stroke),
+        )
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(this.size.width * 0.48f, this.size.height * 0.50f),
+            size = Size(this.size.width * 0.30f, this.size.height * 0.24f),
+            cornerRadius = CornerRadius(this.size.minDimension * 0.06f, this.size.minDimension * 0.06f),
+        )
+    }
+}
+
+@Composable
+internal fun SchemeBStopAssistIcon(
+    tint: Color,
+    size: Dp = 18.dp,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val stroke = this.size.minDimension * 0.12f
+        val inset = stroke / 2f + this.size.minDimension * 0.12f
+        drawArc(
+            color = tint,
+            startAngle = -52f,
+            sweepAngle = 284f,
+            useCenter = false,
+            topLeft = Offset(inset, inset),
+            size = Size(this.size.width - inset * 2f, this.size.height - inset * 2f),
+            style = Stroke(width = stroke, cap = StrokeCap.Round),
+        )
+        drawLine(
+            color = tint,
+            start = Offset(this.size.width * 0.50f, this.size.height * 0.12f),
+            end = Offset(this.size.width * 0.50f, this.size.height * 0.48f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
         )
     }
 }

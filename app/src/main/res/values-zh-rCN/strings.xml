@@ -676,6 +676,16 @@
     <string name="ui_b_live_action_close_overlay">关闭浮窗</string>
     <string name="ui_b_live_action_open_overlay">开启浮窗</string>
     <string name="ui_b_live_action_semantics_hint">暂停收音保留当前回答；停止生成中止流式输出；关闭浮窗不中止底层会话。</string>
+    <string name="ui_b_live_compact_label_pause">暂停</string>
+    <string name="ui_b_live_compact_label_resume">继续</string>
+    <string name="ui_b_live_compact_label_cancel_start">取消</string>
+    <string name="ui_b_live_compact_label_stop_generating">停止</string>
+    <string name="ui_b_live_compact_label_overlay">浮窗</string>
+    <string name="ui_b_live_compact_label_stop_assist">结束</string>
+    <string name="ui_b_live_compact_state_generating">生成中</string>
+    <string name="ui_b_live_compact_state_idle">未生成</string>
+    <string name="ui_b_live_compact_state_overlay_on">已开启</string>
+    <string name="ui_b_live_compact_state_overlay_off">已关闭</string>
     <string name="ui_b_live_error_preserved_hint">断网或失败时已保留已生成正文与转写。</string>
 
     <string name="ui_b_diag_page_title">权限 · ADB 诊断 · 离线模型</string>

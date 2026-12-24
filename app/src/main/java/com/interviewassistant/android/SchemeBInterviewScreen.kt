@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,11 +57,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1999,17 +2005,36 @@ internal fun SchemeBLiveTabContent(
             )
         }
 
-        // 3. Pinned Bottom 3-Action Bar (strictly distinguishes Pause capture / Stop generating / Close overlay)
+        // 3. Pinned Bottom Compact Icon Bar (single row: Pause/Resume capture, Stop generating, Overlay, Stop assist)
+        val pauseAction = liveCompactPauseAction(
+            autoAssist = session.autoAssist,
+            assistStarting = assistStarting,
+        )
         val pauseOrStartLabel = stringResource(
-            when {
-                session.autoAssist -> R.string.ui_b_live_action_pause_capture
-                assistStarting -> R.string.action_cancel_start
-                else -> R.string.action_start_assist
+            when (pauseAction) {
+                LiveCompactPauseAction.PAUSE -> R.string.ui_b_live_action_pause_capture
+                LiveCompactPauseAction.CANCEL_START -> R.string.action_cancel_start
+                LiveCompactPauseAction.RESUME -> R.string.action_start_assist
+            },
+        )
+        val pauseShortLabel = stringResource(
+            when (pauseAction) {
+                LiveCompactPauseAction.PAUSE -> R.string.ui_b_live_compact_label_pause
+                LiveCompactPauseAction.CANCEL_START -> R.string.ui_b_live_compact_label_cancel_start
+                LiveCompactPauseAction.RESUME -> R.string.ui_b_live_compact_label_resume
             },
         )
         val overlayLabel = stringResource(
             if (overlayEnabled) R.string.ui_b_live_action_close_overlay
             else R.string.ui_b_live_action_open_overlay,
+        )
+        val overlayStateLabel = stringResource(
+            if (overlayEnabled) R.string.ui_b_live_compact_state_overlay_on
+            else R.string.ui_b_live_compact_state_overlay_off,
+        )
+        val stopGeneratingStateLabel = stringResource(
+            if (session.generating) R.string.ui_b_live_compact_state_generating
+            else R.string.ui_b_live_compact_state_idle,
         )
 
         val onStopAssistClick: () -> Unit = {
@@ -2022,74 +2047,185 @@ internal fun SchemeBLiveTabContent(
             }
         }
 
-        if (shouldStackCompactActions()) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                SchemeBSecondaryButton(
-                    text = pauseOrStartLabel,
-                    irisTint = !session.autoAssist,
-                    onClick = { if (session.autoAssist || assistStarting) pauseAssist() else beginAssist() },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                SchemeBDangerButton(
-                    text = stringResource(R.string.ui_b_live_action_stop_generating),
-                    enabled = session.generating,
-                    onClick = stopAnswer,
-                    leadingIcon = { c -> SchemeBStopSquareIcon(c, 13.dp) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                SchemeBDangerButton(
-                    text = stringResource(R.string.ui_b_live_action_stop_assist),
-                    onClick = onStopAssistClick,
-                    leadingIcon = { c -> SchemeBStopSquareIcon(c, 13.dp) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                SchemeBSecondaryButton(
-                    text = overlayLabel,
-                    irisTint = overlayEnabled,
-                    onClick = toggleOverlay,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        } else {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    SchemeBSecondaryButton(
-                        text = pauseOrStartLabel,
-                        irisTint = !session.autoAssist,
-                        onClick = { if (session.autoAssist || assistStarting) pauseAssist() else beginAssist() },
-                        modifier = Modifier.weight(1f),
-                    )
-                    SchemeBDangerButton(
-                        text = stringResource(R.string.ui_b_live_action_stop_generating),
-                        enabled = session.generating,
-                        onClick = stopAnswer,
-                        modifier = Modifier.weight(1f),
-                    )
-                    SchemeBSecondaryButton(
-                        text = overlayLabel,
-                        irisTint = overlayEnabled,
-                        onClick = toggleOverlay,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                SchemeBDangerButton(
-                    text = stringResource(R.string.ui_b_live_action_stop_assist),
-                    onClick = onStopAssistClick,
-                    leadingIcon = { c -> SchemeBStopSquareIcon(c, 13.dp) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+        SchemeBLiveCompactActionBar(
+            pauseAction = pauseAction,
+            pauseContentDescription = pauseOrStartLabel,
+            pauseShortLabel = pauseShortLabel,
+            onPauseOrResumeClick = {
+                if (pauseAction == LiveCompactPauseAction.RESUME) beginAssist() else pauseAssist()
+            },
+            stopGeneratingEnabled = session.generating,
+            stopGeneratingContentDescription = stringResource(R.string.ui_b_live_action_stop_generating),
+            stopGeneratingShortLabel = stringResource(R.string.ui_b_live_compact_label_stop_generating),
+            stopGeneratingStateDescription = stopGeneratingStateLabel,
+            onStopGeneratingClick = stopAnswer,
+            overlayEnabled = overlayEnabled,
+            overlayContentDescription = overlayLabel,
+            overlayShortLabel = stringResource(R.string.ui_b_live_compact_label_overlay),
+            overlayStateDescription = overlayStateLabel,
+            onOverlayClick = toggleOverlay,
+            stopAssistContentDescription = stringResource(R.string.ui_b_live_action_stop_assist),
+            stopAssistShortLabel = stringResource(R.string.ui_b_live_compact_label_stop_assist),
+            onStopAssistClick = onStopAssistClick,
+        )
+    }
+}
+
+@Composable
+private fun SchemeBLiveCompactActionBar(
+    pauseAction: LiveCompactPauseAction,
+    pauseContentDescription: String,
+    pauseShortLabel: String,
+    onPauseOrResumeClick: () -> Unit,
+    stopGeneratingEnabled: Boolean,
+    stopGeneratingContentDescription: String,
+    stopGeneratingShortLabel: String,
+    stopGeneratingStateDescription: String,
+    onStopGeneratingClick: () -> Unit,
+    overlayEnabled: Boolean,
+    overlayContentDescription: String,
+    overlayShortLabel: String,
+    overlayStateDescription: String,
+    onOverlayClick: () -> Unit,
+    stopAssistContentDescription: String,
+    stopAssistShortLabel: String,
+    onStopAssistClick: () -> Unit,
+) {
+    val palette = schemeBColors()
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = palette.surfaceCard,
+        border = BorderStroke(1.dp, palette.borderHairline),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = LIVE_COMPACT_ACTION_BAR_MIN_HEIGHT_DP.dp)
+                .padding(horizontal = 6.dp, vertical = 3.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SchemeBLiveCompactIconButton(
+                label = pauseContentDescription,
+                shortLabel = pauseShortLabel,
+                stateLabel = null,
+                icon = { tint ->
+                    when (pauseAction) {
+                        LiveCompactPauseAction.PAUSE -> SchemeBPauseBarsIcon(tint = tint, size = 18.dp)
+                        LiveCompactPauseAction.CANCEL_START -> SchemeBCloseIcon(tint = tint, size = 18.dp)
+                        LiveCompactPauseAction.RESUME -> SchemeBPlayIcon(tint = tint, size = 18.dp)
+                    }
+                },
+                enabled = true,
+                highlighted = pauseAction != LiveCompactPauseAction.PAUSE,
+                danger = false,
+                onClick = onPauseOrResumeClick,
+                modifier = Modifier.weight(1f),
+            )
+            SchemeBLiveCompactIconButton(
+                label = stopGeneratingContentDescription,
+                shortLabel = stopGeneratingShortLabel,
+                stateLabel = stopGeneratingStateDescription,
+                icon = { tint -> SchemeBStopSquareIcon(tint = tint, size = 16.dp) },
+                enabled = stopGeneratingEnabled,
+                highlighted = stopGeneratingEnabled,
+                danger = true,
+                onClick = onStopGeneratingClick,
+                modifier = Modifier.weight(1f),
+            )
+            SchemeBLiveCompactIconButton(
+                label = overlayContentDescription,
+                shortLabel = overlayShortLabel,
+                stateLabel = overlayStateDescription,
+                icon = { tint -> SchemeBOverlayIcon(tint = tint, size = 18.dp) },
+                enabled = true,
+                highlighted = overlayEnabled,
+                danger = false,
+                onClick = onOverlayClick,
+                modifier = Modifier.weight(1f),
+            )
+            SchemeBLiveCompactIconButton(
+                label = stopAssistContentDescription,
+                shortLabel = stopAssistShortLabel,
+                stateLabel = null,
+                icon = { tint -> SchemeBStopAssistIcon(tint = tint, size = 18.dp) },
+                enabled = true,
+                highlighted = true,
+                danger = true,
+                onClick = onStopAssistClick,
+                modifier = Modifier.weight(1f),
+            )
         }
+    }
+}
+
+@Composable
+private fun SchemeBLiveCompactIconButton(
+    label: String,
+    shortLabel: String,
+    stateLabel: String?,
+    icon: @Composable (Color) -> Unit,
+    enabled: Boolean,
+    highlighted: Boolean,
+    danger: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = schemeBColors()
+    val bg: Color
+    val border: Color
+    val tint: Color
+    when {
+        !enabled -> {
+            bg = palette.surfaceSubtle
+            border = palette.borderHairline
+            tint = palette.inkMuted
+        }
+        danger && highlighted -> {
+            bg = palette.semanticDangerBg
+            border = palette.semanticDangerBorder
+            tint = palette.semanticDangerInk
+        }
+        highlighted -> {
+            bg = palette.accentIrisSoft
+            border = palette.accentIrisBorder
+            tint = palette.accentIris
+        }
+        else -> {
+            bg = palette.surfaceSubtle
+            border = palette.borderHairline
+            tint = palette.inkSecondary
+        }
+    }
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        modifier = modifier
+            .heightIn(min = LIVE_COMPACT_ACTION_BUTTON_MIN_TOUCH_DP.dp)
+            .clip(shape)
+            .background(bg)
+            .border(1.dp, border, shape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics {
+                contentDescription = label
+                if (stateLabel != null) stateDescription = stateLabel
+            }
+            .padding(horizontal = 4.dp, vertical = 3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        icon(tint)
+        Text(
+            text = shortLabel,
+            style = MaterialTheme.typography.labelSmall,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = tint,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.clearAndSetSemantics {},
+        )
     }
 }
 
