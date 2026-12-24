@@ -1084,6 +1084,7 @@ internal fun SchemeBLiveTabContent(
         when (eyebrowStatus) {
             LiveEyebrowStatus.LISTENING -> R.string.ui_b_live_status_listening
             LiveEyebrowStatus.NO_PEER_SIGNAL -> R.string.ui_b_live_status_no_peer_signal
+            LiveEyebrowStatus.DISCONNECTED -> R.string.ui_b_live_status_disconnected
             LiveEyebrowStatus.GENERATING -> R.string.ui_b_live_status_generating
             LiveEyebrowStatus.PAUSED -> R.string.ui_b_live_status_paused
         },
@@ -1091,6 +1092,7 @@ internal fun SchemeBLiveTabContent(
     val statusDotColor = when (eyebrowStatus) {
         LiveEyebrowStatus.LISTENING -> paper.success
         LiveEyebrowStatus.NO_PEER_SIGNAL, LiveEyebrowStatus.GENERATING -> paper.amber
+        LiveEyebrowStatus.DISCONNECTED -> paper.danger
         LiveEyebrowStatus.PAUSED -> paper.neutralDot
     }
     val backLabel = stringResource(R.string.action_back_to_prepare)

@@ -50,7 +50,7 @@ class LiveCompactActionBarTest {
         assertTrue(drawer.contains("speechRouteState: SpeechCollaborationState"))
         assertTrue(scheme.contains("val speechRouteState by SpeechRouteRuntime.state.collectAsState()"))
 
-        // Status dot mapping: green listening, amber no sound/generating, gray paused.
+        // Status dot mapping: green listening, amber no sound/generating, red disconnected, gray paused.
         assertEquals(
             LiveEyebrowStatus.LISTENING,
             liveEyebrowStatus(generating = false, captureDisconnected = false, autoAssist = true, captureRunning = true, silenceWarning = false),
@@ -60,8 +60,12 @@ class LiveCompactActionBarTest {
             liveEyebrowStatus(generating = false, captureDisconnected = false, autoAssist = true, captureRunning = true, silenceWarning = true),
         )
         assertEquals(
-            LiveEyebrowStatus.NO_PEER_SIGNAL,
+            LiveEyebrowStatus.DISCONNECTED,
             liveEyebrowStatus(generating = false, captureDisconnected = true, autoAssist = true, captureRunning = true, silenceWarning = false),
+        )
+        assertEquals(
+            LiveEyebrowStatus.DISCONNECTED,
+            liveEyebrowStatus(generating = false, captureDisconnected = true, autoAssist = true, captureRunning = true, silenceWarning = true),
         )
         assertEquals(
             LiveEyebrowStatus.PAUSED,
@@ -71,8 +75,11 @@ class LiveCompactActionBarTest {
             LiveEyebrowStatus.GENERATING,
             liveEyebrowStatus(generating = true, captureDisconnected = false, autoAssist = true, captureRunning = true, silenceWarning = false),
         )
+        assertFalse(live.contains("captureDisconnected -> LiveEyebrowStatus.NO_PEER_SIGNAL"))
+        assertTrue(live.contains("LiveEyebrowStatus.DISCONNECTED -> R.string.ui_b_live_status_disconnected"))
         assertTrue(live.contains("LiveEyebrowStatus.LISTENING -> paper.success"))
         assertTrue(live.contains("LiveEyebrowStatus.NO_PEER_SIGNAL, LiveEyebrowStatus.GENERATING -> paper.amber"))
+        assertTrue(live.contains("LiveEyebrowStatus.DISCONNECTED -> paper.danger"))
         assertTrue(live.contains("LiveEyebrowStatus.PAUSED -> paper.neutralDot"))
     }
 
@@ -216,6 +223,7 @@ class LiveCompactActionBarTest {
         val required = setOf(
             "ui_b_live_status_listening",
             "ui_b_live_status_no_peer_signal",
+            "ui_b_live_status_disconnected",
             "ui_b_live_status_paused",
             "ui_b_live_status_generating",
             "ui_b_live_drawer_toggle_desc",
@@ -255,6 +263,8 @@ class LiveCompactActionBarTest {
         }
         assertEquals("监听中", zh["ui_b_live_status_listening"])
         assertEquals("暂未收到声音", zh["ui_b_live_status_no_peer_signal"])
+        assertEquals("收音已断开", zh["ui_b_live_status_disconnected"])
+        assertEquals("Capture disconnected", en["ui_b_live_status_disconnected"])
         assertEquals("已暂停", zh["ui_b_live_status_paused"])
         assertEquals("生成中", zh["ui_b_live_status_generating"])
         assertEquals("开浮窗", zh["ui_b_live_overlay_capsule_off"])
@@ -289,7 +299,7 @@ class LiveCompactActionBarTest {
         listOf(zh, en).forEach { text ->
             assertTrue(text.contains("`0.1.0`"))
             assertTrue(text.contains("versionCode `43`"))
-            listOf("58ec97ab", "3B1F64E8WTX7MNPN", "22081212C").forEach { forbidden ->
+            listOf("58ec97ab", "3B1F64E8WTX7MNPN", "22081212C", "K50U", "PJZ110", "Redmi", "OnePlus").forEach { forbidden ->
                 assertFalse(
                     "README must not contain device identifier $forbidden",
                     text.contains(forbidden, ignoreCase = true),

@@ -690,6 +690,7 @@
     <!-- v0.1.0 borderless paper live page + smart dock -->
     <string name="ui_b_live_status_listening">监听中</string>
     <string name="ui_b_live_status_no_peer_signal">暂未收到声音</string>
+    <string name="ui_b_live_status_disconnected">收音已断开</string>
     <string name="ui_b_live_status_paused">已暂停</string>
     <string name="ui_b_live_status_generating">生成中</string>
     <string name="ui_b_live_drawer_toggle_desc">展开或收起实时状态详情</string>

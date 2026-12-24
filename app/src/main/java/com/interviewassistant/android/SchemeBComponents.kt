@@ -79,6 +79,7 @@ internal const val LIVE_DOCK_CIRCLE_TOUCH_DP = 48
 internal enum class LiveEyebrowStatus {
     LISTENING,
     NO_PEER_SIGNAL,
+    DISCONNECTED,
     PAUSED,
     GENERATING,
 }
@@ -91,7 +92,7 @@ internal fun liveEyebrowStatus(
     silenceWarning: Boolean,
 ): LiveEyebrowStatus = when {
     generating -> LiveEyebrowStatus.GENERATING
-    captureDisconnected -> LiveEyebrowStatus.NO_PEER_SIGNAL
+    captureDisconnected -> LiveEyebrowStatus.DISCONNECTED
     autoAssist && captureRunning && silenceWarning -> LiveEyebrowStatus.NO_PEER_SIGNAL
     autoAssist && captureRunning -> LiveEyebrowStatus.LISTENING
     else -> LiveEyebrowStatus.PAUSED

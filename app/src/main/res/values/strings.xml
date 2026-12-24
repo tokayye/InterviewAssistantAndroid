@@ -690,6 +690,7 @@
     <!-- v0.1.0 borderless paper live page + smart dock -->
     <string name="ui_b_live_status_listening">Listening</string>
     <string name="ui_b_live_status_no_peer_signal">No sound yet</string>
+    <string name="ui_b_live_status_disconnected">Capture disconnected</string>
     <string name="ui_b_live_status_paused">Paused</string>
     <string name="ui_b_live_status_generating">Generating</string>
     <string name="ui_b_live_drawer_toggle_desc">Expand or collapse live status details</string>
