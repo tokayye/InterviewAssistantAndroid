@@ -52,30 +52,30 @@ internal data class SchemeBColorPalette(
 )
 
 internal val SchemeBLightPalette = SchemeBColorPalette(
-    bgCanvas = Color(0xFFF6F4EF),
-    surfaceCard = Color(0xFFFFFEFC),
-    surfaceSubtle = Color(0xFFFAF8F4),
-    surfaceTrack = Color(0xFFEAE6DD),
-    borderHairline = Color(0xFFE3DED4),
-    ctaGraphite = Color(0xFF22232A),
-    onCta = Color(0xFFFFFEFC),
-    accentIris = Color(0xFF625492),
-    accentIrisSoft = Color(0xFFF5F2FA),
-    accentIrisSoftAlt = Color(0xFFEFEBF7),
-    accentIrisBorder = Color(0xFFD7CEE8),
-    inkPrimary = Color(0xFF1C1D22),
-    inkSecondary = Color(0xFF52505A),
-    inkMuted = Color(0xFF716E78),
-    semanticSuccess = Color(0xFF1E563E),
-    semanticSuccessBg = Color(0xFFE8F3EE),
-    semanticSuccessBorder = Color(0xFFA6D4BD),
-    semanticWarning = Color(0xFF83490E),
-    semanticWarningBg = Color(0xFFFBF5EC),
-    semanticWarningBorder = Color(0xFFE7CEA8),
-    semanticDanger = Color(0xFFC43E4B),
-    semanticDangerInk = Color(0xFF8E2430),
-    semanticDangerBg = Color(0xFFFDF3F4),
-    semanticDangerBorder = Color(0xFFEBBCC2),
+    bgCanvas = Color(0xFFFAF9F6),
+    surfaceCard = Color(0xFFFFFFFF),
+    surfaceSubtle = Color(0xFFF5F3EE),
+    surfaceTrack = Color(0xFFEEECE6),
+    borderHairline = Color(0xFFE7E5E0),
+    ctaGraphite = Color(0xFF141413),
+    onCta = Color(0xFFFFFFFF),
+    accentIris = Color(0xFF2563EB),
+    accentIrisSoft = Color(0xFFEFF6FF),
+    accentIrisSoftAlt = Color(0xFFE8F0FE),
+    accentIrisBorder = Color(0xFFBFDBFE),
+    inkPrimary = Color(0xFF141413),
+    inkSecondary = Color(0xFF57534E),
+    inkMuted = Color(0xFF78716C),
+    semanticSuccess = Color(0xFF16A34A),
+    semanticSuccessBg = Color(0xFFDCFCE7),
+    semanticSuccessBorder = Color(0xFF86EFAC),
+    semanticWarning = Color(0xFFD97706),
+    semanticWarningBg = Color(0xFFFEF3C7),
+    semanticWarningBorder = Color(0xFFFDE68A),
+    semanticDanger = Color(0xFFE11D48),
+    semanticDangerInk = Color(0xFFBE123C),
+    semanticDangerBg = Color(0xFFFFE4E6),
+    semanticDangerBorder = Color(0xFFFECDD3),
     codeSurface = Color(0xFF1E1D24),
     codeText = Color(0xFFF3F0F8),
     codeKeyword = Color(0xFFC4B5FD),
@@ -90,10 +90,10 @@ internal val SchemeBDarkPalette = SchemeBColorPalette(
     borderHairline = Color(0xFF3A3745),
     ctaGraphite = Color(0xFFF3F0E8),
     onCta = Color(0xFF1C1D22),
-    accentIris = Color(0xFFB5A7E6),
-    accentIrisSoft = Color(0xFF2A253A),
-    accentIrisSoftAlt = Color(0xFF332C47),
-    accentIrisBorder = Color(0xFF54487D),
+    accentIris = Color(0xFF93B4FF),
+    accentIrisSoft = Color(0xFF1E2A45),
+    accentIrisSoftAlt = Color(0xFF243252),
+    accentIrisBorder = Color(0xFF3D5488),
     inkPrimary = Color(0xFFF5F3EF),
     inkSecondary = Color(0xFFC7C4CE),
     inkMuted = Color(0xFFA09CA8),
@@ -114,6 +114,81 @@ internal val SchemeBDarkPalette = SchemeBColorPalette(
 )
 
 internal val LocalSchemeBColors = staticCompositionLocalOf { SchemeBLightPalette }
+
+/**
+ * Borderless warm-white paper palette for the v0.1.0 live reading canvas.
+ * Light tokens mirror the approved editorial-paper direction; dark tokens stay readable.
+ */
+@Immutable
+internal data class LivePaperColors(
+    val paper: Color,
+    val surface: Color,
+    val subtle: Color,
+    val ink: Color,
+    val inkSecondary: Color,
+    val inkMuted: Color,
+    val hairline: Color,
+    val blue: Color,
+    val blueSoft: Color,
+    val amber: Color,
+    val amberSoft: Color,
+    val danger: Color,
+    val dangerSoft: Color,
+    val success: Color,
+    val neutralDot: Color,
+    val isDark: Boolean,
+    val purple: Color = Color(0xFF7C3AED),
+    val purpleSoft: Color = Color(0xFFF3E8FF),
+    val successSoft: Color = Color(0xFFDCFCE7),
+)
+
+internal val LivePaperLight = LivePaperColors(
+    paper = Color(0xFFFAF9F6),
+    surface = Color(0xFFFFFFFF),
+    subtle = Color(0xFFF2F0EB),
+    ink = Color(0xFF141413),
+    inkSecondary = Color(0xFF57534E),
+    inkMuted = Color(0xFF78716C),
+    hairline = Color(0xFFE7E5E0),
+    blue = Color(0xFF2563EB),
+    blueSoft = Color(0xFFEFF6FF),
+    amber = Color(0xFFF59E0B),
+    amberSoft = Color(0xFFFFFBEB),
+    danger = Color(0xFFE11D48),
+    dangerSoft = Color(0xFFFFE4E6),
+    success = Color(0xFF16A34A),
+    neutralDot = Color(0xFF9CA3AF),
+    isDark = false,
+    purple = Color(0xFF7C3AED),
+    purpleSoft = Color(0xFFF3E8FF),
+    successSoft = Color(0xFFDCFCE7),
+)
+
+internal val LivePaperDark = LivePaperColors(
+    paper = Color(0xFF16151A),
+    surface = Color(0xFF201F26),
+    subtle = Color(0xFF27252F),
+    ink = Color(0xFFF5F3EF),
+    inkSecondary = Color(0xFFC7C4CE),
+    inkMuted = Color(0xFFA09CA8),
+    hairline = Color(0xFF3A3745),
+    blue = Color(0xFF93B4FF),
+    blueSoft = Color(0xFF1E2A45),
+    amber = Color(0xFFF5C478),
+    amberSoft = Color(0xFF332714),
+    danger = Color(0xFFE56B76),
+    dangerSoft = Color(0xFF381C21),
+    success = Color(0xFF7AD6A8),
+    neutralDot = Color(0xFF8F8C98),
+    isDark = true,
+    purple = Color(0xFFC4B5FD),
+    purpleSoft = Color(0xFF2B2245),
+    successSoft = Color(0xFF173126),
+)
+
+@Composable
+internal fun livePaperColors(): LivePaperColors =
+    if (schemeBColors().isDark) LivePaperDark else LivePaperLight
 
 /**
  * Scheme B typography scale with a hard minimum floor of 12sp across all styles.

@@ -20,8 +20,8 @@
     <string name="history_search_label">全文搜索（公司、岗位、题目、AI 建议、本人回答、转写、复盘）</string>
     <string name="history_search_clear">清除</string>
     <string name="history_filter_all">全部</string>
-    <string name="history_filter_live">实战</string>
-    <string name="history_filter_mock">模拟</string>
+    <string name="history_filter_live">实时面试</string>
+    <string name="history_filter_mock">模拟练习</string>
     <string name="history_search_count">找到 %1$d 场匹配记录</string>
     <string name="history_search_empty">未找到包含该关键词的面试记录。</string>
     <string name="history_empty_list">暂无已保存的面试场次。开启记录后，实战面试和模拟面试会自动按场次保留在此。</string>
@@ -36,8 +36,8 @@
     <!-- 场次卡片与默认标题 (HIS-01, HIS-02) -->
     <string name="history_default_live_title">实战面试记录</string>
     <string name="history_default_mock_title">模拟面试记录</string>
-    <string name="history_kind_live">实战</string>
-    <string name="history_kind_mock">模拟</string>
+    <string name="history_kind_live">实时面试</string>
+    <string name="history_kind_mock">模拟练习</string>
     <string name="history_session_counts">%1$d 题 · 已补录本人回答 %2$d/%1$d</string>
     <string name="history_duration_value">时长 %1$s</string>
     <string name="history_detail_started_at">开始 %1$s</string>
@@ -140,7 +140,7 @@
     <string name="history_deleted_notice">已删除该面试场次。</string>
 
     <!-- 隐私、保留期限与跨设备备份设置 (HIS-03, HIS-09, HIS-10) -->
-    <string name="history_settings_title">历史隐私与跨设备备份</string>
+    <string name="history_settings_title">历史隐私与备份</string>
     <string name="history_settings_privacy_section_title">记录与转写时间线</string>
     <string name="history_settings_recording_title">本机保存面试历史</string>
     <string name="history_settings_recording_desc">关闭后立即停止向本机写入新的实战与模拟历史记录，进行中的异步回调也不会写入或复活已删场次。</string>
@@ -159,7 +159,7 @@
     <!-- 跨设备备份与恢复 (HIS-09) -->
     <string name="history_backup_card_title">跨设备可恢复备份</string>
     <string name="history_backup_collapsed_hint">明文 JSON 导出与恢复</string>
-    <string name="history_backup_privacy_warning">隐私提示：备份 JSON 为未加密明文，包含场次信息、问答、本人补录回答、AI 复盘及已授权转写时间线，绝不包含 API Key、无线调试密钥或本机声纹。请妥善保管备份文件，迁移后及时清理临时副本。</string>
+    <string name="history_backup_privacy_warning">隐私提示：备份 JSON 为未加密明文，包含场次信息、问答、本人补录回答、AI 复盘及已授权转写时间线，绝不包含 API Key、配对密钥或本机声纹。请妥善保管备份文件，迁移后及时清理临时副本。</string>
     <string name="history_backup_action_export">导出完整备份 (JSON)</string>
     <string name="history_backup_action_import">从备份恢复</string>
     <string name="history_backup_export_confirm_title">明文备份隐私提示</string>
@@ -217,8 +217,8 @@
     <string name="runtime_translation_retry_stale_turn">当前题目或会话已变化，无法重试上一轮翻译</string>
     <string name="runtime_translation_retry_not_configured">请先完成服务配置后再重试翻译</string>
     <string name="runtime_translation_retry_in_progress">翻译重试进行中，请稍候</string>
-    <string name="bil_overlay_collapse_chinese">收起中文</string>
-    <string name="bil_overlay_expand_chinese">展开中文</string>
+    <string name="bil_overlay_collapse_chinese">中文</string>
+    <string name="bil_overlay_expand_chinese">中文</string>
     <string name="bil_overlay_english_label">英文口述建议</string>
     <string name="bil_overlay_chinese_label">中文对照回答</string>
     <string name="bil_history_english_ai_label">英文口述建议（AI 建议）</string>

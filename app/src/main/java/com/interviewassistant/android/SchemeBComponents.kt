@@ -69,11 +69,63 @@ internal enum class SchemeBStatusTone {
     MUTED_DASHED,
 }
 
+internal const val LIVE_COMPACT_ACTION_BAR_MIN_HEIGHT_DP = 54
+internal const val LIVE_COMPACT_ACTION_BUTTON_MIN_TOUCH_DP = 48
+
+internal const val LIVE_EYEBROW_HEIGHT_DP = 44
+internal const val LIVE_DOCK_HEIGHT_DP = 56
+internal const val LIVE_DOCK_CIRCLE_TOUCH_DP = 48
+
+internal enum class LiveEyebrowStatus {
+    LISTENING,
+    NO_PEER_SIGNAL,
+    DISCONNECTED,
+    PAUSED,
+    GENERATING,
+}
+
+internal fun liveEyebrowStatus(
+    generating: Boolean,
+    captureDisconnected: Boolean,
+    autoAssist: Boolean,
+    captureRunning: Boolean,
+    silenceWarning: Boolean,
+): LiveEyebrowStatus = when {
+    generating -> LiveEyebrowStatus.GENERATING
+    captureDisconnected -> LiveEyebrowStatus.DISCONNECTED
+    autoAssist && captureRunning && silenceWarning -> LiveEyebrowStatus.NO_PEER_SIGNAL
+    autoAssist && captureRunning -> LiveEyebrowStatus.LISTENING
+    else -> LiveEyebrowStatus.PAUSED
+}
+
+internal enum class LiveSmartPrimaryAction {
+    ANSWER_NOW,
+    STOP_GENERATING,
+}
+
+internal fun liveSmartPrimaryAction(generating: Boolean): LiveSmartPrimaryAction =
+    if (generating) LiveSmartPrimaryAction.STOP_GENERATING else LiveSmartPrimaryAction.ANSWER_NOW
+
+internal fun shouldStackCompactActionsFor(screenWidthDp: Int, fontScale: Float): Boolean =
+    screenWidthDp <= 360 || fontScale >= 1.25f
+
 @Composable
 internal fun shouldStackCompactActions(): Boolean {
     val config = LocalConfiguration.current
     val density = LocalDensity.current
-    return config.screenWidthDp <= 360 || density.fontScale >= 1.25f
+    return shouldStackCompactActionsFor(config.screenWidthDp, density.fontScale)
+}
+
+internal enum class LiveCompactPauseAction {
+    RESUME,
+    PAUSE,
+    CANCEL_START,
+}
+
+internal fun liveCompactPauseAction(autoAssist: Boolean, assistStarting: Boolean): LiveCompactPauseAction = when {
+    autoAssist -> LiveCompactPauseAction.PAUSE
+    assistStarting -> LiveCompactPauseAction.CANCEL_START
+    else -> LiveCompactPauseAction.RESUME
 }
 
 /**
@@ -581,7 +633,7 @@ internal fun SchemeBNavigationRow(
 }
 
 /**
- * Secondary page top bar with >= 48dp Back button (iris) and optional trailing action.
+ * Minimal 44dp secondary-page eyebrow: back chevron + title, optional trailing pill/action.
  */
 @Composable
 internal fun SchemeBSubPageTopBar(
@@ -589,42 +641,37 @@ internal fun SchemeBSubPageTopBar(
     backLabel: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onTitleClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val palette = schemeBColors()
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 2.dp),
+            .heightIn(min = 44.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        TextButton(
-            onClick = onBack,
-            modifier = Modifier.heightIn(min = 48.dp),
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onBack)
+                .semantics { contentDescription = backLabel },
+            contentAlignment = Alignment.Center,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                SchemeBChevronLeftIcon(tint = palette.accentIris, size = 18.dp)
-                Text(
-                    text = backLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = palette.accentIris,
-                )
-            }
+            SchemeBChevronLeftIcon(tint = palette.inkPrimary, size = 20.dp)
         }
         Text(
             text = title,
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = palette.inkPrimary,
             modifier = Modifier
                 .weight(1f)
+                .then(if (onTitleClick != null) Modifier.clickable(onClick = onTitleClick) else Modifier)
                 .semantics { heading() },
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         if (trailing != null) {
@@ -939,6 +986,101 @@ internal fun SchemeBStopSquareIcon(
 }
 
 @Composable
+internal fun SchemeBPlayIcon(
+    tint: Color,
+    size: Dp = 18.dp,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val path = Path().apply {
+            moveTo(this@Canvas.size.width * 0.26f, this@Canvas.size.height * 0.16f)
+            lineTo(this@Canvas.size.width * 0.84f, this@Canvas.size.height * 0.50f)
+            lineTo(this@Canvas.size.width * 0.26f, this@Canvas.size.height * 0.84f)
+            close()
+        }
+        drawPath(path = path, color = tint)
+    }
+}
+
+@Composable
+internal fun SchemeBCloseIcon(
+    tint: Color,
+    size: Dp = 18.dp,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val stroke = this.size.minDimension * 0.13f
+        drawLine(
+            color = tint,
+            start = Offset(this.size.width * 0.24f, this.size.height * 0.24f),
+            end = Offset(this.size.width * 0.76f, this.size.height * 0.76f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(this.size.width * 0.76f, this.size.height * 0.24f),
+            end = Offset(this.size.width * 0.24f, this.size.height * 0.76f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+@Composable
+internal fun SchemeBOverlayIcon(
+    tint: Color,
+    size: Dp = 18.dp,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val stroke = this.size.minDimension * 0.11f
+        val pad = this.size.minDimension * 0.14f
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(pad, pad),
+            size = Size(this.size.width - pad * 2f, this.size.height - pad * 2f),
+            cornerRadius = CornerRadius(this.size.minDimension * 0.18f, this.size.minDimension * 0.18f),
+            style = Stroke(width = stroke),
+        )
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(this.size.width * 0.48f, this.size.height * 0.50f),
+            size = Size(this.size.width * 0.30f, this.size.height * 0.24f),
+            cornerRadius = CornerRadius(this.size.minDimension * 0.06f, this.size.minDimension * 0.06f),
+        )
+    }
+}
+
+@Composable
+internal fun SchemeBStopAssistIcon(
+    tint: Color,
+    size: Dp = 18.dp,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val stroke = this.size.minDimension * 0.12f
+        val inset = stroke / 2f + this.size.minDimension * 0.12f
+        drawArc(
+            color = tint,
+            startAngle = -52f,
+            sweepAngle = 284f,
+            useCenter = false,
+            topLeft = Offset(inset, inset),
+            size = Size(this.size.width - inset * 2f, this.size.height - inset * 2f),
+            style = Stroke(width = stroke, cap = StrokeCap.Round),
+        )
+        drawLine(
+            color = tint,
+            start = Offset(this.size.width * 0.50f, this.size.height * 0.12f),
+            end = Offset(this.size.width * 0.50f, this.size.height * 0.48f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+@Composable
 internal fun SchemeBAlertTriangleIcon(
     tint: Color,
     size: Dp = 15.dp,
@@ -1159,5 +1301,223 @@ internal fun SchemeBPracticeIcon(
             strokeWidth = stroke,
             cap = StrokeCap.Round,
         )
+    }
+}
+
+@Composable
+internal fun SchemeBLightningIcon(
+    tint: Color,
+    size: Dp = 18.dp,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val path = Path().apply {
+            moveTo(this@Canvas.size.width * 0.56f, this@Canvas.size.height * 0.06f)
+            lineTo(this@Canvas.size.width * 0.18f, this@Canvas.size.height * 0.56f)
+            lineTo(this@Canvas.size.width * 0.46f, this@Canvas.size.height * 0.56f)
+            lineTo(this@Canvas.size.width * 0.38f, this@Canvas.size.height * 0.94f)
+            lineTo(this@Canvas.size.width * 0.84f, this@Canvas.size.height * 0.42f)
+            lineTo(this@Canvas.size.width * 0.55f, this@Canvas.size.height * 0.42f)
+            close()
+        }
+        drawPath(path = path, color = tint)
+    }
+}
+
+@Composable
+internal fun SchemeBMicIcon(
+    tint: Color,
+    size: Dp = 40.dp,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val stroke = this.size.minDimension * 0.065f
+        val bodyWidth = this.size.width * 0.26f
+        val bodyLeft = (this.size.width - bodyWidth) / 2f
+        val bodyTop = this.size.height * 0.12f
+        val bodyHeight = this.size.height * 0.42f
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(bodyLeft, bodyTop),
+            size = Size(bodyWidth, bodyHeight),
+            cornerRadius = CornerRadius(bodyWidth / 2f, bodyWidth / 2f),
+            style = Stroke(width = stroke),
+        )
+        val arcPadX = this.size.width * 0.22f
+        val arcTop = this.size.height * 0.34f
+        val arcBottom = this.size.height * 0.68f
+        drawArc(
+            color = tint,
+            startAngle = 0f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = Offset(arcPadX, arcTop),
+            size = Size(this.size.width - arcPadX * 2f, arcBottom - arcTop),
+            style = Stroke(width = stroke, cap = StrokeCap.Round),
+        )
+        drawLine(
+            color = tint,
+            start = Offset(this.size.width * 0.5f, arcBottom),
+            end = Offset(this.size.width * 0.5f, this.size.height * 0.86f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(this.size.width * 0.34f, this.size.height * 0.88f),
+            end = Offset(this.size.width * 0.66f, this.size.height * 0.88f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+@Composable
+internal fun SchemeBEditIcon(
+    tint: Color,
+    size: Dp = 18.dp,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val stroke = this.size.minDimension * 0.11f
+        drawLine(
+            color = tint,
+            start = Offset(this.size.width * 0.14f, this.size.height * 0.82f),
+            end = Offset(this.size.width * 0.86f, this.size.height * 0.82f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(this.size.width * 0.22f, this.size.height * 0.66f),
+            end = Offset(this.size.width * 0.62f, this.size.height * 0.26f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(this.size.width * 0.60f, this.size.height * 0.18f),
+            end = Offset(this.size.width * 0.78f, this.size.height * 0.36f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+@Composable
+internal fun SchemeBMoreDotsIcon(
+    tint: Color,
+    size: Dp = 20.dp,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val radius = this.size.minDimension * 0.08f
+        val x = this.size.width / 2f
+        listOf(0.2f, 0.5f, 0.8f).forEach { yFrac ->
+            drawCircle(
+                color = tint,
+                radius = radius,
+                center = Offset(x, this.size.height * yFrac),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun SchemeBShieldIcon(
+    tint: Color,
+    size: Dp = 18.dp,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val path = Path().apply {
+            moveTo(w * 0.5f, h * 0.08f)
+            lineTo(w * 0.86f, h * 0.22f)
+            lineTo(w * 0.86f, h * 0.52f)
+            quadraticTo(w * 0.86f, h * 0.78f, w * 0.5f, h * 0.94f)
+            quadraticTo(w * 0.14f, h * 0.78f, w * 0.14f, h * 0.52f)
+            lineTo(w * 0.14f, h * 0.22f)
+            close()
+        }
+        drawPath(path = path, color = tint, style = Stroke(width = w * 0.09f, join = StrokeJoin.Round))
+    }
+}
+
+@Composable
+internal fun SchemeBImageIcon(
+    tint: Color,
+    size: Dp = 18.dp,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val stroke = w * 0.08f
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(w * 0.14f, h * 0.16f),
+            size = Size(w * 0.72f, h * 0.68f),
+            cornerRadius = CornerRadius(w * 0.12f, w * 0.12f),
+            style = Stroke(width = stroke),
+        )
+        drawCircle(color = tint, radius = w * 0.07f, center = Offset(w * 0.35f, h * 0.36f))
+        val path = Path().apply {
+            moveTo(w * 0.22f, h * 0.74f)
+            lineTo(w * 0.44f, h * 0.52f)
+            lineTo(w * 0.57f, h * 0.64f)
+            lineTo(w * 0.70f, h * 0.48f)
+            lineTo(w * 0.84f, h * 0.68f)
+        }
+        drawPath(path = path, color = tint, style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+@Composable
+internal fun SchemeBDocumentIcon(
+    tint: Color,
+    size: Dp = 18.dp,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val stroke = w * 0.08f
+        val path = Path().apply {
+            moveTo(w * 0.24f, h * 0.10f)
+            lineTo(w * 0.58f, h * 0.10f)
+            lineTo(w * 0.80f, h * 0.32f)
+            lineTo(w * 0.80f, h * 0.90f)
+            lineTo(w * 0.24f, h * 0.90f)
+            close()
+        }
+        drawPath(path = path, color = tint, style = Stroke(width = stroke, join = StrokeJoin.Round))
+        drawLine(tint, Offset(w * 0.58f, h * 0.10f), Offset(w * 0.58f, h * 0.32f), strokeWidth = stroke, cap = StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.58f, h * 0.32f), Offset(w * 0.80f, h * 0.32f), strokeWidth = stroke, cap = StrokeCap.Round)
+    }
+}
+
+@Composable
+internal fun SchemeBBookmarkIcon(
+    tint: Color,
+    size: Dp = 18.dp,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val stroke = w * 0.08f
+        val path = Path().apply {
+            moveTo(w * 0.24f, h * 0.90f)
+            lineTo(w * 0.24f, h * 0.16f)
+            quadraticTo(w * 0.24f, h * 0.10f, w * 0.30f, h * 0.10f)
+            lineTo(w * 0.70f, h * 0.10f)
+            quadraticTo(w * 0.76f, h * 0.10f, w * 0.76f, h * 0.16f)
+            lineTo(w * 0.76f, h * 0.90f)
+            lineTo(w * 0.50f, h * 0.72f)
+            close()
+        }
+        drawPath(path = path, color = tint, style = Stroke(width = stroke, join = StrokeJoin.Round))
     }
 }

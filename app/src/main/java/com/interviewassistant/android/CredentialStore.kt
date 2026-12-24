@@ -31,6 +31,10 @@ internal data class ProviderProfile(
     val discoveryCacheKey: String = "",
     val unrecognizedProtocol: String? = null,
     val supportsImages: Boolean = false,
+    /** AI-112: explicit user approval for a private LAN Ollama/vLLM endpoint. */
+    val lanExplicitApproval: Boolean = false,
+    /** AI-112: "ollama" or "vllm"; blank for ordinary providers. */
+    val lanEngine: String = "",
 ) {
     override fun toString() = "ProviderProfile(id=$id, name=$name, baseUrl=$baseUrl, apiKey=[REDACTED], models=$models, selectedModel=$selectedModel)"
 }
@@ -42,6 +46,9 @@ internal data class TextProvider(
     val model: String,
     val protocol: ProviderProtocol = ProviderProtocol.OPENAI_COMPATIBLE,
     val supportsImages: Boolean = false,
+    val allowLanCleartext: Boolean = false,
+    val localEndpoint: Boolean = false,
+    val providerId: String = "",
 ) {
     override fun toString() = "TextProvider(name=$name, baseUrl=$baseUrl, apiKey=[REDACTED], model=$model)"
 }
@@ -49,14 +56,16 @@ internal data class TextProvider(
 internal fun selectedTextProvider(credentials: Credentials): TextProvider? {
     if (credentials.activeProviderId == CUSTOM_PROVIDER_ID) {
         val profile = credentials.providers.firstOrNull { it.id == credentials.activeCustomProviderId } ?: return null
-        if (profile.apiKey.isBlank() || profile.protocol == ProviderProtocol.UNKNOWN) return null
+        if (profile.protocol == ProviderProtocol.UNKNOWN) return null
+        if (profile.apiKey.isBlank() && !profile.lanExplicitApproval) return null
         return TextProvider(profile.name, profile.baseUrl, profile.apiKey, profile.selectedModel, profile.protocol,
-            profile.supportsImages)
+            profile.supportsImages, profile.lanExplicitApproval, profile.lanExplicitApproval, profile.id)
     }
     if (credentials.deepSeekKey.isBlank() || credentials.model.isBlank()) return null
     return TextProvider("DeepSeek", "https://api.deepseek.com/chat/completions", credentials.deepSeekKey,
         credentials.model, ProviderProtocol.OPENAI_COMPATIBLE,
-        supportsImages = credentials.deepSeekSupportsImages && supportsDeepSeekVision(credentials.model))
+        supportsImages = credentials.deepSeekSupportsImages && supportsDeepSeekVision(credentials.model),
+        providerId = DEEPSEEK_PROVIDER_ID)
 }
 
 internal fun selectedVisionProvider(credentials: Credentials): TextProvider? {
@@ -69,28 +78,17 @@ internal fun selectedVisionProvider(credentials: Credentials): TextProvider? {
             "DeepSeek", "https://api.deepseek.com/chat/completions", credentials.deepSeekKey, model,
             ProviderProtocol.OPENAI_COMPATIBLE,
             credentials.visionSupportsImages && supportsDeepSeekVision(model),
+            providerId = DEEPSEEK_PROVIDER_ID,
         )
     }
     if (credentials.visionProviderId != CUSTOM_PROVIDER_ID) return null
     val profile = credentials.providers.firstOrNull { it.id == credentials.visionCustomProviderId } ?: return null
-    if (profile.apiKey.isBlank() || profile.protocol == ProviderProtocol.UNKNOWN) return null
+    if (profile.protocol == ProviderProtocol.UNKNOWN) return null
+    if (profile.apiKey.isBlank() && !profile.lanExplicitApproval) return null
     return TextProvider(
         profile.name, profile.baseUrl, profile.apiKey, model, profile.protocol,
-        credentials.visionSupportsImages,
+        credentials.visionSupportsImages, profile.lanExplicitApproval, profile.lanExplicitApproval, profile.id,
     )
-}
-
-internal fun normalizeChatCompletionsUrl(baseUrl: String): String {
-    val uri = runCatching { URI(baseUrl.trim()) }.getOrElse { throw IllegalArgumentException("Base URL 格式无效") }
-    require(uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank()) { "Base URL 必须是有效的 HTTPS 地址" }
-    require(uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null) { "Base URL 不能包含账号、查询参数或片段" }
-    val path = uri.path.trimEnd('/')
-    val normalizedPath = when {
-        path.endsWith("/chat/completions", true) -> path
-        path.endsWith("/v1", true) -> "$path/chat/completions"
-        else -> "$path/v1/chat/completions"
-    }
-    return URI("https", null, uri.host, uri.port, normalizedPath, null, null).toASCIIString()
 }
 
 internal fun normalizeAnthropicMessagesUrl(baseUrl: String): String {
@@ -146,7 +144,11 @@ internal fun removeProvider(credentials: Credentials, profileId: String): Creden
         visionModel = if (credentials.visionProviderId == CUSTOM_PROVIDER_ID &&
             credentials.visionCustomProviderId == profileId) "" else credentials.visionModel,
         visionSupportsImages = if (credentials.visionProviderId == CUSTOM_PROVIDER_ID &&
-            credentials.visionCustomProviderId == profileId) false else credentials.visionSupportsImages)
+            credentials.visionCustomProviderId == profileId) false else credentials.visionSupportsImages,
+        sceneModels = credentials.sceneModels.filterNot { it.providerId == profileId },
+        fallbackEnabled = if (credentials.fallbackProviderId == profileId) false else credentials.fallbackEnabled,
+        fallbackProviderId = if (credentials.fallbackProviderId == profileId) "" else credentials.fallbackProviderId,
+        fallbackModel = if (credentials.fallbackProviderId == profileId) "" else credentials.fallbackModel)
 }
 
 internal data class Credentials(
@@ -181,6 +183,16 @@ internal data class Credentials(
     val tencentAsrSecretKey: String = "",
     /** Optional engine override; blank auto-selects from interview language. */
     val tencentAsrEngineModel: String = "",
+    /** AI-105/106/107: answer style, spoken duration target and bounded custom preference. */
+    val answerStyle: String = AnswerStyle.NATURAL.wire,
+    val answerDuration: String = AnswerDuration.SECONDS_60.wire,
+    val customPrompt: String = "",
+    /** AI-108: per-scene provider/model overrides; absent scenes inherit the active model. */
+    val sceneModels: List<SceneModelConfig> = emptyList(),
+    /** AI-109: explicit fallback authorization, off by default. */
+    val fallbackEnabled: Boolean = false,
+    val fallbackProviderId: String = "",
+    val fallbackModel: String = "",
 ) {
     override fun toString() = "Credentials(deepSeekKey=[REDACTED], model=$model, doubaoAppId=[REDACTED], doubaoToken=[REDACTED], doubaoResource=$doubaoResource, dashScopeAsrKey=[REDACTED], dashScopeAsrEndpoint=[REDACTED], dashScopeFunAsrEndpoint=[REDACTED], tencentAsrAppId=[REDACTED], tencentAsrSecretId=[REDACTED], tencentAsrSecretKey=[REDACTED], tencentAsrEngineModel=$tencentAsrEngineModel, providers=${providers.size}, activeProviderId=$activeProviderId)"
 }
@@ -199,7 +211,9 @@ internal fun credentialsFromJson(json: JSONObject): Credentials = Credentials(
                 ?: item.getJSONArray("models").let { models -> List(models.length()) { models.getString(it) } },
             item.optJSONArray("discoveredModels")?.let { models -> List(models.length()) { models.getString(it) } }.orEmpty(),
             item.optString("discoveryCacheKey"), protocolName.takeIf { protocol == ProviderProtocol.UNKNOWN },
-            item.optBoolean("supportsImages", false))
+            item.optBoolean("supportsImages", false),
+            item.optBoolean("lanExplicitApproval", false),
+            item.optString("lanEngine").trim())
     } }.orEmpty(), json.optString("activeProviderId", DEEPSEEK_PROVIDER_ID), json.optString("activeCustomProviderId"),
     json.optString("speechProviderId").ifBlank {
         if (json.optString("doubaoAppId").isNotBlank() && json.optString("doubaoToken").isNotBlank() &&
@@ -222,6 +236,22 @@ internal fun credentialsFromJson(json: JSONObject): Credentials = Credentials(
     json.optString("tencentAsrSecretId"),
     json.optString("tencentAsrSecretKey"),
     json.optString("tencentAsrEngineModel"),
+    AnswerStyle.parseOrNull(json.optString("answerStyle"))?.wire ?: AnswerStyle.NATURAL.wire,
+    AnswerDuration.parseOrNull(json.optString("answerDuration"))?.wire ?: AnswerDuration.SECONDS_60.wire,
+    cleanCustomPrompt(json.optString("customPrompt")),
+    json.optJSONArray("sceneModels")?.let { array ->
+        (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val scene = AnswerScene.parseOrNull(item.optString("scene")) ?: return@mapNotNull null
+            val providerId = item.optString("providerId").trim()
+            val model = item.optString("model").trim()
+            if (providerId.isBlank() || model.isBlank()) null
+            else SceneModelConfig(scene.wire, providerId, model)
+        }.distinctBy { it.scene }
+    }.orEmpty(),
+    json.optBoolean("fallbackEnabled", false),
+    json.optString("fallbackProviderId").trim(),
+    json.optString("fallbackModel").trim(),
 )
 
 internal fun credentialsToJson(value: Credentials): JSONObject = JSONObject()
@@ -232,7 +262,8 @@ internal fun credentialsToJson(value: Credentials): JSONObject = JSONObject()
             .put("models", org.json.JSONArray(profile.models)).put("selectedModel", profile.selectedModel)
             .put("protocol", profile.unrecognizedProtocol ?: profile.protocol.name).put("manualModels", org.json.JSONArray(profile.manualModels))
             .put("discoveredModels", org.json.JSONArray(profile.discoveredModels))
-             .put("discoveryCacheKey", profile.discoveryCacheKey).put("supportsImages", profile.supportsImages))
+             .put("discoveryCacheKey", profile.discoveryCacheKey).put("supportsImages", profile.supportsImages)
+            .put("lanExplicitApproval", profile.lanExplicitApproval).put("lanEngine", profile.lanEngine.trim()))
     } }).put("activeProviderId", value.activeProviderId).put("activeCustomProviderId", value.activeCustomProviderId)
     .put("speechProviderId", value.speechProviderId)
     .put("deepSeekAsrKey", value.deepSeekAsrKey)
@@ -253,6 +284,26 @@ internal fun credentialsToJson(value: Credentials): JSONObject = JSONObject()
     .put("tencentAsrSecretId", value.tencentAsrSecretId)
     .put("tencentAsrSecretKey", value.tencentAsrSecretKey)
     .put("tencentAsrEngineModel", value.tencentAsrEngineModel)
+    .put("answerStyle", AnswerStyle.parseOrNull(value.answerStyle)?.wire ?: AnswerStyle.NATURAL.wire)
+    .put("answerDuration", AnswerDuration.parseOrNull(value.answerDuration)?.wire ?: AnswerDuration.SECONDS_60.wire)
+    .put("customPrompt", cleanCustomPrompt(value.customPrompt))
+    .put("sceneModels", org.json.JSONArray().also { array ->
+        value.sceneModels
+            .mapNotNull { entry ->
+                val scene = AnswerScene.parseOrNull(entry.scene) ?: return@mapNotNull null
+                val providerId = entry.providerId.trim()
+                val model = entry.model.trim()
+                if (providerId.isBlank() || model.isBlank()) null
+                else SceneModelConfig(scene.wire, providerId, model)
+            }
+            .distinctBy { it.scene }
+            .forEach { entry ->
+                array.put(JSONObject().put("scene", entry.scene).put("providerId", entry.providerId).put("model", entry.model))
+            }
+    })
+    .put("fallbackEnabled", value.fallbackEnabled)
+    .put("fallbackProviderId", value.fallbackProviderId.trim())
+    .put("fallbackModel", value.fallbackModel.trim())
 
 internal sealed interface CredentialLoadResult {
     data class Loaded(val credentials: Credentials) : CredentialLoadResult

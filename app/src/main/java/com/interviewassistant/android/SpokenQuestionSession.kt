@@ -28,6 +28,18 @@ internal data class OralUsage(
     val inputTokens: Int = 0,
     val outputTokens: Int = 0,
     val totalTokens: Int = inputTokens + outputTokens,
+    /** True when at least one request attempt returned provider-reported token usage. */
+    val reported: Boolean = false,
+    /** True when token counts are a local character estimate rather than provider usage. */
+    val estimated: Boolean = false,
+    /** Number of attempts that finished without provider-reported usage. */
+    val missingUsageCount: Int = 0,
+    val provider: String = "",
+    val model: String = "",
+    val scene: String = "",
+    val usedFallback: Boolean = false,
+    val localEndpoint: Boolean = false,
+    val byModel: List<ModelUsageSlice> = emptyList(),
 )
 
 internal data class OralRequestRecord(

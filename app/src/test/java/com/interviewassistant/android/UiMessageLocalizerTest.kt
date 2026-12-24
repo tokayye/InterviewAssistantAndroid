@@ -10,6 +10,13 @@ class UiMessageLocalizerTest {
         assertEquals("Capture has not started\n\nTranscription has not started", render(message))
     }
 
+    @Test fun localizesNoPeerVoiceSignalWarning() {
+        UiMessageLocalizer.render(SILENCE_WARNING_MESSAGE) { resource, _ ->
+            assertEquals(R.string.runtime_capture_no_peer_signal, resource)
+            "No peer voice signal detected"
+        }
+    }
+
     @Test fun preservesProviderNameAndHttpCode() {
         assertEquals("本地服务 request failed (HTTP 429)", render("本地服务 请求失败（HTTP 429）"))
     }
@@ -31,6 +38,14 @@ class UiMessageLocalizerTest {
                 assertEquals(expectedResource, resource)
                 "localized"
             }
+        }
+    }
+
+    @Test fun localizesAnswerSilenceTimeout() {
+        UiMessageLocalizer.render("DeepSeek 响应超时，未收到有效内容") { resource, args ->
+            assertEquals(R.string.runtime_answer_silence_timeout, resource)
+            assertEquals(listOf("DeepSeek"), args.map { it.toString() })
+            "localized"
         }
     }
 

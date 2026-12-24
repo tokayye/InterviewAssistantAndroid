@@ -189,7 +189,7 @@
     <string name="asr_calibration_entry_button">个人朗读校准（本机离线 ASR）</string>
     <string name="asr_calibration_title">个人朗读校准</string>
     <string name="asr_calibration_privacy_title">纯本机离线 · 非模型训练</string>
-    <string name="asr_calibration_privacy_body">仅复用本机离线 SenseVoice 模型识别，不联网、不调用收费 API，也不保存任何录音（内存 PCM 立即清零）。本功能不是声学模型训练或微调，仅将你逐条确认的语境限定映射写入可编辑、可删除的本机技术词库，不能保证对其他说话者生效。校准不会触发问答，也不与本机声纹混用。</string>
+    <string name="asr_calibration_privacy_body">仅复用本机离线 SenseVoice 模型识别，不联网、不调用收费 API，也不保存任何录音（内存中的音频数据会立即清除）。本功能不是声学模型训练或微调，仅将你逐条确认的语境限定映射写入可编辑、可删除的本机技术词库，不能保证对其他说话者生效。校准不会触发问答，也不与本机声纹混用。</string>
     <string name="asr_calibration_prompt_card_title">一次朗读校准语句</string>
     <string name="asr_calibration_prompt_card_subtitle">选择下方简短中英技术语句并按平时语速朗读一次，系统按中文锚点对齐识别结果，仅提取可靠差异。</string>
     <string name="asr_calibration_preset_db">数据库与 SQL</string>

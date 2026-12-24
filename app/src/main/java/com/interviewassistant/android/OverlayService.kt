@@ -76,6 +76,8 @@ internal fun overlayContentKey(
     answerTranslationError: String = "",
     translationRetryMessage: String = "",
     translationRetryBlocked: Boolean = false,
+    localAnswerHighlights: String = "",
+    answerEarlyWarning: Boolean = false,
 ): String = listOf(
     question,
     questionTranslation,
@@ -103,12 +105,17 @@ internal fun overlayContentKey(
     answerTranslationError,
     translationRetryMessage,
     translationRetryBlocked,
+    localAnswerHighlights,
+    answerEarlyWarning,
 ).joinToString("\u0000")
 
 class OverlayService : Service() {
     private var overlayWindow: OverlayWindowManager? = null
     private val scope = MainScope()
     private var viewState = OverlayViewState()
+    private var latestPlan: OverlayViewPlan? = null
+    private var captureSilenceWarning = false
+    private var captureDisconnected = false
     private val answerUpdatesPaused: Boolean get() = viewState.paused
     private val hasPendingAnswer: Boolean get() = viewState.pending
     private var latestState: InterviewState? = null
@@ -122,6 +129,19 @@ class OverlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         scope.launch { interviewSession.state.collect(::updateContent) }
+        scope.launch {
+            PlaybackCaptureService.state.collect { capture ->
+                val warning = capture.running && capture.silenceWarning
+                val disconnected = capture.captureDisconnected
+                if (warning != captureSilenceWarning || disconnected != captureDisconnected) {
+                    captureSilenceWarning = warning
+                    captureDisconnected = disconnected
+                    latestPlan?.let { plan ->
+                        overlayWindow?.updateContent(withCaptureStatus(contentForPlan(plan)))
+                    }
+                }
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -221,10 +241,23 @@ class OverlayService : Service() {
         }
     }
 
+    private fun withCaptureStatus(content: OverlayContent): OverlayContent =
+        if (content.captureSilenceWarning == captureSilenceWarning &&
+            content.captureDisconnected == captureDisconnected
+        ) {
+            content
+        } else {
+            content.copy(
+                captureSilenceWarning = captureSilenceWarning,
+                captureDisconnected = captureDisconnected,
+            )
+        }
+
     private fun applyPlan(plan: OverlayViewPlan) {
+        latestPlan = plan
         viewState = plan.viewState
         overlayWindow?.updateHistoryNavigation(plan.historyIndex, plan.liveRowsState.history.size)
-        overlayWindow?.updateContent(contentForPlan(plan))
+        overlayWindow?.updateContent(withCaptureStatus(contentForPlan(plan)))
     }
 
     private fun currentLiveState(): InterviewState = latestState ?: interviewSession.state.value

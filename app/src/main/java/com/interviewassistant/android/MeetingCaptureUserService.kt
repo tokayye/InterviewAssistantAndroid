@@ -80,9 +80,9 @@ internal class OwnedMeetingCapture {
             check(workDirectory.mkdir()) { "Unable to create capture working directory" }
             directory = workDirectory
             sessionId = requestedSession
-            val serverJar = File(workDirectory, "scrcpy-server.jar")
+            val serverJar = File(workDirectory, "ia-capture-server.jar")
             ZipFile(apkPath).use { apk ->
-                val entry = checkNotNull(apk.getEntry("assets/scrcpy-server")) { "Bundled scrcpy server is missing" }
+                val entry = checkNotNull(apk.getEntry("assets/ia-capture-server.jar")) { "Bundled capture server is missing" }
                 apk.getInputStream(entry).use { input ->
                     FileOutputStream(serverJar).use { output -> input.copyTo(output) }
                 }
@@ -94,10 +94,10 @@ internal class OwnedMeetingCapture {
             val processBuilder = ProcessBuilder(MeetingCaptureCommand.arguments(requestedSession))
                 .directory(workDirectory)
                 .redirectErrorStream(true)
-                .redirectOutput(File(workDirectory, "scrcpy.log"))
+                .redirectOutput(File(workDirectory, "capture-server.log"))
             processBuilder.environment()["CLASSPATH"] = serverJar.absolutePath
             serverProcess = processBuilder.start()
-            check(serverProcess?.isAlive == true) { "scrcpy playback server exited during startup" }
+            check(serverProcess?.isAlive == true) { "Capture server exited during startup" }
 
             relayThread = Thread({ relay(tcpListener, requestedSession, secret) }, "ia-capture-relay").apply {
                 isDaemon = true
@@ -130,7 +130,7 @@ internal class OwnedMeetingCapture {
                 source = LocalSocket().also { relaySource = it }
             }
             val audioSocket = checkNotNull(source)
-            // A stopped client can close the relay even if scrcpy has stopped producing frames.
+            // A stopped client can close the relay even if the capture server has stopped producing frames.
             Thread({
                 accepted.soTimeout = 0
                 try { accepted.getInputStream().read() } catch (_: Exception) { } finally {
@@ -145,7 +145,7 @@ internal class OwnedMeetingCapture {
                     if (!connected) Thread.sleep(250)
                 }
             }
-            check(connected) { "scrcpy playback socket did not become ready" }
+            check(connected) { "Capture playback socket did not become ready" }
             val input = audioSocket.getInputStream()
             val output = accepted.getOutputStream()
             val buffer = ByteArray(8192)
@@ -195,10 +195,33 @@ internal class OwnedMeetingCapture {
                 if (sessionId != null && MeetingCaptureCommand.isValidSessionId(sessionId!!) &&
                     expected?.canonicalFile == workDirectory.canonicalFile &&
                     workDirectory.parentFile?.canonicalFile == File("/data/local/tmp").canonicalFile
-                ) workDirectory.deleteRecursively()
+                ) {
+                    preserveServerLogTail(workDirectory)
+                    workDirectory.deleteRecursively()
+                }
             }
         }
         directory = null
         sessionId = null
+    }
+
+    /** Copies a redacted tail of capture-server.log to logcat before the temp directory is removed. */
+    private fun preserveServerLogTail(workDirectory: File) {
+        runCatching {
+            val logFile = File(workDirectory, "capture-server.log")
+            if (!logFile.isFile) return
+            val secretPattern = Regex("(?i)(secret|token|password)=\\S+")
+            val longHexPattern = Regex("\\b[0-9a-fA-F]{32,}\\b")
+            logFile.readLines(Charsets.UTF_8)
+                .filter { it.isNotBlank() }
+                .takeLast(80)
+                .forEach { raw ->
+                    val line = raw
+                        .replace(secretPattern, "$1=<redacted>")
+                        .replace(longHexPattern, "<redacted>")
+                        .take(400)
+                    android.util.Log.i("IA_CAPTURE_TAIL", line)
+                }
+        }
     }
 }

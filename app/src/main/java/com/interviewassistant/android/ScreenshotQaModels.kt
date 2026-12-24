@@ -65,7 +65,7 @@ internal fun screenshotQaVisionTarget(credentials: Credentials): ScreenshotQaVis
         else -> "active:${credentials.activeProviderId}"
     }
     val endpoint = when (provider.protocol) {
-        ProviderProtocol.OPENAI_COMPATIBLE -> normalizeChatCompletionsUrl(provider.baseUrl)
+        ProviderProtocol.OPENAI_COMPATIBLE -> normalizeChatCompletionsUrl(provider.baseUrl, provider.allowLanCleartext)
         ProviderProtocol.ANTHROPIC_MESSAGES -> normalizeAnthropicMessagesUrl(provider.baseUrl)
         ProviderProtocol.GEMINI_GENERATE_CONTENT ->
             normalizeGeminiGenerateContentUrl(provider.baseUrl, provider.model, streaming = true)

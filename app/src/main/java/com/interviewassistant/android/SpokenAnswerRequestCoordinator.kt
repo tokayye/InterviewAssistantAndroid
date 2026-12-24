@@ -178,10 +178,15 @@ internal class SpokenAnswerRequestCoordinator(
         onDone: (String?) -> Unit,
         requestClient: OkHttpClient = InterviewNetwork.client,
         maxRetries: Int = 2,
-        retryBaseDelayMs: Long = 800L,
+        retryBaseDelayMs: Long = INTERVIEW_RETRY_BASE_DELAY_MS,
         onRetry: ((retryAttempt: Int, maxRetries: Int, errorClass: String) -> Unit)? = null,
         beforeAttempt: ((attemptIndex: Int) -> String?)? = null,
         attemptSendLock: Any? = null,
+        scene: AnswerScene? = null,
+        onUsage: ((AnswerUsageReport) -> Unit)? = null,
+        fallbackAuthorized: (() -> Boolean)? = null,
+        onEarlyWarning: (() -> Unit)? = null,
+        onHedgeStarted: (() -> Unit)? = null,
     ): Call = InterviewNetwork.requestAnswer(
         credentials = credentials,
         system = systemPrompt,
@@ -195,5 +200,10 @@ internal class SpokenAnswerRequestCoordinator(
         onRetry = onRetry,
         beforeAttempt = beforeAttempt,
         attemptSendLock = attemptSendLock,
+        scene = scene,
+        onUsage = onUsage,
+        fallbackAuthorized = fallbackAuthorized,
+        onEarlyWarning = onEarlyWarning,
+        onHedgeStarted = onHedgeStarted,
     )
 }

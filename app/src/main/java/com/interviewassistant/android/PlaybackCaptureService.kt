@@ -34,6 +34,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.UUID
 
+internal const val CAPTURE_DISCONNECTED_MARKER = "收音服务已断开"
+internal const val CAPTURE_DISCONNECTED_MESSAGE = "收音服务已断开，请重新连接后重试。"
+
 data class CaptureState(
     val running: Boolean = false,
     val message: String = "尚未开始采集",
@@ -42,7 +45,14 @@ data class CaptureState(
     val frames: Long = 0,
     val source: String = "MEDIA",
     val signalDetected: Boolean = false,
+    val rms: Int = 0,
+    val nonzeroPercent: Int = 0,
+    val continuousSilenceMs: Long = 0,
+    val silenceWarning: Boolean = false,
 ) {
+    internal val captureDisconnected: Boolean
+        get() = !running && message.contains(CAPTURE_DISCONNECTED_MARKER)
+
     internal fun hasFramesFrom(expectedSource: String): Boolean =
         running && frames > 0 && source == expectedSource
 
@@ -57,6 +67,9 @@ data class CaptureState(
     }
 
     internal fun assistAudioStatus(expectedSource: String): String = when {
+        captureDisconnected -> message
+        expectedSource == "BRIDGE" && hasFramesFrom(expectedSource) && silenceWarning -> SILENCE_WARNING_MESSAGE
+        expectedSource == "EMBEDDED_ADB" && hasFramesFrom(expectedSource) && silenceWarning -> SILENCE_WARNING_MESSAGE
         expectedSource == "BRIDGE" && hasAudibleSignalFrom(expectedSource) -> "Shizuku 收音服务已连接，检测到播放声音"
         expectedSource == "EMBEDDED_ADB" && hasAudibleSignalFrom(expectedSource) -> "无线 ADB 收音服务已连接，检测到播放声音"
         expectedSource == "BRIDGE" && hasFramesFrom(expectedSource) -> "Shizuku 已传来 PCM 帧，尚未检测到播放声音"
@@ -157,7 +170,7 @@ class PlaybackCaptureService : Service() {
             "partialPresent=${transcript.partial.isNotBlank()} transcriptionStarts=$transcriptionStarts")
         val capture = captureState.value
         val stage = if (!capture.running) "STOPPED" else if (capture.frames == 0L) "STARTING" else "PCM"
-        writer.println("capture running=${capture.running} source=${capture.source} backend=${capture.source} stage=$stage frames=${capture.frames} peak=${capture.peak}")
+        writer.println("capture running=${capture.running} source=${capture.source} backend=${capture.source} stage=$stage frames=${capture.frames} peak=${capture.peak} rms=${capture.rms} nonzeroPercent=${capture.nonzeroPercent} silenceMs=${capture.continuousSilenceMs} silenceWarning=${capture.silenceWarning}")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -208,10 +221,11 @@ class PlaybackCaptureService : Service() {
                 val samples = ShortArray(CHUNK_SAMPLES)
                 var frames = 0L
                 var peak = 0
+                var silence = PcmSilenceTracker()
                 while (alive.get()) {
                     for (i in samples.indices) {
                         var sum = 0
-                        // scrcpy raw PCM is 48 kHz stereo, little endian.
+                        // Capture server raw PCM is 48 kHz stereo, little endian.
                         // Average six samples into each 16 kHz mono sample.
                         repeat(6) {
                             val low = input.readUnsignedByte()
@@ -221,11 +235,15 @@ class PlaybackCaptureService : Service() {
                         samples[i] = (sum / 6).toShort()
                     }
                     frames += samples.size
-                    val level = peakPercent(samples, samples.size)
+                    val stats = pcmSignalStats(samples, samples.size)
+                    val level = stats.peakPercent
                     peak = maxOf(peak, level)
+                    silence = updateSilenceTracker(silence, stats, CHUNK_DURATION_MS)
                     sendToSelectedAsr(samples, samples.size)
                     val snapshot = CaptureState(true, "手机收音服务已连接", level, peak, frames,
-                        source = "BRIDGE", signalDetected = level >= MIN_SIGNAL_PERCENT)
+                        source = "BRIDGE", signalDetected = level >= MIN_SIGNAL_PERCENT,
+                        rms = stats.rmsPercent, nonzeroPercent = stats.nonzeroPercent,
+                        continuousSilenceMs = silence.continuousSilenceMs, silenceWarning = silence.warning)
                     mainExecutor.execute {
                         if (recording === alive && alive.get()) captureState.value = snapshot
                     }
@@ -336,7 +354,7 @@ class PlaybackCaptureService : Service() {
             } catch (_: Exception) {
                 mainExecutor.execute {
                     if (recording === alive && alive.get()) {
-                        stopCapture("内置无线 ADB 采集启动失败或连接已断开。请重连后重试。", "embedded_adb_disconnected")
+                        stopCapture(CAPTURE_DISCONNECTED_MESSAGE, "embedded_adb_disconnected")
                     }
                 }
             }
@@ -400,6 +418,7 @@ class PlaybackCaptureService : Service() {
         val samples = ShortArray(CHUNK_SAMPLES)
         var frames = 0L
         var peak = 0
+        var silence = PcmSilenceTracker()
         while (alive.get()) {
             for (i in samples.indices) {
                 var sum = 0
@@ -412,12 +431,16 @@ class PlaybackCaptureService : Service() {
             }
             frames += samples.size
             if (!alive.get()) return
-            val level = peakPercent(samples, samples.size)
+            val stats = pcmSignalStats(samples, samples.size)
+            val level = stats.peakPercent
             peak = maxOf(peak, level)
+            silence = updateSilenceTracker(silence, stats, CHUNK_DURATION_MS)
             sendToSelectedAsr(samples, samples.size)
             val message = if (source == "EMBEDDED_ADB") "内置无线 ADB 收音服务已连接" else "Shizuku 收音服务已连接"
             val snapshot = CaptureState(true, message, level, peak, frames, source = source,
-                signalDetected = level >= MIN_SIGNAL_PERCENT)
+                signalDetected = level >= MIN_SIGNAL_PERCENT,
+                rms = stats.rmsPercent, nonzeroPercent = stats.nonzeroPercent,
+                continuousSilenceMs = silence.continuousSilenceMs, silenceWarning = silence.warning)
             mainExecutor.execute {
                 if (recording === alive && alive.get()) {
                     phoneStartupTimeout?.let(phoneStartupHandler::removeCallbacks)
@@ -485,6 +508,8 @@ class PlaybackCaptureService : Service() {
         var frames = 0L
         var peak = 0
         var recentPeak = 0
+        var recentStats = PcmSignalStats(0, 0, 0, 0)
+        var silence = PcmSilenceTracker()
         var lastUpdate = 0L
         while (alive.get()) {
             val read = audio.read(samples, 0, samples.size, AudioRecord.READ_BLOCKING)
@@ -497,13 +522,18 @@ class PlaybackCaptureService : Service() {
                 continue
             }
             frames += read
-            recentPeak = maxOf(recentPeak, peakPercent(samples, read))
+            val stats = pcmSignalStats(samples, read)
+            recentStats = stats
+            recentPeak = maxOf(recentPeak, stats.peakPercent)
             peak = maxOf(peak, recentPeak)
+            silence = updateSilenceTracker(silence, stats, read * 1000L / SAMPLE_RATE)
             sendToSelectedAsr(samples, read)
             val now = SystemClock.elapsedRealtime()
             if (now - lastUpdate >= 150) {
                 val snapshot = CaptureState(true, "正在采集系统播放音频", recentPeak, peak, frames,
-                    source = "MEDIA", signalDetected = recentPeak >= MIN_SIGNAL_PERCENT)
+                    source = "MEDIA", signalDetected = recentPeak >= MIN_SIGNAL_PERCENT,
+                    rms = recentStats.rmsPercent, nonzeroPercent = recentStats.nonzeroPercent,
+                    continuousSilenceMs = silence.continuousSilenceMs, silenceWarning = silence.warning)
                 mainExecutor.execute {
                     if (recording === alive && alive.get()) captureState.value = snapshot
                 }
@@ -832,7 +862,9 @@ class PlaybackCaptureService : Service() {
         if (!ownsCapture) return
         ownsCapture = false
         cancelAssistStartup(transcriptStatus)
-        if (TranscriptStore.state.value.active) interviewSession.notice(transcriptStatus)
+        if (TranscriptStore.state.value.active || transcriptStatus.contains(CAPTURE_DISCONNECTED_MARKER)) {
+            interviewSession.notice(transcriptStatus)
+        }
         interviewSession.setAutoAssist(false, keepNotice = true)
         stopTranscription(transcriptStatus)
         runCatching { liveDiagnostics?.requestStop("capture_released") }
@@ -948,6 +980,7 @@ class PlaybackCaptureService : Service() {
         const val EXTRA_RESULT_CODE = "projection_result_code"
         private const val SAMPLE_RATE = 16_000
         private const val CHUNK_SAMPLES = SAMPLE_RATE / 10
+        private const val CHUNK_DURATION_MS = CHUNK_SAMPLES * 1000L / SAMPLE_RATE
         private const val PHONE_CAPTURE_STARTUP_TIMEOUT_MS = 25_000L
         private const val MIN_SIGNAL_PERCENT = 1
         private const val CHANNEL = "interview_capture"

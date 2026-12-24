@@ -480,6 +480,7 @@ internal fun SchemeBCaptureDiagnosticsSubPage(
     onOpenOverlaySettings: () -> Unit,
     embeddedControls: @Composable () -> Unit,
     onBack: () -> Unit,
+    onOpenLanguageAndLink: (() -> Unit)? = null,
 ) {
     BackHandler(onBack = onBack)
     val palette = schemeBColors()
@@ -639,6 +640,15 @@ internal fun SchemeBCaptureDiagnosticsSubPage(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            if (onOpenLanguageAndLink != null) {
+                SchemeBCard {
+                    SchemeBNavigationRow(
+                        title = stringResource(R.string.capture_language_row_title),
+                        subtitle = stringResource(R.string.capture_language_row_summary),
+                        onClick = onOpenLanguageAndLink,
+                    )
+                }
+            }
             // 1. System permissions (runtime single-state per permission)
             val grantedPermissionCount = listOf(hasMic, hasNotif, hasOverlay).count { it }
             SchemeBCollapsibleCard(

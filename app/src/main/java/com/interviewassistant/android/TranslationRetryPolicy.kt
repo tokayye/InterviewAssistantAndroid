@@ -128,6 +128,17 @@ internal object TranslationRetryPolicy {
 }
 
 /**
+ * A translation retry snapshot is needed whenever the turn either answers in English (paragraph
+ * Chinese translation) or explicitly requested the question Chinese meaning. In ZH_CN mode an
+ * English question is answered in Chinese (`effectiveLanguage == "zh-CN"`) but still requests the
+ * `[中文释义]` header, so gating registration on `en-US` alone makes question-only retry stale.
+ */
+internal fun shouldRetainTranslationRetryContext(
+    effectiveLanguage: String,
+    requestChineseTranslation: Boolean,
+): Boolean = effectiveLanguage == "en-US" || requestChineseTranslation
+
+/**
  * P2: A primary answer failure (request error, config error, dispatch failure) is NOT a
  * translation failure. It must never fabricate `BilingualTranslationStatus.FAILED` for Chinese
  * translations, must never copy the primary failure reason into `answerTranslationError`, and

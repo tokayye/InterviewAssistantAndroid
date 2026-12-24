@@ -1265,7 +1265,7 @@ internal object InterviewHistorySearch {
 internal object InterviewHistoryBackupCodec {
     private const val PRIVACY_NOTICE_TEXT =
         "Plaintext interview history backup. Contains questions, AI suggestions, candidate answers, " +
-            "AI reviews, and authorized transcripts. Does NOT include API keys, ADB keys, or voiceprints."
+            "AI reviews, and authorized transcripts. Does NOT include API keys, pairing keys, or voiceprints."
 
     fun readBoundedBytes(input: InputStream, maxBytes: Int = HistoryLimits.MAX_BACKUP_BYTES): Result<ByteArray> = runCatching {
         val out = ByteArrayOutputStream()
