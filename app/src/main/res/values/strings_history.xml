@@ -20,8 +20,8 @@
     <string name="history_search_label">Search all history (company, role, questions, answers, transcripts, reviews)</string>
     <string name="history_search_clear">Clear</string>
     <string name="history_filter_all">All</string>
-    <string name="history_filter_live">Live</string>
-    <string name="history_filter_mock">Mock</string>
+    <string name="history_filter_live">Live interview</string>
+    <string name="history_filter_mock">Mock practice</string>
     <string name="history_search_count">%1$d matching session(s)</string>
     <string name="history_search_empty">No matching sessions found for this query.</string>
     <string name="history_empty_list">No saved interview sessions yet. Completed live and mock sessions will appear here when recording is enabled.</string>
@@ -36,8 +36,8 @@
     <!-- Session card & defaults (HIS-01, HIS-02) -->
     <string name="history_default_live_title">Live Interview Session</string>
     <string name="history_default_mock_title">Mock Interview Session</string>
-    <string name="history_kind_live">Live</string>
-    <string name="history_kind_mock">Mock</string>
+    <string name="history_kind_live">Live interview</string>
+    <string name="history_kind_mock">Mock practice</string>
     <string name="history_session_counts">%1$d Qs · %2$d/%1$d my answers</string>
     <string name="history_duration_value">Duration %1$s</string>
     <string name="history_detail_started_at">Started %1$s</string>
@@ -140,7 +140,7 @@
     <string name="history_deleted_notice">Session deleted.</string>
 
     <!-- Privacy, Retention & Cross-Device Backup Settings (HIS-03, HIS-09, HIS-10) -->
-    <string name="history_settings_title">History Privacy &amp; Backup</string>
+    <string name="history_settings_title">History privacy &amp; backup</string>
     <string name="history_settings_privacy_section_title">Recording &amp; transcript timeline</string>
     <string name="history_settings_recording_title">Save Interview History Locally</string>
     <string name="history_settings_recording_desc">When turned off, live and mock sessions stop writing to disk immediately and in-flight callbacks will not create or update history files.</string>
@@ -159,7 +159,7 @@
     <!-- Cross-device backup & restore (HIS-09) -->
     <string name="history_backup_card_title">Cross-Device Backup &amp; Restore</string>
     <string name="history_backup_collapsed_hint">Plaintext JSON export and restore</string>
-    <string name="history_backup_privacy_warning">Privacy notice: Backup JSON files are unencrypted plaintext containing your interview sessions, questions, candidate answers, AI reviews, and authorized transcripts. API keys, ADB keys, and voiceprints are NEVER included. Store backups securely and delete temporary copies after transfer.</string>
+    <string name="history_backup_privacy_warning">Privacy notice: Backup JSON files are unencrypted plaintext containing your interview sessions, questions, candidate answers, AI reviews, and authorized transcripts. API keys, pairing keys, and voiceprints are NEVER included. Store backups securely and delete temporary copies after transfer.</string>
     <string name="history_backup_action_export">Export Backup (JSON)</string>
     <string name="history_backup_action_import">Restore from Backup</string>
     <string name="history_backup_export_confirm_title">Plaintext Backup Privacy Warning</string>

@@ -2,13 +2,16 @@ package com.interviewassistant.android
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,9 +19,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
@@ -36,13 +42,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import android.widget.Toast
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /**
  * Tab 3 ("History") main content inside Scheme B InterviewScreen.
@@ -116,198 +130,181 @@ internal fun HistoryTabContent(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Status & Privacy/Backup Hub Card
-        SchemeBCard(
-            title = stringResource(R.string.history_hub_title),
-            subtitle = stringResource(R.string.history_hub_subtitle),
+        // 1. Slim search input
+        val searchTitleDesc = stringResource(R.string.history_search_section_title)
+        val searchSummaryDesc = stringResource(R.string.history_search_section_summary)
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(38.dp)
+                .semantics {
+                    contentDescription = searchTitleDesc
+                    stateDescription = searchSummaryDesc
+                },
+            shape = RoundedCornerShape(12.dp),
+            color = palette.surfaceCard,
+            border = BorderStroke(1.dp, palette.borderHairline),
         ) {
-            FlowRow(
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                SchemeBStatusPill(
-                    label = stringResource(
-                        if (historyState.recordingEnabled) R.string.history_status_recording_on
-                        else R.string.history_status_recording_off,
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 13.sp,
+                        color = palette.inkPrimary,
                     ),
-                    tone = if (historyState.recordingEnabled) SchemeBStatusTone.SUCCESS else SchemeBStatusTone.WARNING,
+                    cursorBrush = SolidColor(palette.accentIris),
+                    modifier = Modifier.weight(1f),
+                    decorationBox = { innerTextField ->
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            if (query.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.history_search_placeholder),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                                    color = palette.inkMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            innerTextField()
+                        }
+                    },
                 )
-                SchemeBStatusPill(
-                    label = stringResource(
-                        if (historyState.transcriptTimelineAuthorized) R.string.history_status_timeline_on
-                        else R.string.history_status_timeline_off,
-                    ),
-                    tone = if (historyState.transcriptTimelineAuthorized) SchemeBStatusTone.IRIS else SchemeBStatusTone.MUTED_DASHED,
-                )
-            }
-
-            if (historyState.historyLoadFailed || historyState.restoreRecoveryPending || historyState.hasPendingCleanup) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    color = palette.semanticDangerBg,
-                    border = BorderStroke(1.dp, palette.semanticDangerBorder),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (!historyState.lastError.isNullOrBlank()) {
-                            Text(
-                                text = runtimeMessage(historyState.lastError!!),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.semanticDangerInk,
-                            )
-                        }
-                        if (historyState.historyLoadFailed) {
-                            SchemeBSecondaryButton(
-                                text = stringResource(R.string.history_action_retry_load_history),
-                                irisTint = true,
-                                onClick = { historyController.retryLoadHistory() },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                        if (historyState.restoreRecoveryPending) {
-                            SchemeBSecondaryButton(
-                                text = stringResource(R.string.history_action_retry_restore_recovery),
-                                irisTint = true,
-                                onClick = { historyController.retryInterruptedRestoreRecovery() },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                        if (historyState.hasPendingCleanup && !historyState.restoreRecoveryPending) {
-                            SchemeBSecondaryButton(
-                                text = stringResource(R.string.history_action_retry_pending_cleanup),
-                                irisTint = true,
-                                onClick = { historyController.retryPendingCleanup() },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (!historyState.recordingEnabled) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    color = palette.semanticWarningBg,
-                    border = BorderStroke(1.dp, palette.semanticWarningBorder),
-                ) {
+                if (query.isNotBlank()) {
                     Text(
-                        text = stringResource(R.string.history_recording_off_banner),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.semanticWarning,
-                        modifier = Modifier.padding(10.dp),
+                        text = stringResource(R.string.history_search_clear),
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                        color = palette.accentIris,
+                        modifier = Modifier
+                            .clickable { query = "" }
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
                     )
                 }
             }
+        }
 
-            // Active live session quick bar
-            val active = historyState.activeLiveSession
+        // 2. Filter chips: All (N) / Live / Mock
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            HistoryFilterPill(
+                label = stringResource(R.string.history_filter_all_count, historyState.sessions.size),
+                selected = kindFilterKey == "all",
+                onClick = { kindFilterKey = "all" },
+            )
+            HistoryFilterPill(
+                label = stringResource(R.string.history_filter_live),
+                selected = kindFilterKey == "live",
+                onClick = { kindFilterKey = "live" },
+            )
+            HistoryFilterPill(
+                label = stringResource(R.string.history_filter_mock),
+                selected = kindFilterKey == "mock",
+                onClick = { kindFilterKey = "mock" },
+            )
+        }
+
+        // Compact entry points for active-session metadata and new live session
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            HistoryCompactAction(
+                label = stringResource(R.string.history_action_edit_meta),
+                enabled = historyState.recordingEnabled,
+                onClick = { editingActiveMeta = true },
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            HistoryCompactAction(
+                label = stringResource(R.string.history_action_new_session),
+                enabled = !liveSessionBusy,
+                onClick = onStartNewLiveSession,
+            )
+        }
+
+        // 3. Lightweight warnings only when needed
+        if (!historyState.recordingEnabled) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
-                color = palette.surfaceSubtle,
-                border = BorderStroke(1.dp, palette.borderHairline),
+                color = palette.semanticWarningBg,
+                border = BorderStroke(1.dp, palette.semanticWarningBorder),
             ) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.history_active_session_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.inkSecondary,
-                    )
-                    Text(
-                        text = active?.displayTitle(
-                            defaultLiveTitle = stringResource(R.string.history_default_live_title),
-                            defaultMockTitle = stringResource(R.string.history_default_mock_title),
-                        ) ?: stringResource(R.string.history_active_session_none),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.inkPrimary,
-                    )
-                    SchemeBResponsiveTwoButtons(
-                        first = { mod ->
-                            SchemeBSecondaryButton(
-                                text = stringResource(R.string.history_action_edit_meta),
-                                enabled = historyState.recordingEnabled,
-                                onClick = { editingActiveMeta = true },
-                                modifier = mod,
-                            )
-                        },
-                        second = { mod ->
-                            SchemeBSecondaryButton(
-                                text = stringResource(R.string.history_action_new_session),
-                                enabled = !liveSessionBusy,
-                                onClick = onStartNewLiveSession,
-                                modifier = mod,
-                            )
-                        },
-                    )
-                }
-            }
-
-            SchemeBSecondaryButton(
-                text = stringResource(R.string.history_action_settings_backup),
-                irisTint = true,
-                onClick = onOpenSettings,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
-        // Full-Text Search & Filter Card (HIS-07)
-        SchemeBCollapsibleCard(
-            title = stringResource(R.string.history_search_section_title),
-            subtitle = if (query.isNotBlank()) {
-                stringResource(R.string.history_search_count, matches.size)
-            } else {
-                stringResource(R.string.history_search_section_summary)
-            },
-            expanded = searchExpanded,
-            onToggle = { searchExpanded = !searchExpanded },
-        ) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text(stringResource(R.string.history_search_label)) },
-                trailingIcon = if (query.isNotBlank()) {
-                    {
-                        TextButton(onClick = { query = "" }) {
-                            Text(stringResource(R.string.history_search_clear))
-                        }
-                    }
-                } else {
-                    null
-                },
-            )
-            SchemeBSegmentedControl(
-                options = listOf(
-                    "all" to stringResource(R.string.history_filter_all),
-                    "live" to stringResource(R.string.history_filter_live),
-                    "mock" to stringResource(R.string.history_filter_mock),
-                ),
-                selected = kindFilterKey,
-                onSelect = { kindFilterKey = it },
-            )
-            if (query.isNotBlank()) {
                 Text(
-                    text = stringResource(R.string.history_search_count, matches.size),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.accentIris,
+                    text = stringResource(R.string.history_recording_off_banner),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.semanticWarning,
+                    modifier = Modifier.padding(10.dp),
                 )
             }
         }
+        val needsRecoveryBar = historyState.historyLoadFailed ||
+            historyState.restoreRecoveryPending ||
+            historyState.hasPendingCleanup ||
+            !historyState.lastError.isNullOrBlank()
+        if (needsRecoveryBar) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = palette.semanticDangerBg,
+                border = BorderStroke(1.dp, palette.semanticDangerBorder),
+            ) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (!historyState.lastError.isNullOrBlank()) {
+                        Text(
+                            text = runtimeMessage(historyState.lastError!!),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.semanticDangerInk,
+                        )
+                    }
+                    if (historyState.historyLoadFailed) {
+                        HistoryCompactLink(
+                            label = stringResource(R.string.history_action_retry_load_history),
+                            onClick = { historyController.retryLoadHistory() },
+                        )
+                    }
+                    if (historyState.restoreRecoveryPending) {
+                        HistoryCompactLink(
+                            label = stringResource(R.string.history_action_retry_restore_recovery),
+                            onClick = { historyController.retryInterruptedRestoreRecovery() },
+                        )
+                    }
+                    if (historyState.hasPendingCleanup && !historyState.restoreRecoveryPending) {
+                        HistoryCompactLink(
+                            label = stringResource(R.string.history_action_retry_pending_cleanup),
+                            onClick = { historyController.retryPendingCleanup() },
+                        )
+                    }
+                }
+            }
+        }
 
-        // Session List
+        // 4. Clean session card stream
         if (matches.isEmpty()) {
-            SchemeBCard {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 32.dp),
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(
                     text = stringResource(
                         if (query.isNotBlank()) R.string.history_search_empty else R.string.history_empty_list,
@@ -327,10 +324,10 @@ internal fun HistoryTabContent(
         }
 
         val combinedNotice = historyState.lastError ?: historyState.lastNotice ?: noticeText.takeIf(String::isNotBlank)
-        if (!combinedNotice.isNullOrBlank()) {
+        if (!combinedNotice.isNullOrBlank() && !needsRecoveryBar) {
             Surface(
                 color = if (historyState.lastError != null) palette.semanticDangerBg else palette.accentIrisSoft,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(
                     1.dp,
                     if (historyState.lastError != null) palette.semanticDangerBorder else palette.accentIrisBorder,
@@ -339,14 +336,82 @@ internal fun HistoryTabContent(
             ) {
                 Text(
                     text = runtimeMessage(combinedNotice),
-                    modifier = Modifier.padding(14.dp),
-                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(10.dp),
+                    style = MaterialTheme.typography.bodySmall,
                     color = if (historyState.lastError != null) palette.semanticDangerInk else palette.inkPrimary,
                 )
             }
         }
         Spacer(modifier = Modifier.height(12.dp))
     }
+}
+
+@Composable
+private fun HistoryFilterPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val palette = schemeBColors()
+    Surface(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(999.dp),
+        color = if (selected) palette.inkPrimary else palette.surfaceCard,
+        border = BorderStroke(1.dp, if (selected) palette.inkPrimary else palette.borderHairline),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+            fontWeight = FontWeight.Bold,
+            color = if (selected) palette.onCta else palette.inkSecondary,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun HistoryCompactAction(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val palette = schemeBColors()
+    Surface(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(enabled = enabled, onClick = onClick),
+        shape = RoundedCornerShape(999.dp),
+        color = palette.surfaceCard.copy(alpha = if (enabled) 1f else 0.5f),
+        border = BorderStroke(1.dp, palette.borderHairline),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+            fontWeight = FontWeight.SemiBold,
+            color = if (enabled) palette.inkSecondary else palette.inkMuted,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+        )
+    }
+}
+
+@Composable
+private fun HistoryCompactLink(
+    label: String,
+    onClick: () -> Unit,
+) {
+    val palette = schemeBColors()
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Bold,
+        color = palette.accentIris,
+        modifier = Modifier
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -365,80 +430,82 @@ private fun HistorySessionListCard(
     val dateText = remember(session.startedAtEpochMs) {
         InterviewHistoryExporter.formatTimestamp(session.startedAtEpochMs, "yyyy-MM-dd HH:mm")
     }
+    val preview = session.turns.firstOrNull()?.let { turn ->
+        turn.question.ifBlank { turn.aiSuggestedAnswer.ifBlank { turn.candidateActualAnswer } }
+    }.orEmpty()
+    val isMock = session.kind == InterviewSessionKind.MOCK
+    val tagBg = if (isMock) palette.semanticSuccessBg else palette.accentIrisSoft
+    val tagColor = if (isMock) palette.semanticSuccess else palette.accentIris
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(15.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(15.dp),
         color = palette.surfaceCard,
-        border = BorderStroke(
-            1.dp,
-            if (isActiveLive) palette.accentIrisBorder else palette.borderHairline,
-        ),
+        border = BorderStroke(1.dp, palette.borderHairline),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = tagBg,
+                ) {
+                    Text(
+                        text = stringResource(if (isMock) R.string.history_kind_mock else R.string.history_kind_live),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        fontWeight = FontWeight.Bold,
+                        color = tagColor,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                    )
+                }
+                Text(
+                    text = "$dateText · ${stringResource(R.string.history_card_q_count, session.turns.size)}",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                    color = palette.inkMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp),
                     fontWeight = FontWeight.Bold,
                     color = palette.inkPrimary,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                SchemeBChevronRightIcon(tint = palette.accentIris, size = 18.dp)
+                if (isActiveLive) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .background(palette.accentIris, RoundedCornerShape(999.dp)),
+                    )
+                }
             }
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                SchemeBStatusPill(
-                    label = stringResource(
-                        if (session.kind == InterviewSessionKind.MOCK) R.string.history_kind_mock
-                        else R.string.history_kind_live,
-                    ),
-                    tone = if (session.kind == InterviewSessionKind.MOCK) SchemeBStatusTone.IRIS else SchemeBStatusTone.SUCCESS,
+            if (preview.isNotBlank()) {
+                Text(
+                    text = preview,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                    color = palette.inkSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                if (session.aiReview != null) {
-                    SchemeBStatusPill(
-                        label = stringResource(R.string.history_badge_reviewed),
-                        tone = SchemeBStatusTone.IRIS,
-                    )
-                }
-                if (session.transcriptTimeline.isNotEmpty()) {
-                    SchemeBStatusPill(
-                        label = stringResource(R.string.history_badge_timeline_count, session.transcriptTimeline.size),
-                        tone = SchemeBStatusTone.MUTED_DASHED,
-                    )
-                }
             }
-
-            val dateLine = buildString {
-                append(dateText)
-                session.durationMs?.let { duration ->
-                    append(" · ")
-                    append(stringResource(R.string.history_duration_value, InterviewHistoryExporter.formatDuration(duration)))
-                }
-                append(" · ")
-                append(stringResource(R.string.history_session_counts, session.turns.size, session.recordedCandidateAnswerCount))
-            }
-            Text(
-                text = dateLine,
-                style = MaterialTheme.typography.bodySmall,
-                color = palette.inkSecondary,
-            )
-
             if (match.matchCount > 0) {
                 val fieldLabels = match.matchedFields.map { field ->
                     when (field) {
@@ -450,31 +517,21 @@ private fun HistorySessionListCard(
                         HistorySearchField.AI_REVIEW -> stringResource(R.string.history_field_ai_review)
                     }
                 }.joinToString(" · ")
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                    color = palette.accentIrisSoft,
-                    border = BorderStroke(1.dp, palette.accentIrisBorder),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = "${stringResource(R.string.history_match_hits, match.matchCount)} · $fieldLabels",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.accentIris,
-                        )
-                        if (match.snippet.isNotBlank()) {
-                            Text(
-                                text = match.snippet,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.inkPrimary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                Text(
+                    text = "${stringResource(R.string.history_match_hits, match.matchCount)} · $fieldLabels",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                    color = palette.accentIris,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (match.snippet.isNotBlank()) {
+                    Text(
+                        text = match.snippet,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                        color = palette.inkMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
@@ -655,6 +712,7 @@ internal fun HistorySessionDetailScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(palette.bgCanvas)
             .safeDrawingPadding()
             .imePadding()
             .padding(horizontal = 16.dp),
@@ -667,42 +725,71 @@ internal fun HistorySessionDetailScreen(
             title = title,
             backLabel = stringResource(R.string.history_detail_back),
             onBack = onBack,
+            onTitleClick = { showEditMeta = true },
             trailing = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { showEditMeta = true }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.history_action_edit_meta), color = palette.accentIris)
-                    }
-                    TextButton(onClick = { showExportDialog = true }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.history_action_export), color = palette.accentIris)
-                    }
+                Surface(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable { showExportDialog = true },
+                    shape = RoundedCornerShape(999.dp),
+                    color = palette.surfaceCard,
+                    border = BorderStroke(1.dp, palette.borderHairline),
+                ) {
+                    Text(
+                        text = stringResource(R.string.history_action_export),
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                        fontWeight = FontWeight.Bold,
+                        color = palette.inkPrimary,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    )
                 }
             },
         )
 
         val detailDateLine = buildString {
-            append(stringResource(
-                R.string.history_detail_started_at,
-                InterviewHistoryExporter.formatTimestamp(session.startedAtEpochMs, "yyyy-MM-dd HH:mm"),
-            ))
-            session.endedAtEpochMs?.let { endedAt ->
-                append(" · ")
-                append(stringResource(
-                    R.string.history_detail_ended_at,
-                    InterviewHistoryExporter.formatTimestamp(endedAt, "yyyy-MM-dd HH:mm"),
-                ))
-            }
-            session.durationMs?.let { duration ->
-                append(" · ")
-                append(stringResource(R.string.history_duration_value, InterviewHistoryExporter.formatDuration(duration)))
-            }
+            append(InterviewHistoryExporter.formatTimestamp(session.startedAtEpochMs, "MM-dd HH:mm"))
             append(" · ")
-            append(stringResource(R.string.history_session_counts, session.turns.size, session.recordedCandidateAnswerCount))
+            append(stringResource(if (session.kind == InterviewSessionKind.MOCK) R.string.history_kind_mock else R.string.history_kind_live))
+            append(" · ")
+            append(stringResource(R.string.history_detail_qa_count, session.turns.size))
+            append(" · ")
+            append(stringResource(R.string.history_detail_meta_hint))
         }
         Text(
             text = detailDateLine,
-            style = MaterialTheme.typography.bodySmall,
-            color = palette.inkSecondary,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+            color = palette.inkMuted,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { showEditMeta = true }
+                .padding(bottom = 2.dp),
         )
+        val endedLine = session.endedAtEpochMs?.let { endedAt ->
+            val parts = mutableListOf(
+                stringResource(
+                    R.string.history_detail_ended_at,
+                    InterviewHistoryExporter.formatTimestamp(endedAt, "HH:mm"),
+                ),
+            )
+            session.durationMs?.let { durationMs ->
+                parts += stringResource(
+                    R.string.history_duration_value,
+                    InterviewHistoryExporter.formatDuration(durationMs),
+                )
+            }
+            parts.joinToString(" · ")
+        }
+        if (!endedLine.isNullOrBlank()) {
+            Text(
+                text = endedLine,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                color = palette.inkMuted,
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
+        } else {
+            Spacer(modifier = Modifier.height(4.dp))
+        }
+        HorizontalDivider(color = palette.borderHairline)
 
         SchemeBSegmentedControl(
             options = listOf(
@@ -777,10 +864,20 @@ private fun QuestionByQuestionSection(
 
     val turn = session.turns[currentIndex]
     val qReview = session.aiReview?.questionReviews?.firstOrNull { it.turnId == turn.id }
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    val copyText = turn.aiSuggestedAnswer.ifBlank { turn.candidateActualAnswer }
 
-    SchemeBCard(
-        title = stringResource(R.string.history_q_progress, currentIndex + 1, session.turns.size),
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        Text(
+            text = stringResource(R.string.history_q_progress, currentIndex + 1, session.turns.size),
+            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+            fontWeight = FontWeight.Bold,
+            color = palette.inkMuted,
+        )
         if (session.turns.size > 1) {
             SchemeBResponsiveTwoButtons(
                 first = { mod ->
@@ -980,14 +1077,42 @@ private fun QuestionByQuestionSection(
             }
         }
 
-        studyBookController?.let { controller ->
-            StudyFavoriteButton(
-                controller = controller,
-                question = turn.question,
-                answer = turn.aiSuggestedAnswer.ifBlank { turn.candidateActualAnswer },
-                sourceType = StudySourceType.HISTORY,
-                sourceId = "${session.id}:${turn.id}",
-                sourceTitle = stringResource(R.string.study_book_source_history_title),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            studyBookController?.let { controller ->
+                StudyFavoriteButton(
+                    controller = controller,
+                    question = turn.question,
+                    answer = copyText,
+                    sourceType = StudySourceType.HISTORY,
+                    sourceId = "${session.id}:${turn.id}",
+                    sourceTitle = stringResource(R.string.study_book_source_history_title),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            SchemeBSecondaryButton(
+                text = stringResource(R.string.history_copy_answer),
+                enabled = copyText.isNotBlank(),
+                onClick = {
+                    if (copyText.isBlank()) {
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.history_copy_answer_empty),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    } else {
+                        clipboard.setText(AnnotatedString(copyText))
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.history_copy_answer_success),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                },
+                modifier = if (studyBookController != null) Modifier.weight(1f) else Modifier.fillMaxWidth(),
             )
         }
 
@@ -1303,10 +1428,12 @@ internal fun HistorySettingsScreen(
     val state by historyController.state.collectAsState()
     var showExportPrivacyConfirm by rememberSaveable { mutableStateOf(false) }
     var retentionNotice by rememberSaveable { mutableStateOf("") }
+    var overviewExpanded by rememberSaveable { mutableStateOf(false) }
     var privacyExpanded by rememberSaveable { mutableStateOf(false) }
     var retentionExpanded by rememberSaveable { mutableStateOf(false) }
     var backupExpanded by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = privacyExpanded || retentionExpanded || backupExpanded) {
+    BackHandler(enabled = overviewExpanded || privacyExpanded || retentionExpanded || backupExpanded) {
+        overviewExpanded = false
         privacyExpanded = false
         retentionExpanded = false
         backupExpanded = false
@@ -1400,6 +1527,7 @@ internal fun HistorySettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(palette.bgCanvas)
             .safeDrawingPadding()
             .imePadding()
             .padding(horizontal = 16.dp),
@@ -1463,6 +1591,22 @@ internal fun HistorySettingsScreen(
                         }
                     }
                 }
+            }
+
+            // Lightweight overview of local history records
+            val liveCount = state.sessions.count { it.kind == InterviewSessionKind.LIVE }
+            val mockCount = state.sessions.count { it.kind == InterviewSessionKind.MOCK }
+            SchemeBCollapsibleCard(
+                title = stringResource(R.string.history_settings_overview_title),
+                subtitle = stringResource(R.string.history_settings_overview_summary, state.sessions.size),
+                expanded = overviewExpanded,
+                onToggle = { overviewExpanded = !overviewExpanded },
+            ) {
+                Text(
+                    text = stringResource(R.string.history_settings_overview_body, liveCount, mockCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.inkSecondary,
+                )
             }
 
             // Recording & Transcript Timeline Authorization (HIS-03 & HIS-10)

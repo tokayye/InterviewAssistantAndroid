@@ -65,6 +65,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -300,6 +301,11 @@ internal fun InterviewScreen(
                 openUpdates()
             },
             onDismiss = { showSettings = false },
+            onOpenHistorySettings = {
+                showSettings = false
+                if (historyController != null) showHistorySettings = true
+            },
+            openSetup = openSetup,
         )
         return
     }
@@ -382,6 +388,7 @@ internal fun InterviewScreen(
                     onOpenOverlaySettings = openOverlaySettings,
                     embeddedControls = embeddedControls,
                     onBack = { prepareSubPage = null },
+                    onOpenLanguageAndLink = { prepareSubPage = "language_link" },
                 )
                 return
             }
@@ -483,36 +490,50 @@ internal fun InterviewScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Surface(
+                val opensHistoryPrivacy = page == "history" && historyController != null
+                Box(
                     modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(999.dp))
+                        .size(44.dp)
+                        .clip(CircleShape)
                         .clickable {
-                            settingsInitialTabName = ModelConfigDomainTab.TEXT.name
-                            showSettings = true
-                        },
-                    shape = RoundedCornerShape(999.dp),
-                    color = palette.surfaceCard,
-                    border = BorderStroke(1.dp, palette.borderHairline),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        SchemeBSettingsIcon(tint = palette.accentIris, size = 16.dp)
-                        Text(
-                            text = stringResource(if (updateReminder) R.string.nav_settings_update else R.string.nav_settings),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = palette.inkPrimary,
-                        )
-                        if (updateReminder) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .background(palette.semanticDanger, CircleShape),
-                            )
+                            if (opensHistoryPrivacy) {
+                                showHistorySettings = true
+                            } else {
+                                settingsInitialTabName = ModelConfigDomainTab.TEXT.name
+                                showSettings = true
+                            }
                         }
+                        .semantics {
+                            contentDescription = if (opensHistoryPrivacy) {
+                                "history_privacy_backup"
+                            } else {
+                                "settings"
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = palette.surfaceCard,
+                        border = BorderStroke(1.dp, palette.borderHairline),
+                        modifier = Modifier.size(38.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            if (opensHistoryPrivacy) {
+                                SchemeBShieldIcon(tint = palette.inkPrimary, size = 17.dp)
+                            } else {
+                                SchemeBSettingsIcon(tint = palette.inkPrimary, size = 17.dp)
+                            }
+                        }
+                    }
+                    if (updateReminder && !opensHistoryPrivacy) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 3.dp, end = 4.dp)
+                                .size(8.dp)
+                                .background(palette.semanticDanger, CircleShape),
+                        )
                     }
                 }
             }
@@ -531,72 +552,202 @@ internal fun InterviewScreen(
 
         when (page) {
             "prepare" -> {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    // Single Hero Start Card (01-home: only ONE primary start CTA)
-                    SchemeBCard {
-                        val speechRoute = selectedSpeechRouteMode(credentials)
-                        val speechReady = when (speechRoute) {
-                            SpeechRouteMode.LOCAL_ONLY -> offlineModelInstalled
-                            SpeechRouteMode.ONLINE_ONLY -> onlineAsrConfigurationError(credentials) == null
-                            SpeechRouteMode.SMART_HYBRID, SpeechRouteMode.DUAL_COMPARE ->
-                                offlineModelInstalled || onlineAsrConfigurationError(credentials) == null
-                        }
-                        val readyForAssist = captureSetupReady && speechReady
-                        when {
-                            session.autoAssist -> SchemeBStatusPill(
-                                label = stringResource(R.string.ui_b_home_live_active_badge),
-                                tone = SchemeBStatusTone.IRIS,
-                                icon = { c -> SchemeBWaveformIcon(c, 14.dp) },
-                            )
-                            readyForAssist -> SchemeBStatusPill(
-                                label = stringResource(R.string.ui_b_home_ready_badge),
-                                tone = SchemeBStatusTone.SUCCESS,
-                                icon = { c -> SchemeBCheckIcon(c, 14.dp) },
-                            )
-                            else -> SchemeBStatusPill(
-                                label = stringResource(R.string.ui_b_home_setup_needed_badge),
-                                tone = SchemeBStatusTone.WARNING,
-                                icon = { c -> SchemeBAlertTriangleIcon(c, 14.dp) },
-                            )
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(
-                                text = stringResource(R.string.ui_b_home_live_title),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.inkPrimary,
-                            )
-                            Text(
-                                text = stringResource(R.string.ui_b_home_live_meta, activeModelLabel, activeLangLabel),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.inkSecondary,
-                            )
-                            Text(
-                                text = audioStatus,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.inkMuted,
-                            )
-                        }
-
-                        SchemeBPrimaryButton(
-                            text = stringResource(
-                                when {
-                                    session.autoAssist -> R.string.action_view_live_assist
-                                    assistStarting -> R.string.action_starting_assist
-                                    else -> R.string.action_start_assist
-                                },
-                            ),
-                            enabled = !assistStarting,
-                            leadingIcon = { c -> SchemeBWaveformIcon(c, 18.dp) },
-                            onClick = { if (session.autoAssist) page = "live" else beginAssist() },
+                val speechRoute = selectedSpeechRouteMode(credentials)
+                val speechReady = when (speechRoute) {
+                    SpeechRouteMode.LOCAL_ONLY -> offlineModelInstalled
+                    SpeechRouteMode.ONLINE_ONLY -> onlineAsrConfigurationError(credentials) == null
+                    SpeechRouteMode.SMART_HYBRID, SpeechRouteMode.DUAL_COMPARE ->
+                        offlineModelInstalled || onlineAsrConfigurationError(credentials) == null
+                }
+                val readyForAssist = captureSetupReady && speechReady
+                val missingSteps = listOf(
+                    captureSetupReady,
+                    speechReady,
+                    credentials.let { c ->
+                        selectedTextProvider(c) != null || c.deepSeekKey.isNotBlank() || c.providers.any { it.apiKey.isNotBlank() }
+                    },
+                ).count { !it }.coerceAtLeast(if (readyForAssist) 0 else 1)
+                val selectedResumeName = session.resumes.firstOrNull { it.id == session.selectedResumeId }?.name
+                val materialsSummary = when {
+                    !selectedResumeName.isNullOrBlank() -> selectedResumeName
+                    session.jd.isNotBlank() || projects.documents.isNotEmpty() ->
+                        stringResource(R.string.prep_chip_materials_jd_ready)
+                    else -> stringResource(R.string.prep_chip_value_unset)
+                }
+                val knowledgeSummary = if (localKnowledgeController != null) {
+                    val knowledgeState by localKnowledgeController.state.collectAsState()
+                    if (knowledgeState.libraries.isEmpty()) {
+                        stringResource(R.string.prep_chip_value_unset)
+                    } else {
+                        stringResource(
+                            R.string.prep_chip_knowledge_count,
+                            knowledgeState.selectedActiveLibraryCount,
+                            knowledgeState.totalDocumentCount,
                         )
+                    }
+                } else if (vocabularyController != null) {
+                    val vocabState by vocabularyController.state.collectAsState()
+                    if (vocabState.pendingCandidateCount > 0) {
+                        stringResource(R.string.tech_vocab_nav_summary_pending, vocabState.pendingCandidateCount)
+                    } else {
+                        stringResource(R.string.tech_vocab_nav_summary)
+                    }
+                } else {
+                    stringResource(R.string.prep_chip_value_unset)
+                }
+                val captureSummary = if (captureSetupReady) {
+                    stringResource(R.string.prep_chip_capture_ready_fmt, activeLangLabel)
+                } else {
+                    stringResource(R.string.prep_chip_capture_unset_fmt, activeLangLabel)
+                }
+                val openKnowledgeOrVocabulary = {
+                    when {
+                        localKnowledgeController != null -> prepareSubPage = "knowledge"
+                        vocabularyController != null -> prepareSubPage = "vocabulary"
+                        else -> Unit
+                    }
+                }
+
+                Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        // 1. Minimal status eyebrow (no bulky white hero card)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 2.dp, bottom = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .background(
+                                        if (readyForAssist) palette.semanticSuccess else palette.semanticWarning,
+                                        CircleShape,
+                                    ),
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = when {
+                                        session.autoAssist -> stringResource(R.string.ui_b_home_live_active_badge)
+                                        readyForAssist -> stringResource(R.string.prep_status_ready_title)
+                                        missingSteps <= 1 -> stringResource(R.string.prep_status_need_one)
+                                        else -> stringResource(R.string.prep_status_need_many, missingSteps)
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.inkPrimary,
+                                )
+                                Text(
+                                    text = if (readyForAssist) {
+                                        stringResource(R.string.prep_status_ready_sub)
+                                    } else {
+                                        stringResource(R.string.prep_status_need_sub)
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.inkSecondary,
+                                )
+                            }
+                        }
+
+                        // 2. Three configuration chips (direct access to detail subpages)
+                        Text(
+                            text = stringResource(R.string.prep_config_section_title),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.inkMuted,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            SchemeBPrepChip(
+                                title = stringResource(R.string.prep_chip_materials),
+                                value = materialsSummary,
+                                ready = !selectedResumeName.isNullOrBlank() || session.jd.isNotBlank() || projects.documents.isNotEmpty(),
+                                onClick = { prepareSubPage = "materials" },
+                                modifier = Modifier.weight(1f),
+                            )
+                            SchemeBPrepChip(
+                                title = stringResource(R.string.prep_chip_knowledge),
+                                value = knowledgeSummary,
+                                ready = localKnowledgeController != null || vocabularyController != null,
+                                onClick = openKnowledgeOrVocabulary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            SchemeBPrepChip(
+                                title = stringResource(R.string.prep_chip_capture),
+                                value = captureSummary,
+                                ready = captureSetupReady && speechReady,
+                                onClick = { prepareSubPage = "capture" },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+
+                        // 3. 2x2 colorful tool grid
+                        Text(
+                            text = stringResource(R.string.prep_tools_section_title),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.inkMuted,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            SchemeBPrepToolTile(
+                                title = stringResource(R.string.mock_interview_title),
+                                subtitle = stringResource(R.string.prep_tool_mock_subtitle),
+                                iconBg = palette.accentIrisSoft,
+                                iconTint = palette.accentIris,
+                                icon = { tint -> SchemeBMicIcon(tint = tint, size = 17.dp) },
+                                onClick = openMockInterview,
+                                modifier = Modifier.weight(1f),
+                            )
+                            val purple = livePaper.purple
+                            val purpleSoft = livePaper.purpleSoft
+                            SchemeBPrepToolTile(
+                                title = stringResource(R.string.screenshot_qa_entry_title),
+                                subtitle = stringResource(R.string.prep_tool_screenshot_subtitle),
+                                iconBg = purpleSoft,
+                                iconTint = purple,
+                                icon = { tint -> SchemeBImageIcon(tint = tint, size = 17.dp) },
+                                onClick = openScreenshotQa,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            SchemeBPrepToolTile(
+                                title = stringResource(R.string.job_analysis_entry_title),
+                                subtitle = stringResource(R.string.prep_tool_job_subtitle),
+                                iconBg = livePaper.successSoft,
+                                iconTint = palette.semanticSuccess,
+                                icon = { tint -> SchemeBDocumentIcon(tint = tint, size = 17.dp) },
+                                onClick = openJobAnalysis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            SchemeBPrepToolTile(
+                                title = stringResource(R.string.study_book_entry_title),
+                                subtitle = stringResource(R.string.prep_tool_study_subtitle),
+                                iconBg = palette.semanticDangerBg,
+                                iconTint = palette.semanticDanger,
+                                icon = { tint -> SchemeBBookmarkIcon(tint = tint, size = 17.dp) },
+                                onClick = openStudyBook,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
 
                         if (assistStartError.isNotBlank()) {
                             Text(
@@ -606,309 +757,86 @@ internal fun InterviewScreen(
                                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                             )
                         }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center,
-                        ) {
-                            TextButton(
-                                onClick = {
-                                    interview.preview()
-                                    page = "live"
-                                },
-                                modifier = Modifier.heightIn(min = 48.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.ui_b_home_offline_preview_link),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = palette.accentIris,
-                                )
-                            }
+                        if (session.notice.isNotBlank()) {
+                            NoticeSurface(runtimeMessage(session.notice))
                         }
+                        Spacer(modifier = Modifier.height(4.dp))
                     }
 
-                    // Standalone Mock Interview Entry Card
+                    // 4. Fixed bottom floating single-hand island (54dp)
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .clickable(onClick = openMockInterview),
-                        shape = RoundedCornerShape(18.dp),
+                            .padding(top = 6.dp, bottom = 4.dp)
+                            .height(54.dp),
+                        shape = RoundedCornerShape(27.dp),
                         color = palette.surfaceCard,
-                        border = BorderStroke(1.dp, palette.borderHairline),
+                        border = BorderStroke(1.dp, palette.borderHairline.copy(alpha = 0.6f)),
+                        shadowElevation = 10.dp,
                     ) {
                         Row(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 68.dp)
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                .fillMaxSize()
+                                .padding(5.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = palette.accentIrisSoft,
-                                border = BorderStroke(1.dp, palette.accentIrisBorder),
-                                modifier = Modifier.size(42.dp),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    SchemeBPracticeIcon(tint = palette.accentIris, size = 20.dp)
-                                }
-                            }
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.mock_interview_title),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.inkPrimary,
-                                )
-                                Text(
-                                    text = stringResource(R.string.ui_b_home_mock_subtitle),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = palette.inkSecondary,
-                                )
-                            }
-                            SchemeBChevronRightIcon(tint = palette.accentIris, size = 20.dp)
-                        }
-                    }
-
-                    // Screenshot Q&A Entry Card
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .clickable(onClick = openScreenshotQa),
-                        shape = RoundedCornerShape(18.dp),
-                        color = palette.surfaceCard,
-                        border = BorderStroke(1.dp, palette.borderHairline),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 68.dp)
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = palette.accentIrisSoft,
-                                border = BorderStroke(1.dp, palette.accentIrisBorder),
-                                modifier = Modifier.size(42.dp),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    SchemeBPracticeIcon(tint = palette.accentIris, size = 20.dp)
-                                }
-                            }
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.screenshot_qa_entry_title),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.inkPrimary,
-                                )
-                                Text(
-                                    text = stringResource(R.string.screenshot_qa_entry_subtitle),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = palette.inkSecondary,
-                                )
-                            }
-                            SchemeBChevronRightIcon(tint = palette.accentIris, size = 20.dp)
-                        }
-                    }
-
-                    // Job Analysis Entry Card
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .clickable(onClick = openJobAnalysis),
-                        shape = RoundedCornerShape(18.dp),
-                        color = palette.surfaceCard,
-                        border = BorderStroke(1.dp, palette.borderHairline),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 68.dp)
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = palette.accentIrisSoft,
-                                border = BorderStroke(1.dp, palette.accentIrisBorder),
-                                modifier = Modifier.size(42.dp),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    SchemeBPracticeIcon(tint = palette.accentIris, size = 20.dp)
-                                }
-                            }
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.job_analysis_entry_title),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.inkPrimary,
-                                )
-                                Text(
-                                    text = stringResource(R.string.job_analysis_entry_subtitle),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = palette.inkSecondary,
-                                )
-                            }
-                            SchemeBChevronRightIcon(tint = palette.accentIris, size = 20.dp)
-                        }
-                    }
-
-                    // Wrong-Question Book Entry Card
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .clickable(onClick = openStudyBook),
-                        shape = RoundedCornerShape(18.dp),
-                        color = palette.surfaceCard,
-                        border = BorderStroke(1.dp, palette.borderHairline),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 68.dp)
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = palette.accentIrisSoft,
-                                border = BorderStroke(1.dp, palette.accentIrisBorder),
-                                modifier = Modifier.size(42.dp),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    SchemeBPracticeIcon(tint = palette.accentIris, size = 20.dp)
-                                }
-                            }
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.study_book_entry_title),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.inkPrimary,
-                                )
-                                Text(
-                                    text = stringResource(R.string.study_book_entry_subtitle),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = palette.inkSecondary,
-                                )
-                            }
-                            SchemeBChevronRightIcon(tint = palette.accentIris, size = 20.dp)
-                        }
-                    }
-
-                    // Converged 4 Secondary Navigation Entries
-                    val selectedResumeName = session.resumes.firstOrNull { it.id == session.selectedResumeId }?.name
-                    val materialsSubtitle = if (selectedResumeName != null) {
-                        stringResource(R.string.ui_b_nav_materials_summary, selectedResumeName)
-                    } else if (session.jd.isNotBlank() || projects.documents.isNotEmpty()) {
-                        stringResource(R.string.ui_b_nav_materials_summary, stringResource(R.string.ui_b_materials_jd_card_title))
-                    } else {
-                        stringResource(R.string.ui_b_nav_materials_empty)
-                    }
-
-                    SchemeBCard(title = stringResource(R.string.ui_b_home_group_prepare)) {
-                        SchemeBNavigationRow(
-                            title = stringResource(R.string.ui_b_nav_materials_title),
-                            subtitle = materialsSubtitle,
-                            onClick = { prepareSubPage = "materials" },
-                            showDividerBelow = true,
-                        )
-                        SchemeBNavigationRow(
-                            title = stringResource(R.string.ui_b_nav_capture_title),
-                            subtitle = if (phoneSource == "EMBEDDED_ADB") {
-                                stringResource(R.string.ui_b_nav_capture_adb_hint)
-                            } else {
-                                runtimeMessage(shizukuStatus())
-                            },
-                            onClick = { prepareSubPage = "capture" },
-                            showDividerBelow = true,
-                        )
-                        SchemeBNavigationRow(
-                            title = stringResource(R.string.ui_b_nav_language_title),
-                            subtitle = stringResource(R.string.ui_b_nav_language_summary, activeLangLabel),
-                            onClick = { prepareSubPage = "language_link" },
-                            showDividerBelow = true,
-                        )
-                        if (localKnowledgeController != null) {
-                            val knowledgeState by localKnowledgeController.state.collectAsState()
-                            SchemeBNavigationRow(
-                                title = stringResource(R.string.local_kb_nav_title),
-                                subtitle = if (knowledgeState.libraries.isEmpty()) {
-                                    stringResource(R.string.local_kb_nav_summary_empty)
-                                } else {
-                                    stringResource(
-                                        R.string.local_kb_nav_summary,
-                                        knowledgeState.selectedActiveLibraryCount,
-                                        knowledgeState.totalDocumentCount,
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .background(
+                                        if (assistStarting) palette.accentIris.copy(alpha = 0.65f)
+                                        else palette.accentIris,
                                     )
-                                },
-                                onClick = { prepareSubPage = "knowledge" },
-                                showDividerBelow = true,
-                            )
+                                    .clickable(enabled = !assistStarting) {
+                                        if (session.autoAssist) page = "live" else beginAssist()
+                                    }
+                                    .semantics { role = Role.Button },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                            ) {
+                                SchemeBPlayIcon(tint = Color.White, size = 15.dp)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(
+                                        when {
+                                            session.autoAssist -> R.string.action_view_live_assist
+                                            assistStarting -> R.string.action_starting_assist
+                                            else -> R.string.action_start_assist
+                                        },
+                                    ),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .background(palette.surfaceSubtle)
+                                    .clickable {
+                                        interview.preview()
+                                        page = "live"
+                                    }
+                                    .padding(horizontal = 14.dp)
+                                    .semantics { role = Role.Button },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.prep_dock_trial),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.inkSecondary,
+                                    maxLines = 1,
+                                )
+                            }
                         }
-                        if (vocabularyController != null) {
-                            val vocabState by vocabularyController.state.collectAsState()
-                            SchemeBNavigationRow(
-                                title = stringResource(R.string.tech_vocab_nav_title),
-                                subtitle = if (vocabState.pendingCandidateCount > 0) {
-                                    stringResource(R.string.tech_vocab_nav_summary_pending, vocabState.pendingCandidateCount)
-                                } else {
-                                    stringResource(R.string.tech_vocab_nav_summary)
-                                },
-                                onClick = { prepareSubPage = "vocabulary" },
-                                showDividerBelow = true,
-                            )
-                        }
-                        SchemeBNavigationRow(
-                            title = stringResource(R.string.ui_b_nav_models_title),
-                            subtitle = stringResource(R.string.ui_b_nav_models_summary, activeModelLabel, asrModeLabel),
-                            onClick = {
-                                settingsInitialTabName = ModelConfigDomainTab.TEXT.name
-                                showSettings = true
-                            },
-                        )
                     }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        TextButton(onClick = openSetup, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text(
-                                text = stringResource(R.string.action_setup_guide),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = palette.inkSecondary,
-                            )
-                        }
-                    }
-
-                    if (session.notice.isNotBlank()) {
-                        NoticeSurface(runtimeMessage(session.notice))
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
                 }
             }
 
@@ -981,6 +909,123 @@ internal fun InterviewScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SchemeBPrepChip(
+    title: String,
+    value: String,
+    ready: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = schemeBColors()
+    val shape = RoundedCornerShape(14.dp)
+    val bg = if (ready) palette.surfaceCard else Color(0xFFFFFBEB)
+    val borderColor = if (ready) palette.borderHairline else palette.semanticWarningBorder
+    Surface(
+        modifier = modifier
+            .heightIn(min = 68.dp)
+            .clip(shape)
+            .clickable(onClick = onClick),
+        shape = shape,
+        color = bg,
+        border = BorderStroke(1.dp, borderColor),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(14.dp)
+                        .background(
+                            if (ready) palette.semanticSuccess else palette.semanticWarning,
+                            CircleShape,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (ready) {
+                        SchemeBCheckIcon(tint = Color.White, size = 9.dp)
+                    } else {
+                        SchemeBAlertTriangleIcon(tint = Color.White, size = 9.dp)
+                    }
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = palette.inkPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp),
+                color = palette.inkSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SchemeBPrepToolTile(
+    title: String,
+    subtitle: String,
+    iconBg: Color,
+    iconTint: Color,
+    icon: @Composable (Color) -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = schemeBColors()
+    val shape = RoundedCornerShape(15.dp)
+    Surface(
+        modifier = modifier
+            .heightIn(min = 94.dp)
+            .clip(shape)
+            .clickable(onClick = onClick),
+        shape = shape,
+        color = palette.surfaceCard,
+        border = BorderStroke(1.dp, palette.borderHairline),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(iconBg),
+                contentAlignment = Alignment.Center,
+            ) {
+                icon(iconTint)
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp),
+                fontWeight = FontWeight.Bold,
+                color = palette.inkPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                color = palette.inkSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

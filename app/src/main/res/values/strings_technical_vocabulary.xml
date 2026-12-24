@@ -189,7 +189,7 @@
     <string name="asr_calibration_entry_button">Personal read-aloud calibration (local ASR)</string>
     <string name="asr_calibration_title">Personal Read-Aloud Calibration</string>
     <string name="asr_calibration_privacy_title">Local-only · Not model training</string>
-    <string name="asr_calibration_privacy_body">Reuses your local offline SenseVoice model only (no network or paid API). Transient mic audio is wiped immediately in memory and never saved. This is NOT acoustic model training or fine-tuning—it only extracts confirmed context-gated aliases into your editable/deletable local vocabulary and cannot guarantee accuracy for other speakers. Calibration never triggers answers or shares voiceprint data.</string>
+    <string name="asr_calibration_privacy_body">Reuses your local offline SenseVoice model only (no network or paid API). Temporary audio is cleared from memory right away and never saved. This is NOT acoustic model training or fine-tuning—it only adds confirmed context mappings to your editable, deletable local vocabulary and cannot guarantee accuracy for other speakers. Calibration never triggers answers or shares voiceprint data.</string>
     <string name="asr_calibration_prompt_card_title">Single-take read-aloud prompt</string>
     <string name="asr_calibration_prompt_card_subtitle">Choose a short technical prompt and read it once at your normal pace. Only reliable differences anchored by Chinese context are extracted.</string>
     <string name="asr_calibration_preset_db">Database &amp; SQL</string>

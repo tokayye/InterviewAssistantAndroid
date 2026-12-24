@@ -7,9 +7,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -20,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -52,9 +56,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.net.URI
 import java.util.UUID
 import kotlinx.coroutines.CoroutineStart
@@ -84,14 +90,18 @@ internal fun SchemeBModelConfigScreen(
     changeUiLanguage: (AppLanguage) -> Unit = {},
     openUpdates: () -> Unit,
     onDismiss: () -> Unit,
+    onOpenHistorySettings: () -> Unit = {},
+    openSetup: () -> Unit = {},
 ) {
-    BackHandler(onBack = onDismiss)
     val palette = schemeBColors()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val modelStore = remember(context) { OfflineAsrModelStore.get(context) }
     val offlineModel by modelStore.state.collectAsState()
     val session by interview.state.collectAsState()
+    var showHub by rememberSaveable(initialTab) { mutableStateOf(initialTab == ModelConfigDomainTab.TEXT) }
+    var hubGeneralExpanded by rememberSaveable { mutableStateOf(false) }
+    var hubAdvancedExpanded by rememberSaveable { mutableStateOf(false) }
 
     var activeTabName by rememberSaveable(initialTab) { mutableStateOf(initialTab.name) }
     val activeTab = runCatching { ModelConfigDomainTab.valueOf(activeTabName) }.getOrDefault(ModelConfigDomainTab.TEXT)
@@ -114,6 +124,18 @@ internal fun SchemeBModelConfigScreen(
     var fallbackEditorOpen by remember { mutableStateOf(false) }
     var lanResults by remember { mutableStateOf<Map<String, LanCheckResult>>(emptyMap()) }
     var lanBusyProvider by remember { mutableStateOf<String?>(null) }
+    BackHandler {
+        when {
+            !showHub -> {
+                showHub = true
+            }
+            hubGeneralExpanded || hubAdvancedExpanded -> {
+                hubGeneralExpanded = false
+                hubAdvancedExpanded = false
+            }
+            else -> onDismiss()
+        }
+    }
     BackHandler(
         enabled = textCredentialsExpanded || visionDeclarationExpanded ||
             speechPrivacyExpanded || generalSettingsExpanded,
@@ -224,6 +246,336 @@ internal fun SchemeBModelConfigScreen(
         modifier = Modifier.fillMaxSize(),
         color = palette.bgCanvas,
     ) {
+        if (showHub) {
+            val currentLanguageLabel = stringResource(
+                when (uiLanguage) {
+                    AppLanguage.SYSTEM -> R.string.ui_language_system
+                    AppLanguage.ZH_CN -> R.string.ui_language_zh_cn
+                    AppLanguage.EN -> R.string.ui_language_en
+                },
+            )
+            val speechRouteLabel = when (selectedSpeechRouteMode(credentials)) {
+                SpeechRouteMode.LOCAL_ONLY -> stringResource(R.string.asr_option_local)
+                SpeechRouteMode.SMART_HYBRID -> stringResource(R.string.speech_route_smart)
+                SpeechRouteMode.DUAL_COMPARE -> stringResource(R.string.speech_route_dual)
+                SpeechRouteMode.ONLINE_ONLY -> when (onlineSpeechProviderId(credentials)) {
+                    DOUBAO_ASR_ID -> stringResource(R.string.asr_option_doubao)
+                    QWEN_ASR_ID -> stringResource(R.string.asr_option_qwen)
+                    FUN_ASR_ID -> stringResource(R.string.asr_option_fun)
+                    TENCENT_ASR_ID -> stringResource(R.string.asr_option_tencent)
+                    else -> "DeepSeek ASR"
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .safeDrawingPadding()
+                    .imePadding()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                SchemeBSubPageTopBar(
+                    title = stringResource(R.string.settings_hub_title),
+                    backLabel = stringResource(R.string.mock_interview_action_back),
+                    onBack = onDismiss,
+                    trailing = {
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { openUpdates() },
+                            shape = RoundedCornerShape(999.dp),
+                            color = palette.surfaceCard,
+                            border = BorderStroke(1.dp, palette.borderHairline),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_hub_version_pill),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.inkSecondary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
+                        }
+                    },
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    // Core services group
+                    SchemeBHubSectionLabel(stringResource(R.string.settings_hub_core_section))
+                    SchemeBHubGroup {
+                        SchemeBHubRow(
+                            title = stringResource(R.string.settings_hub_ai_row_title),
+                            summary = if (activeConfigured) {
+                                stringResource(R.string.settings_hub_ai_row_summary_on, activeProviderName)
+                            } else {
+                                stringResource(R.string.settings_hub_ai_row_summary_off)
+                            },
+                            onClick = {
+                                activeTabName = ModelConfigDomainTab.TEXT.name
+                                searchQuery = ""
+                                error = ""
+                                savedNotice = ""
+                                hubGeneralExpanded = false
+                                hubAdvancedExpanded = false
+                                showHub = false
+                            },
+                            trailing = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .background(
+                                                if (activeConfigured) palette.semanticSuccess else palette.semanticWarning,
+                                                androidx.compose.foundation.shape.CircleShape,
+                                            ),
+                                    )
+                                    SchemeBChevronRightIcon(tint = palette.inkMuted, size = 18.dp)
+                                }
+                            },
+                            showDividerAfter = true,
+                        )
+                        SchemeBHubRow(
+                            title = stringResource(R.string.settings_hub_voice_row_title),
+                            summary = stringResource(
+                                R.string.settings_hub_voice_row_summary,
+                                speechRouteLabel,
+                                stringResource(R.string.settings_hub_voice_capture_ready),
+                                currentLanguageLabel,
+                            ),
+                            onClick = {
+                                activeTabName = ModelConfigDomainTab.ASR.name
+                                searchQuery = ""
+                                error = ""
+                                savedNotice = ""
+                                hubGeneralExpanded = false
+                                hubAdvancedExpanded = false
+                                showHub = false
+                            },
+                        )
+                    }
+
+                    // Data & preferences group
+                    SchemeBHubSectionLabel(stringResource(R.string.settings_hub_data_section))
+                    SchemeBHubGroup {
+                        SchemeBHubRow(
+                            title = stringResource(R.string.settings_hub_history_row_title),
+                            summary = stringResource(R.string.settings_hub_history_row_summary),
+                            onClick = onOpenHistorySettings,
+                            showDividerAfter = true,
+                        )
+                        SchemeBHubRow(
+                            title = stringResource(R.string.settings_hub_general_row_title),
+                            summary = stringResource(R.string.settings_hub_general_row_summary_fmt, currentLanguageLabel),
+                            onClick = {
+                                hubAdvancedExpanded = false
+                                hubGeneralExpanded = !hubGeneralExpanded
+                            },
+                            trailing = {
+                                SchemeBChevronDownIcon(
+                                    tint = palette.inkMuted,
+                                    size = 18.dp,
+                                    expanded = hubGeneralExpanded,
+                                )
+                            },
+                            showDividerAfter = hubGeneralExpanded,
+                        )
+                        if (hubGeneralExpanded) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_hub_language_label),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.inkMuted,
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    listOf(
+                                        AppLanguage.SYSTEM to stringResource(R.string.ui_language_system),
+                                        AppLanguage.ZH_CN to stringResource(R.string.ui_language_zh_cn),
+                                        AppLanguage.EN to stringResource(R.string.ui_language_en),
+                                    ).forEach { (option, label) ->
+                                        FilterChip(
+                                            selected = uiLanguage == option,
+                                            onClick = { changeUiLanguage(option) },
+                                            label = { Text(label) },
+                                            modifier = Modifier.heightIn(min = 44.dp),
+                                        )
+                                    }
+                                }
+                                SchemeBSecondaryButton(
+                                    text = stringResource(R.string.settings_hub_setup_action),
+                                    irisTint = true,
+                                    onClick = {
+                                        onDismiss()
+                                        openSetup()
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+
+                    // Advanced group (collapsed by default)
+                    SchemeBHubSectionLabel(stringResource(R.string.settings_hub_advanced_section))
+                    SchemeBHubGroup {
+                        SchemeBHubRow(
+                            title = stringResource(R.string.settings_hub_advanced_row_title),
+                            summary = stringResource(R.string.settings_hub_advanced_row_summary),
+                            onClick = {
+                                hubGeneralExpanded = false
+                                hubAdvancedExpanded = !hubAdvancedExpanded
+                            },
+                            trailing = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(
+                                            if (hubAdvancedExpanded) R.string.settings_hub_advanced_collapse
+                                            else R.string.settings_hub_advanced_expand,
+                                        ),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = palette.accentIris,
+                                    )
+                                    SchemeBChevronDownIcon(
+                                        tint = palette.accentIris,
+                                        size = 16.dp,
+                                        expanded = hubAdvancedExpanded,
+                                    )
+                                }
+                            },
+                            showDividerAfter = hubAdvancedExpanded,
+                        )
+                        if (hubAdvancedExpanded) {
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                color = androidx.compose.ui.graphics.Color(0xFFF5F3EE),
+                                border = BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0xFFD6D3CC)),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = 4.dp),
+                                ) {
+                                    val configuredSceneCount = AnswerScene.configurable.count { scene ->
+                                        sceneModelConfig(credentials, scene)?.let { config ->
+                                            config.providerId.isNotBlank() || config.model.isNotBlank()
+                                        } == true
+                                    }
+                                    val fallbackOn = credentials.fallbackEnabled &&
+                                        fallbackTextProvider(credentials.copy(fallbackEnabled = true)) != null
+                                    val lanEndpointCount = credentials.providers.count { it.lanExplicitApproval }
+                                    val usage = session.sessionUsage
+                                    listOf(
+                                        Triple(
+                                            R.string.settings_hub_adv_scene_models,
+                                            stringResource(R.string.settings_hub_adv_open),
+                                            "scene",
+                                        ),
+                                        Triple(
+                                            R.string.settings_hub_adv_fallback,
+                                            stringResource(R.string.settings_hub_adv_open),
+                                            "fallback",
+                                        ),
+                                        Triple(
+                                            R.string.settings_hub_adv_lan,
+                                            stringResource(R.string.settings_hub_adv_open),
+                                            "lan",
+                                        ),
+                                        Triple(
+                                            R.string.settings_hub_adv_usage,
+                                            stringResource(R.string.settings_hub_adv_open),
+                                            "usage",
+                                        ),
+                                    ).forEachIndexed { index, (labelKey, actionLabel, target) ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable {
+                                                    activeTabName = ModelConfigDomainTab.TEXT.name
+                                                    searchQuery = ""
+                                                    error = ""
+                                                    savedNotice = ""
+                                                    sceneModelsExpanded = target == "scene"
+                                                    fallbackExpanded = target == "fallback"
+                                                    lanEndpointsExpanded = target == "lan"
+                                                    usageExpanded = target == "usage"
+                                                    hubGeneralExpanded = false
+                                                    hubAdvancedExpanded = false
+                                                    showHub = false
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Text(
+                                                text = "\u2022 " + stringResource(labelKey),
+                                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                                color = palette.inkSecondary,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            if (target == "scene" || target == "lan") {
+                                                Text(
+                                                    text = if (target == "scene") {
+                                                        stringResource(R.string.settings_hub_adv_scene_count, configuredSceneCount)
+                                                    } else {
+                                                        stringResource(R.string.settings_hub_adv_lan_count, lanEndpointCount)
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                                    color = palette.inkMuted,
+                                                )
+                                            } else if (target == "fallback") {
+                                                Text(
+                                                    text = stringResource(
+                                                        if (fallbackOn) R.string.settings_hub_adv_on
+                                                        else R.string.settings_hub_adv_off,
+                                                    ),
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                                    color = if (fallbackOn) palette.semanticSuccess else palette.inkMuted,
+                                                )
+                                            } else {
+                                                Text(
+                                                    text = stringResource(
+                                                        if (usage.hasData) R.string.settings_hub_adv_usage_count
+                                                        else R.string.settings_hub_adv_off,
+                                                        usage.totalTokens,
+                                                    ),
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                                    color = palette.inkMuted,
+                                                )
+                                            }
+                                            SchemeBChevronRightIcon(tint = palette.inkMuted, size = 14.dp)
+                                        }
+                                        if (index < 3) {
+                                            HorizontalDivider(color = palette.borderHairline)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+            }
+        } else {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -239,10 +591,10 @@ internal fun SchemeBModelConfigScreen(
             }
             SchemeBSubPageTopBar(
                 title = "${stringResource(R.string.ui_b_model_config_title)} · $pageSubtitle",
-                backLabel = stringResource(R.string.mock_interview_action_back),
+                backLabel = stringResource(R.string.settings_hub_back_to_hub),
                 onBack = {
                     refreshJob?.cancel()
-                    onDismiss()
+                    showHub = true
                 },
             )
 
@@ -1685,6 +2037,7 @@ internal fun SchemeBModelConfigScreen(
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
+        }
     }
 
     sceneEditorScene?.let { sceneWire ->
@@ -1832,6 +2185,79 @@ internal fun SchemeBModelConfigScreen(
                 editSpeechProvider = false
             },
         )
+    }
+}
+
+@Composable
+private fun SchemeBHubSectionLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Bold,
+        color = schemeBColors().inkMuted,
+        modifier = Modifier.padding(start = 2.dp, top = 2.dp),
+    )
+}
+
+@Composable
+private fun SchemeBHubGroup(content: @Composable ColumnScope.() -> Unit) {
+    val palette = schemeBColors()
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(15.dp),
+        color = palette.surfaceCard,
+        border = BorderStroke(1.dp, palette.borderHairline),
+    ) {
+        Column(content = content)
+    }
+}
+
+@Composable
+private fun SchemeBHubRow(
+    title: String,
+    summary: String,
+    onClick: () -> Unit,
+    trailing: @Composable () -> Unit = {
+        SchemeBChevronRightIcon(tint = schemeBColors().inkMuted, size = 18.dp)
+    },
+    showDividerAfter: Boolean = false,
+) {
+    val palette = schemeBColors()
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = palette.inkPrimary,
+                )
+                Text(
+                    text = summary,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                    color = palette.inkSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            trailing()
+        }
+        if (showDividerAfter) {
+            HorizontalDivider(
+                color = palette.borderHairline,
+                modifier = Modifier.padding(horizontal = 14.dp),
+            )
+        }
     }
 }
 
