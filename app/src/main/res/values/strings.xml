@@ -687,6 +687,34 @@
     <string name="ui_b_live_compact_state_overlay_on">On</string>
     <string name="ui_b_live_compact_state_overlay_off">Off</string>
     <string name="ui_b_live_error_preserved_hint">Partial text and transcript are preserved on error.</string>
+    <!-- v0.1.0 borderless paper live page + smart dock -->
+    <string name="ui_b_live_status_listening">Listening</string>
+    <string name="ui_b_live_status_no_peer_signal">No sound yet</string>
+    <string name="ui_b_live_status_paused">Paused</string>
+    <string name="ui_b_live_status_generating">Generating</string>
+    <string name="ui_b_live_drawer_toggle_desc">Expand or collapse live status details</string>
+    <string name="ui_b_live_drawer_knowledge">Session knowledge base</string>
+    <string name="ui_b_live_drawer_knowledge_off">No local knowledge base enabled</string>
+    <string name="ui_b_live_drawer_audio_route">Audio route status</string>
+    <string name="ui_b_live_drawer_local_mic">Local mic trigger</string>
+    <string name="ui_b_live_drawer_local_mic_avoid">Automatically yields during calls so the other party does not hear you; use Answer now</string>
+    <string name="ui_b_live_overlay_capsule_off">Overlay</string>
+    <string name="ui_b_live_overlay_capsule_on">Overlay on</string>
+    <string name="ui_b_live_more_menu_desc">More actions</string>
+    <string name="ui_b_live_more_bilingual_enable">Turn bilingual reference on</string>
+    <string name="ui_b_live_more_bilingual_disable">Turn bilingual reference off</string>
+    <string name="ui_b_live_more_offline_preview">Offline preview answer</string>
+    <string name="ui_b_live_more_service_settings">Service &amp; model settings</string>
+    <string name="ui_b_live_question_kicker">Current question</string>
+    <string name="ui_b_live_answer_kicker">Spoken outline</string>
+    <string name="ui_b_live_answer_show_full">See full</string>
+    <string name="ui_b_live_answer_collapse_full">Collapse</string>
+    <string name="ui_b_live_waiting_question">Waiting for the next question</string>
+    <string name="ui_b_live_primary_answer_now">Answer now</string>
+    <string name="ui_b_live_primary_stop_generating_short">Stop</string>
+    <string name="ui_b_live_action_manual_question">Enter question manually</string>
+    <string name="ui_b_live_manual_dialog_title">Enter a question</string>
+    <string name="ui_b_live_manual_dialog_placeholder">Type the interviewer question</string>
 
     <string name="ui_b_diag_page_title">Permissions · ADB · Model</string>
     <string name="ui_b_diag_permissions_title">1. System Permissions (Manual approval required)</string>

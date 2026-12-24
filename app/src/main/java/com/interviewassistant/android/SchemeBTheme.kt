@@ -116,6 +116,72 @@ internal val SchemeBDarkPalette = SchemeBColorPalette(
 internal val LocalSchemeBColors = staticCompositionLocalOf { SchemeBLightPalette }
 
 /**
+ * Borderless warm-white paper palette for the v0.1.0 live reading canvas.
+ * Light tokens mirror the approved editorial-paper direction; dark tokens stay readable.
+ */
+@Immutable
+internal data class LivePaperColors(
+    val paper: Color,
+    val surface: Color,
+    val subtle: Color,
+    val ink: Color,
+    val inkSecondary: Color,
+    val inkMuted: Color,
+    val hairline: Color,
+    val blue: Color,
+    val blueSoft: Color,
+    val amber: Color,
+    val amberSoft: Color,
+    val danger: Color,
+    val dangerSoft: Color,
+    val success: Color,
+    val neutralDot: Color,
+    val isDark: Boolean,
+)
+
+internal val LivePaperLight = LivePaperColors(
+    paper = Color(0xFFFAF9F6),
+    surface = Color(0xFFFFFFFF),
+    subtle = Color(0xFFF2F0EB),
+    ink = Color(0xFF141413),
+    inkSecondary = Color(0xFF57534E),
+    inkMuted = Color(0xFF78716C),
+    hairline = Color(0xFFE7E5E0),
+    blue = Color(0xFF2563EB),
+    blueSoft = Color(0xFFEFF6FF),
+    amber = Color(0xFFF59E0B),
+    amberSoft = Color(0xFFFFFBEB),
+    danger = Color(0xFFE11D48),
+    dangerSoft = Color(0xFFFFE4E6),
+    success = Color(0xFF16A34A),
+    neutralDot = Color(0xFF9CA3AF),
+    isDark = false,
+)
+
+internal val LivePaperDark = LivePaperColors(
+    paper = Color(0xFF16151A),
+    surface = Color(0xFF201F26),
+    subtle = Color(0xFF27252F),
+    ink = Color(0xFFF5F3EF),
+    inkSecondary = Color(0xFFC7C4CE),
+    inkMuted = Color(0xFFA09CA8),
+    hairline = Color(0xFF3A3745),
+    blue = Color(0xFF93B4FF),
+    blueSoft = Color(0xFF1E2A45),
+    amber = Color(0xFFF5C478),
+    amberSoft = Color(0xFF332714),
+    danger = Color(0xFFE56B76),
+    dangerSoft = Color(0xFF381C21),
+    success = Color(0xFF7AD6A8),
+    neutralDot = Color(0xFF8F8C98),
+    isDark = true,
+)
+
+@Composable
+internal fun livePaperColors(): LivePaperColors =
+    if (schemeBColors().isDark) LivePaperDark else LivePaperLight
+
+/**
  * Scheme B typography scale with a hard minimum floor of 12sp across all styles.
  */
 internal val SchemeBTypography = Typography(

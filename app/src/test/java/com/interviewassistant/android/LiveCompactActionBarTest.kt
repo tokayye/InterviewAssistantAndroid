@@ -8,106 +8,244 @@ import java.io.File
 
 class LiveCompactActionBarTest {
     @Test
-    fun compactBarMetricsAndPauseStateMappingCoverNarrowAndLargeFontCases() {
-        assertTrue(LIVE_COMPACT_ACTION_BAR_MIN_HEIGHT_DP in 52..56)
-        assertTrue(LIVE_COMPACT_ACTION_BUTTON_MIN_TOUCH_DP >= 48)
-        assertEquals(LiveCompactPauseAction.PAUSE, liveCompactPauseAction(autoAssist = true, assistStarting = false))
-        assertEquals(LiveCompactPauseAction.CANCEL_START, liveCompactPauseAction(autoAssist = false, assistStarting = true))
-        assertEquals(LiveCompactPauseAction.RESUME, liveCompactPauseAction(autoAssist = false, assistStarting = false))
-        // Legacy responsive rule stays intact for other pages.
-        assertTrue(shouldStackCompactActionsFor(screenWidthDp = 360, fontScale = 1f))
-        assertTrue(shouldStackCompactActionsFor(screenWidthDp = 392, fontScale = 1.25f))
-        assertFalse(shouldStackCompactActionsFor(screenWidthDp = 392, fontScale = 1f))
+    fun livePageTopEyebrowIsMinimalAndDrawerIsHiddenByDefault() {
+        assertEquals(44, LIVE_EYEBROW_HEIGHT_DP)
+        assertEquals(56, LIVE_DOCK_HEIGHT_DP)
+        assertTrue(LIVE_DOCK_CIRCLE_TOUCH_DP >= 48)
 
         val scheme = source("SchemeBInterviewScreen.kt")
-        val bar = composableBody(scheme, "SchemeBLiveCompactActionBar")
-        // Live compact bar is always one row and never branches on the legacy stack rule.
-        assertFalse(bar.contains("shouldStackCompactActions"))
-        assertTrue(bar.contains("Row("))
-        assertEquals(4, Regex("SchemeBLiveCompactIconButton\\(").findAll(bar).count())
-        assertEquals(4, Regex("modifier = Modifier\\.weight\\(1f\\)").findAll(bar).count())
-        assertTrue(bar.contains("heightIn(min = LIVE_COMPACT_ACTION_BAR_MIN_HEIGHT_DP.dp)"))
-        assertFalse(bar.contains("SchemeBSecondaryButton"))
-        assertFalse(bar.contains("SchemeBDangerButton"))
+        val screen = functionBody(scheme, "InterviewScreen")
+        // On Live, the generic app header and 3-tab segmented control are not rendered.
+        assertTrue(screen.contains("val isLivePage = page == \"live\""))
+        assertTrue(screen.contains("if (!isLivePage) {"))
+        assertTrue(screen.contains(".padding(horizontal = if (isLivePage) 0.dp else 16.dp)"))
+        assertTrue(screen.indexOf("if (!isLivePage) {") < screen.indexOf("SchemeBSegmentedControl("))
+        assertTrue(screen.contains("onBackToPrepare = { page = \"prepare\" }"))
+        assertTrue(screen.contains("onOpenSettings = {"))
 
-        val button = composableBody(scheme, "SchemeBLiveCompactIconButton")
-        assertTrue(button.contains("heightIn(min = LIVE_COMPACT_ACTION_BUTTON_MIN_TOUCH_DP.dp)"))
-        assertTrue(button.contains("maxLines = 1"))
-        assertTrue(button.contains("softWrap = false"))
-        assertTrue(button.contains("clickable(enabled = enabled, role = Role.Button, onClick = onClick)"))
-        assertTrue(button.contains("contentDescription = label"))
-        assertTrue(button.contains("stateDescription = stateLabel"))
-        assertTrue(button.contains("Modifier.clearAndSetSemantics {}"))
+        val live = functionBody(scheme, "SchemeBLiveTabContent")
+        assertTrue(live.contains("height(LIVE_EYEBROW_HEIGHT_DP.dp)"))
+        assertTrue(live.contains("SchemeBChevronLeftIcon"))
+        assertTrue(live.contains("SchemeBMoreDotsIcon"))
+        assertTrue(live.contains("var drawerExpanded by rememberSaveable { mutableStateOf(false) }"))
+        assertTrue(live.contains("if (drawerExpanded) {"))
+        assertTrue(live.contains("SchemeBLiveInfoDrawer("))
+        assertTrue(live.contains("DropdownMenu("))
+        assertTrue(live.contains("R.string.ui_b_live_overlay_capsule_off"))
+        assertTrue(live.contains("R.string.ui_b_live_overlay_capsule_on"))
+        assertTrue(live.contains("R.string.ui_b_live_more_bilingual_enable"))
+        assertTrue(live.contains("R.string.ui_b_live_more_bilingual_disable"))
+        assertTrue(live.contains("R.string.ui_b_live_more_offline_preview"))
+        assertTrue(live.contains("R.string.ui_b_live_more_service_settings"))
+        assertTrue(live.contains("interview.setBilingualTranslationEnabled(!session.bilingualTranslationEnabled)"))
+        assertTrue(live.contains("interview.preview()"))
+        assertTrue(live.contains("onOpenSettings()"))
+        assertTrue(live.contains("toggleOverlay"))
+
+        val drawer = functionBody(scheme, "SchemeBLiveInfoDrawer")
+        assertTrue(drawer.contains("R.string.ui_b_live_drawer_knowledge"))
+        assertTrue(drawer.contains("R.string.ui_b_live_drawer_audio_route"))
+        assertTrue(drawer.contains("R.string.ui_b_live_drawer_local_mic"))
+        assertTrue(drawer.contains("R.string.ui_b_live_drawer_local_mic_avoid"))
+        assertTrue(drawer.contains("speechRouteState: SpeechCollaborationState"))
+        assertTrue(scheme.contains("val speechRouteState by SpeechRouteRuntime.state.collectAsState()"))
+
+        // Status dot mapping: green listening, amber no sound/generating, gray paused.
+        assertEquals(
+            LiveEyebrowStatus.LISTENING,
+            liveEyebrowStatus(generating = false, captureDisconnected = false, autoAssist = true, captureRunning = true, silenceWarning = false),
+        )
+        assertEquals(
+            LiveEyebrowStatus.NO_PEER_SIGNAL,
+            liveEyebrowStatus(generating = false, captureDisconnected = false, autoAssist = true, captureRunning = true, silenceWarning = true),
+        )
+        assertEquals(
+            LiveEyebrowStatus.NO_PEER_SIGNAL,
+            liveEyebrowStatus(generating = false, captureDisconnected = true, autoAssist = true, captureRunning = true, silenceWarning = false),
+        )
+        assertEquals(
+            LiveEyebrowStatus.PAUSED,
+            liveEyebrowStatus(generating = false, captureDisconnected = false, autoAssist = false, captureRunning = true, silenceWarning = false),
+        )
+        assertEquals(
+            LiveEyebrowStatus.GENERATING,
+            liveEyebrowStatus(generating = true, captureDisconnected = false, autoAssist = true, captureRunning = true, silenceWarning = false),
+        )
+        assertTrue(live.contains("LiveEyebrowStatus.LISTENING -> paper.success"))
+        assertTrue(live.contains("LiveEyebrowStatus.NO_PEER_SIGNAL, LiveEyebrowStatus.GENERATING -> paper.amber"))
+        assertTrue(live.contains("LiveEyebrowStatus.PAUSED -> paper.neutralDot"))
     }
 
     @Test
-    fun compactBarWiresAllFourControlsAndVisualStates() {
+    fun smartDockIsSingleRowWithTwoInOnePrimaryAndThreeCircularButtons() {
+        assertEquals(LiveSmartPrimaryAction.ANSWER_NOW, liveSmartPrimaryAction(generating = false))
+        assertEquals(LiveSmartPrimaryAction.STOP_GENERATING, liveSmartPrimaryAction(generating = true))
+
         val scheme = source("SchemeBInterviewScreen.kt")
-        val bar = composableBody(scheme, "SchemeBLiveCompactActionBar")
-        val button = composableBody(scheme, "SchemeBLiveCompactIconButton")
+        val live = functionBody(scheme, "SchemeBLiveTabContent")
+        val dock = functionBody(scheme, "SchemeBLiveSmartDock")
+        val circle = functionBody(scheme, "SchemeBLiveDockCircleButton")
 
-        // The old four-row / two-row stacked live action layout is gone.
-        assertFalse(scheme.contains("if (shouldStackCompactActions())"))
-        assertTrue(source("SchemeBComponents.kt").contains("if (shouldStackCompactActions()) {"))
+        assertFalse(dock.contains("shouldStackCompactActions"))
+        assertFalse(dock.contains("Column("))
+        assertTrue(dock.contains("Row("))
+        assertTrue(dock.contains("height(LIVE_DOCK_HEIGHT_DP.dp)"))
+        assertTrue(dock.contains("weight(1f)"))
+        assertEquals(3, Regex("SchemeBLiveDockCircleButton\\(").findAll(dock).count())
+        assertTrue(dock.contains("SchemeBLightningIcon"))
+        assertTrue(dock.contains("SchemeBStopSquareIcon"))
+        assertTrue(dock.contains("SchemeBPlayIcon"))
+        assertTrue(dock.contains("SchemeBPauseBarsIcon"))
+        assertTrue(dock.contains("SchemeBCloseIcon"))
+        assertTrue(dock.contains("SchemeBEditIcon"))
+        assertTrue(dock.contains("SchemeBStopAssistIcon"))
+        assertTrue(dock.contains("maxLines = 1"))
+        assertTrue(dock.contains("softWrap = false"))
+        assertFalse(dock.contains("TextOverflow.Ellipsis"))
+        assertTrue(dock.contains("contentDescription = primaryContentDescription"))
+        assertTrue(dock.contains("paper.amber"))
+        assertTrue(dock.contains("paper.blue"))
+        assertTrue(dock.contains("paper.dangerSoft"))
+        assertTrue(circle.contains("size(LIVE_DOCK_CIRCLE_TOUCH_DP.dp)"))
+        assertTrue(circle.contains("CircleShape"))
+        assertTrue(circle.contains("clickable(role = Role.Button, onClick = onClick)"))
+        assertTrue(circle.contains("contentDescription = label"))
+        assertTrue(circle.contains("Modifier.clearAndSetSemantics {}"))
 
-        assertTrue(scheme.contains("R.string.ui_b_live_action_pause_capture"))
-        assertTrue(scheme.contains("R.string.action_start_assist"))
-        assertTrue(scheme.contains("R.string.action_cancel_start"))
-        assertTrue(scheme.contains("R.string.ui_b_live_action_stop_generating"))
-        assertTrue(scheme.contains("R.string.ui_b_live_action_open_overlay"))
-        assertTrue(scheme.contains("R.string.ui_b_live_action_close_overlay"))
-        assertTrue(scheme.contains("R.string.ui_b_live_action_stop_assist"))
-        assertTrue(scheme.contains("if (pauseAction == LiveCompactPauseAction.RESUME) beginAssist() else pauseAssist()"))
-        assertTrue(scheme.contains("onStopGeneratingClick = stopAnswer"))
-        assertTrue(scheme.contains("onOverlayClick = toggleOverlay"))
-        assertTrue(scheme.contains("val onStopAssistClick: () -> Unit = {\n            stopAssist()\n        }"))
-        assertTrue(scheme.contains("LaunchedEffect(session.stopAssistHomeEventId)"))
-        assertTrue(scheme.contains("stopGeneratingEnabled = session.generating"))
-        assertTrue(scheme.contains("overlayEnabled = overlayEnabled"))
+        // Wiring: answer now / stop generating / pause-resume / manual dialog / stop assist.
+        assertTrue(live.contains("if (session.generating) stopAnswer() else interview.triggerImmediateAnswer()"))
+        assertTrue(live.contains("R.string.ui_b_live_primary_answer_now"))
+        assertTrue(live.contains("R.string.ui_b_live_primary_stop_generating_short"))
+        assertTrue(live.contains("R.string.ui_b_live_action_stop_generating"))
+        assertTrue(live.contains("R.string.ui_b_live_action_manual_question"))
+        assertTrue(live.contains("R.string.ui_b_live_action_stop_assist"))
+        assertTrue(live.contains("if (pauseAction == LiveCompactPauseAction.RESUME) beginAssist() else pauseAssist()"))
+        assertTrue(live.contains("R.string.ui_b_live_action_pause_capture"))
+        assertTrue(live.contains("R.string.action_start_assist"))
+        assertTrue(live.contains("R.string.action_cancel_start"))
+        assertTrue(live.contains("showManualQuestionDialog = true"))
+        assertTrue(live.contains("interview.setQuestion(question)"))
+        assertTrue(live.contains("interview.submit(transcript)"))
+        assertTrue(live.contains("val onStopAssistClick: () -> Unit = {\n        stopAssist()\n    }"))
+        assertTrue(live.contains("LaunchedEffect(session.stopAssistHomeEventId)"))
+        assertTrue(live.contains("interview.acknowledgeStopAssistHomeEvent()"))
+        assertTrue(live.contains("onStoppedToHome()"))
 
-        assertTrue(bar.contains("enabled = stopGeneratingEnabled"))
-        assertTrue(bar.contains("highlighted = stopGeneratingEnabled"))
-        assertTrue(bar.contains("highlighted = overlayEnabled"))
-        assertTrue(bar.contains("danger = true"))
-        assertTrue(bar.contains("SchemeBPlayIcon"))
-        assertTrue(bar.contains("SchemeBPauseBarsIcon"))
-        assertTrue(bar.contains("SchemeBCloseIcon"))
-        assertTrue(bar.contains("SchemeBOverlayIcon"))
-        assertTrue(bar.contains("SchemeBStopAssistIcon"))
-
-        assertTrue(button.contains("!enabled ->"))
-        assertTrue(button.contains("danger && highlighted ->"))
-        assertTrue(button.contains("palette.semanticDangerBg"))
-        assertTrue(button.contains("palette.semanticDangerInk"))
-        assertTrue(button.contains("palette.accentIrisSoft"))
-        assertTrue(button.contains("palette.accentIrisBorder"))
-        assertTrue(button.contains("palette.surfaceSubtle"))
-        assertTrue(button.contains("palette.inkMuted"))
+        val components = source("SchemeBComponents.kt")
+        assertTrue(components.contains("internal fun SchemeBLightningIcon"))
+        assertTrue(components.contains("internal fun SchemeBMicIcon"))
+        assertTrue(components.contains("internal fun SchemeBEditIcon"))
+        assertTrue(components.contains("internal fun SchemeBMoreDotsIcon"))
     }
 
     @Test
-    fun compactBarLabelsAndStatesArePairedInBothLocales() {
+    fun borderlessPaperCanvasCoversQuestionAnswerPreviewAndWaitingStates() {
+        val scheme = source("SchemeBInterviewScreen.kt")
+        val live = functionBody(scheme, "SchemeBLiveTabContent")
+        val paper = functionBody(scheme, "SchemeBLivePaperAnswer")
+        val bullet = functionBody(scheme, "SchemeBLivePaperBullet")
+        val theme = source("SchemeBTheme.kt")
+
+        // Light and dark paper tokens; approved warm-white values are present.
+        assertTrue(theme.contains("internal data class LivePaperColors"))
+        assertTrue(theme.contains("Color(0xFFFAF9F6)"))
+        assertTrue(theme.contains("Color(0xFF141413)"))
+        assertTrue(theme.contains("Color(0xFF2563EB)"))
+        assertTrue(theme.contains("Color(0xFFE7E5E0)"))
+        assertTrue(theme.contains("Color(0xFFF59E0B)"))
+        assertTrue(theme.contains("Color(0xFFE11D48)"))
+        assertTrue(theme.contains("LivePaperDark"))
+
+        // InterviewScreen paints the live paper background edge-to-edge.
+        val screen = functionBody(scheme, "InterviewScreen")
+        assertTrue(screen.contains("Modifier.background(livePaper.paper)"))
+
+        // Question kicker + bold question + 1px hairline divider.
+        assertTrue(live.contains("R.string.ui_b_live_question_kicker"))
+        assertTrue(live.contains("HorizontalDivider(color = paper.hairline, thickness = 1.dp)"))
+        assertTrue(live.contains("fontWeight = FontWeight.SemiBold"))
+
+        // Answer: lightweight See full / Collapse text toggle, bold conclusion, blue-bar bullets.
+        assertTrue(live.contains("R.string.ui_b_live_answer_show_full"))
+        assertTrue(live.contains("R.string.ui_b_live_answer_collapse_full"))
+        assertTrue(live.contains("interview::toggleFullAnswer"))
+        assertTrue(live.contains("SchemeBLivePaperAnswer(text = visibleAnswer)"))
+        assertTrue(paper.contains("parseLivePaperAnswer(text)"))
+        assertTrue(paper.contains("fontWeight = FontWeight.Bold"))
+        assertTrue(paper.contains("SchemeBLivePaperBullet"))
+        assertTrue(paper.contains("SchemeBFormattedAnswer"))
+        assertTrue(bullet.contains(".width(3.dp)"))
+        assertTrue(bullet.contains("paper.blue"))
+
+        // 800ms delayed local points preview while generating.
+        assertTrue(live.contains("if (session.generating && session.localAnswerHighlights.isNotEmpty())"))
+        assertTrue(live.contains("R.string.overlay_local_points_preview_title"))
+        assertTrue(live.contains("session.localAnswerHighlights.forEach"))
+        assertFalse(live.contains("val statusRow"))
+
+        // Waiting state: centered light microphone + single-line copy, no long placeholder.
+        assertTrue(live.contains("if (showWaitingState)"))
+        assertTrue(live.contains("SchemeBMicIcon(tint = paper.inkMuted.copy(alpha = 0.55f), size = 40.dp)"))
+        assertTrue(live.contains("R.string.ui_b_live_waiting_question"))
+        assertTrue(live.contains("textAlign = TextAlign.Center"))
+        // Full-width primary answer button and old purple banner are gone from the live canvas.
+        assertFalse(live.contains("SchemeBStatusPill("))
+        assertFalse(live.contains("SchemeBLiveCompactActionBar("))
+        assertFalse(scheme.contains("SchemeBLiveCompactActionBar"))
+
+        // Parser contract: conclusion, bullets, trailing prose.
+        val spec = parseLivePaperAnswer(
+            "I would measure the bottleneck first.\n\n- Compare request volume and p95 latency.\n- Check slow queries.\nWrap up with a rollback check.",
+        )
+        assertEquals("I would measure the bottleneck first.", spec.conclusion)
+        assertEquals(listOf("Compare request volume and p95 latency.", "Check slow queries."), spec.bullets)
+        assertEquals("Wrap up with a rollback check.", spec.trailingProse)
+        val numbered = parseLivePaperAnswer("结论先行\n1. 第一点\n2. 第二点")
+        assertEquals("结论先行", numbered.conclusion)
+        assertEquals(listOf("第一点", "第二点"), numbered.bullets)
+        val plain = parseLivePaperAnswer("Single line answer")
+        assertEquals("Single line answer", plain.conclusion)
+        assertTrue(plain.bullets.isEmpty())
+    }
+
+    @Test
+    fun liveStringsAreBilingualAndComplete() {
         val en = stringMap("values")
         val zh = stringMap("values-zh-rCN")
         assertEquals(en.keys, zh.keys)
         val required = setOf(
+            "ui_b_live_status_listening",
+            "ui_b_live_status_no_peer_signal",
+            "ui_b_live_status_paused",
+            "ui_b_live_status_generating",
+            "ui_b_live_drawer_toggle_desc",
+            "ui_b_live_drawer_knowledge",
+            "ui_b_live_drawer_knowledge_off",
+            "ui_b_live_drawer_audio_route",
+            "ui_b_live_drawer_local_mic",
+            "ui_b_live_drawer_local_mic_avoid",
+            "ui_b_live_overlay_capsule_off",
+            "ui_b_live_overlay_capsule_on",
+            "ui_b_live_more_menu_desc",
+            "ui_b_live_more_bilingual_enable",
+            "ui_b_live_more_bilingual_disable",
+            "ui_b_live_more_offline_preview",
+            "ui_b_live_more_service_settings",
+            "ui_b_live_question_kicker",
+            "ui_b_live_answer_kicker",
+            "ui_b_live_answer_show_full",
+            "ui_b_live_answer_collapse_full",
+            "ui_b_live_waiting_question",
+            "ui_b_live_primary_answer_now",
+            "ui_b_live_primary_stop_generating_short",
+            "ui_b_live_action_manual_question",
+            "ui_b_live_manual_dialog_title",
+            "ui_b_live_manual_dialog_placeholder",
             "ui_b_live_action_pause_capture",
             "ui_b_live_action_stop_generating",
             "ui_b_live_action_stop_assist",
-            "ui_b_live_action_close_overlay",
-            "ui_b_live_action_open_overlay",
             "action_start_assist",
             "action_cancel_start",
-            "ui_b_live_compact_label_pause",
-            "ui_b_live_compact_label_resume",
-            "ui_b_live_compact_label_cancel_start",
-            "ui_b_live_compact_label_stop_generating",
-            "ui_b_live_compact_label_overlay",
-            "ui_b_live_compact_label_stop_assist",
-            "ui_b_live_compact_state_generating",
-            "ui_b_live_compact_state_idle",
-            "ui_b_live_compact_state_overlay_on",
-            "ui_b_live_compact_state_overlay_off",
         )
         required.forEach { key ->
             assertTrue("Missing en $key", en.containsKey(key))
@@ -115,46 +253,41 @@ class LiveCompactActionBarTest {
             assertTrue("Blank en $key", en.getValue(key).isNotBlank())
             assertTrue("Blank zh $key", zh.getValue(key).isNotBlank())
         }
-        listOf(
-            "ui_b_live_compact_label_pause",
-            "ui_b_live_compact_label_resume",
-            "ui_b_live_compact_label_cancel_start",
-            "ui_b_live_compact_label_stop_generating",
-            "ui_b_live_compact_label_overlay",
-            "ui_b_live_compact_label_stop_assist",
-        ).forEach { key ->
-            assertTrue("zh micro label must be <= 2 chars: $key=${zh[key]}", zh.getValue(key).length <= 2)
-        }
-        assertEquals("暂停", zh["ui_b_live_compact_label_pause"])
-        assertEquals("继续", zh["ui_b_live_compact_label_resume"])
-        assertEquals("取消", zh["ui_b_live_compact_label_cancel_start"])
-        assertEquals("停止", zh["ui_b_live_compact_label_stop_generating"])
-        assertEquals("浮窗", zh["ui_b_live_compact_label_overlay"])
-        assertEquals("结束", zh["ui_b_live_compact_label_stop_assist"])
-        assertEquals("生成中", zh["ui_b_live_compact_state_generating"])
-        assertEquals("未生成", zh["ui_b_live_compact_state_idle"])
-        assertEquals("已开启", zh["ui_b_live_compact_state_overlay_on"])
-        assertEquals("已关闭", zh["ui_b_live_compact_state_overlay_off"])
+        assertEquals("监听中", zh["ui_b_live_status_listening"])
+        assertEquals("暂未收到声音", zh["ui_b_live_status_no_peer_signal"])
+        assertEquals("已暂停", zh["ui_b_live_status_paused"])
+        assertEquals("生成中", zh["ui_b_live_status_generating"])
+        assertEquals("开浮窗", zh["ui_b_live_overlay_capsule_off"])
+        assertEquals("浮窗开", zh["ui_b_live_overlay_capsule_on"])
+        assertEquals("立即回答", zh["ui_b_live_primary_answer_now"])
+        assertEquals("停止生成", zh["ui_b_live_primary_stop_generating_short"])
+        assertEquals("正在等待对方提问", zh["ui_b_live_waiting_question"])
+        assertEquals("当前问题", zh["ui_b_live_question_kicker"])
+        assertEquals("看全文", zh["ui_b_live_answer_show_full"])
+        assertEquals("收起", zh["ui_b_live_answer_collapse_full"])
+        assertEquals("停止辅助", zh["ui_b_live_action_stop_assist"])
 
         val scheme = source("SchemeBInterviewScreen.kt")
         val referenced = Regex("R\\.string\\.([a-z0-9_]+)").findAll(scheme)
             .map { it.groupValues[1] }.toSet()
         val missing = referenced - en.keys
         assertTrue("Missing strings referenced by SchemeBInterviewScreen.kt: $missing", missing.isEmpty())
-        required.forEach { key -> assertTrue("Compact bar must reference $key", scheme.contains("R.string.$key")) }
+        assertFalse(Regex("[\\u4e00-\\u9fff]").containsMatchIn(scheme))
     }
 
     @Test
-    fun releaseReadmesMatchV0015AndContainNoDeviceIdentifiers() {
+    fun releaseV010ReadmesMatchBuildAndCoverFiveHighlights() {
         val gradle = listOf(File("build.gradle.kts"), File("app/build.gradle.kts"))
             .firstOrNull { it.isFile }?.readText() ?: error("build.gradle.kts not found")
         assertTrue(gradle.contains("versionCode = 43"))
-        assertTrue(gradle.contains("versionName = \"0.0.15\""))
+        assertTrue(gradle.contains("versionName = \"0.1.0\""))
+        assertEquals(43, BuildConfig.VERSION_CODE)
+        assertEquals("0.1.0", BuildConfig.VERSION_NAME)
 
         val zh = readme("README.md")
         val en = readme("README.en.md")
         listOf(zh, en).forEach { text ->
-            assertTrue(text.contains("`0.0.15`"))
+            assertTrue(text.contains("`0.1.0`"))
             assertTrue(text.contains("versionCode `43`"))
             listOf("58ec97ab", "3B1F64E8WTX7MNPN", "22081212C").forEach { forbidden ->
                 assertFalse(
@@ -163,15 +296,60 @@ class LiveCompactActionBarTest {
                 )
             }
         }
-        assertTrue(zh.contains("单行紧凑图标栏"))
-        assertTrue(en.contains("single-row compact icon bar"))
+        listOf(
+            "无框纸面",
+            "单手智能悬浮岛",
+            "56dp",
+            "双路 Mix",
+            "软透传",
+            "系统电话互斥",
+            "800ms",
+            "本地要点",
+            "AI-118",
+            "麦克风冲突",
+            "360dp",
+            "48dp",
+            "看全文",
+        ).forEach { marker -> assertTrue("README.md missing $marker", zh.contains(marker)) }
+        listOf(
+            "Borderless paper",
+            "one-handed smart floating island",
+            "56dp",
+            "dual-Mix",
+            "soft passthrough",
+            "cellular call",
+            "800ms",
+            "local key-points",
+            "AI-118",
+            "microphone conflict",
+            "360dp",
+            "48dp",
+            "See full",
+        ).forEach { marker -> assertTrue("README.en.md missing $marker", en.contains(marker, ignoreCase = true)) }
+        // Historical release markers required by earlier regression suites remain documented.
+        listOf("0.0.15", "AI-105", "AI-113", "0.0.14").forEach { marker ->
+            assertTrue("README.md missing historical $marker", zh.contains(marker))
+            assertTrue("README.en.md missing historical $marker", en.contains(marker))
+        }
     }
 
-    private fun composableBody(source: String, name: String): String {
-        val start = source.indexOf("fun $name(")
+    private fun composableBody(source: String, name: String): String = functionBody(source, name)
+
+    private fun functionBody(source: String, name: String): String {
+        val normalized = source.replace("\r\n", "\n")
+        val marker = "fun $name("
+        val start = normalized.indexOf(marker)
         assertTrue("Missing $name", start >= 0)
-        val next = source.indexOf("\n@Composable", start)
-        return source.substring(start, if (next >= 0) next else source.length)
+        val lineStart = normalized.lastIndexOf('\n', start).let { if (it < 0) 0 else it + 1 }
+        val candidates = listOf(
+            normalized.indexOf("\n@Composable", start + marker.length),
+            normalized.indexOf("\ninternal data class", start + marker.length),
+            normalized.indexOf("\nprivate data class", start + marker.length),
+            normalized.indexOf("\ninternal fun ", start + marker.length),
+            normalized.indexOf("\nprivate fun ", start + marker.length),
+        ).filter { it >= 0 }
+        val next = candidates.minOrNull() ?: normalized.length
+        return normalized.substring(lineStart, next)
     }
 
     private fun source(path: String): String = listOf(

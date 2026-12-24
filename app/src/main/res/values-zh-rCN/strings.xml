@@ -687,6 +687,34 @@
     <string name="ui_b_live_compact_state_overlay_on">已开启</string>
     <string name="ui_b_live_compact_state_overlay_off">已关闭</string>
     <string name="ui_b_live_error_preserved_hint">断网或失败时已保留已生成正文与转写。</string>
+    <!-- v0.1.0 borderless paper live page + smart dock -->
+    <string name="ui_b_live_status_listening">监听中</string>
+    <string name="ui_b_live_status_no_peer_signal">暂未收到声音</string>
+    <string name="ui_b_live_status_paused">已暂停</string>
+    <string name="ui_b_live_status_generating">生成中</string>
+    <string name="ui_b_live_drawer_toggle_desc">展开或收起实时状态详情</string>
+    <string name="ui_b_live_drawer_knowledge">本场知识库</string>
+    <string name="ui_b_live_drawer_knowledge_off">未启用本地知识库</string>
+    <string name="ui_b_live_drawer_audio_route">音频路由状态</string>
+    <string name="ui_b_live_drawer_local_mic">本地麦触发</string>
+    <string name="ui_b_live_drawer_local_mic_avoid">通话中自动避让，避免对方听见你的声音；请使用「立即回答」按钮</string>
+    <string name="ui_b_live_overlay_capsule_off">开浮窗</string>
+    <string name="ui_b_live_overlay_capsule_on">浮窗开</string>
+    <string name="ui_b_live_more_menu_desc">更多操作</string>
+    <string name="ui_b_live_more_bilingual_enable">开启中英对照</string>
+    <string name="ui_b_live_more_bilingual_disable">关闭中英对照</string>
+    <string name="ui_b_live_more_offline_preview">离线预览回答</string>
+    <string name="ui_b_live_more_service_settings">服务与模型设置</string>
+    <string name="ui_b_live_question_kicker">当前问题</string>
+    <string name="ui_b_live_answer_kicker">口述要点</string>
+    <string name="ui_b_live_answer_show_full">看全文</string>
+    <string name="ui_b_live_answer_collapse_full">收起</string>
+    <string name="ui_b_live_waiting_question">正在等待对方提问</string>
+    <string name="ui_b_live_primary_answer_now">立即回答</string>
+    <string name="ui_b_live_primary_stop_generating_short">停止生成</string>
+    <string name="ui_b_live_action_manual_question">手动输入问题</string>
+    <string name="ui_b_live_manual_dialog_title">手动输入问题</string>
+    <string name="ui_b_live_manual_dialog_placeholder">输入面试官的问题</string>
 
     <string name="ui_b_diag_page_title">权限 · ADB 诊断 · 离线模型</string>
     <string name="ui_b_diag_permissions_title">1. 系统权限（须由用户手动授权）</string>

@@ -1501,7 +1501,7 @@ class LocalKnowledgeTest {
     @Test
     fun p1_buildConfigReportsReleaseVersion() {
         assertEquals(43, BuildConfig.VERSION_CODE)
-        assertEquals("0.0.15", BuildConfig.VERSION_NAME)
+        assertEquals("0.1.0", BuildConfig.VERSION_NAME)
     }
 
     // P1: new library is never implicitly selected; session reset revokes in-flight hits.
