@@ -100,6 +100,7 @@ internal fun SchemeBModelConfigScreen(
     val offlineModel by modelStore.state.collectAsState()
     val session by interview.state.collectAsState()
     var showHub by rememberSaveable(initialTab) { mutableStateOf(initialTab == ModelConfigDomainTab.TEXT) }
+    var showConfigSync by rememberSaveable { mutableStateOf(false) }
     var hubGeneralExpanded by rememberSaveable { mutableStateOf(false) }
     var hubAdvancedExpanded by rememberSaveable { mutableStateOf(false) }
 
@@ -126,6 +127,9 @@ internal fun SchemeBModelConfigScreen(
     var lanBusyProvider by remember { mutableStateOf<String?>(null) }
     BackHandler {
         when {
+            showConfigSync -> {
+                showConfigSync = false
+            }
             !showHub -> {
                 showHub = true
             }
@@ -246,7 +250,12 @@ internal fun SchemeBModelConfigScreen(
         modifier = Modifier.fillMaxSize(),
         color = palette.bgCanvas,
     ) {
-        if (showHub) {
+        if (showConfigSync) {
+            ConfigSyncScreen(
+                interview = interview,
+                onBack = { showConfigSync = false },
+            )
+        } else if (showHub) {
             val currentLanguageLabel = stringResource(
                 when (uiLanguage) {
                     AppLanguage.SYSTEM -> R.string.ui_language_system
@@ -364,6 +373,16 @@ internal fun SchemeBModelConfigScreen(
                     // Data & preferences group
                     SchemeBHubSectionLabel(stringResource(R.string.settings_hub_data_section))
                     SchemeBHubGroup {
+                        SchemeBHubRow(
+                            title = stringResource(R.string.settings_hub_sync_row_title),
+                            summary = stringResource(R.string.settings_hub_sync_row_summary),
+                            onClick = {
+                                hubGeneralExpanded = false
+                                hubAdvancedExpanded = false
+                                showConfigSync = true
+                            },
+                            showDividerAfter = true,
+                        )
                         SchemeBHubRow(
                             title = stringResource(R.string.settings_hub_history_row_title),
                             summary = stringResource(R.string.settings_hub_history_row_summary),

@@ -14,3 +14,10 @@ condition = "AND"
 paths = ['''app/src/test/java/com/interviewassistant/android/LocalKnowledgeTest\.kt$''']
 regexTarget = "match"
 regexes = ['''SECRET_BILINGUAL_GATE_009''']
+
+[[allowlists]]
+description = "AI-141 ia-sync-v1 fixed cross-platform test vectors (synthetic KDF output and LAN key shared with the desktop protocol test) in ConfigSyncProtocolTest are public fixtures, not credentials."
+condition = "AND"
+paths = ['''app/src/test/java/com/interviewassistant/android/ConfigSyncProtocolTest\.kt$''']
+regexTarget = "match"
+regexes = ['''146ddc53d0b2ac3afe6e2cd69646f365e3188b8b36186a9b80741fea94390c76''', '''ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8''']
