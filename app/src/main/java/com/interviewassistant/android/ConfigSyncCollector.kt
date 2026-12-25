@@ -12,7 +12,12 @@ internal data class ConfigSyncJobInfo(
     val jdText: String = "",
     val companyName: String = "",
     val companyInfo: String = "",
-)
+) {
+    /** Never expose job description, company profile or other plaintext content in logs. */
+    override fun toString(): String =
+        "ConfigSyncJobInfo(titleChars=${title.length}, jdChars=${jdText.length}, " +
+            "companyNameChars=${companyName.length}, companyInfoChars=${companyInfo.length})"
+}
 
 internal data class ConfigSyncSource(
     val credentials: Credentials = Credentials(),
@@ -20,7 +25,13 @@ internal data class ConfigSyncSource(
     val currentJd: String = "",
     val resumeText: String = "",
     val selectedJob: ConfigSyncJobInfo? = null,
-)
+) {
+    /** Never expose credentials, resume, JD or company text in logs. */
+    override fun toString(): String =
+        "ConfigSyncSource(credentials=[REDACTED:${credentials.providers.size} providers], " +
+            "language=$language, currentJdChars=${currentJd.length}, " +
+            "resumeChars=${resumeText.length}, selectedJob=${selectedJob?.toString() ?: "null"})"
+}
 
 internal fun buildConfigSyncCompanyInfo(company: CompanyProfile): String = listOf(
     company.industry.trim(),

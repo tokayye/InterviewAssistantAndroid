@@ -133,7 +133,7 @@ internal data class ConfigSyncInterviewPrep(
         .put("language", language)
 
     override fun toString(): String =
-        "ConfigSyncInterviewPrep(targetRole=$targetRole, jobDescription=[REDACTED], companyName=$companyName, companyInfo=[REDACTED], resumeText=[REDACTED:${resumeText.length} chars], customContext=[REDACTED], language=$language)"
+        "ConfigSyncInterviewPrep(targetRole=[REDACTED:${targetRole.length} chars], jobDescription=[REDACTED], companyName=[REDACTED:${companyName.length} chars], companyInfo=[REDACTED], resumeText=[REDACTED:${resumeText.length} chars], customContext=[REDACTED], language=$language)"
 }
 
 internal data class ConfigSyncPayload(

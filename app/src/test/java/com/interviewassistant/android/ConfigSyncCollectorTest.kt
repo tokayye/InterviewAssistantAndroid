@@ -216,4 +216,57 @@ class ConfigSyncCollectorTest {
         assertEquals("Android 开发工程师", redacted.getJSONObject("interviewPrep").getString("targetRole"))
         assertEquals(JSONObject(redacted.toString()).getInt("schemaVersion"), 1)
     }
+
+    @Test
+    fun sourceJobInfoAndPayloadToStringNeverLeakSensitiveContent() {
+        val source = sampleSource()
+        val jobInfo = requireNotNull(source.selectedJob)
+        val sourceText = source.toString()
+        val jobText = jobInfo.toString()
+        val payload = buildConfigSyncPayload(source, exportedAt = fixedExportedAt)
+        val provider = payload.llm.providers[0]
+        val preview = ConfigSyncPreview.from(payload)
+        val payloadTexts = listOf(
+            payload.toString(),
+            payload.llm.toString(),
+            provider.toString(),
+            payload.speech.toString(),
+            payload.interviewPrep.toString(),
+        ) + preview.toString()
+        val sensitive = listOf(
+            // LLM / provider / speech credentials and custom context.
+            "vector-llm-key-aaaaaaaa",
+            "vector-custom-key-dddddddd",
+            "vector-token-cccccccc",
+            "vector-app-id-bbbbbbbb",
+            "回答简洁，先结论后要点",
+            // Resume, current JD and selected job/company text.
+            "示例简历：5 年 Android 开发经验",
+            "准备页 JD：负责 Android 客户端开发",
+            "岗位 JD：负责 Android 客户端开发与性能优化",
+            "Android 开发工程师",
+            "示例科技",
+            "移动互联网",
+            "500-999 人",
+        )
+        (listOf(sourceText, jobText) + payloadTexts.dropLast(1)).forEach { output ->
+            sensitive.forEach { secret ->
+                assertFalse("toString leaked '$secret' through: $output", output.contains(secret))
+            }
+        }
+        // The redacted preview intentionally shows only the target role name (per protocol), never
+        // credentials, resume/JD text or company details.
+        val previewText = payloadTexts.last()
+        sensitive.filter { it != "Android 开发工程师" }.forEach { secret ->
+            assertFalse("preview leaked '$secret' through: $previewText", previewText.contains(secret))
+        }
+        assertTrue(previewText.contains("Android 开发工程师"))
+        assertTrue(sourceText.contains("credentials=[REDACTED:"))
+        assertTrue(sourceText.contains("currentJdChars=${source.currentJd.length}"))
+        assertTrue(sourceText.contains("resumeChars=${source.resumeText.length}"))
+        assertTrue(jobText.contains("jdChars=${jobInfo.jdText.length}"))
+        assertTrue(jobText.contains("companyInfoChars=${jobInfo.companyInfo.length}"))
+        assertEquals("zh-CN", ConfigSyncSource().language)
+        assertFalse(ConfigSyncSource().toString().contains("vector-"))
+    }
 }
