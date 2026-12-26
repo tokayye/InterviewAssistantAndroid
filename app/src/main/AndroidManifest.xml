@@ -22,7 +22,7 @@
     </queries>
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- AI-141: camera is used only while the user scans the desktop pairing QR code. -->
+    <!-- AI-141 / Jomi pairing: camera is used only while the user scans a pairing QR code in-app. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />

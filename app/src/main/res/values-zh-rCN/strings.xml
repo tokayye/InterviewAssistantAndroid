@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">面试助手</string>
 
@@ -1054,4 +1054,52 @@
     <string name="config_sync_export_success">已导出 .iasync 文件。</string>
     <string name="config_sync_export_failed">导出文件失败，请重试。</string>
     <string name="config_sync_generic_failed">生成加密同步数据失败，请重试。</string>
+    <!-- Jomi 原生双机配对 -->
+    <string name="jomi_pair_entry_title">连接电脑</string>
+    <string name="jomi_pair_entry_subtitle">扫码连接电脑面试板</string>
+    <string name="jomi_pair_page_title">连接电脑</string>
+    <string name="jomi_pair_back">返回</string>
+    <string name="jomi_pair_intro">在电脑上打开面试板并显示配对二维码，然后用本机扫码连接。只连接同一局域网，不经过公网。</string>
+    <string name="jomi_pair_scan_button">扫码连接电脑</string>
+    <string name="jomi_pair_scan_title">扫描配对二维码</string>
+    <string name="jomi_pair_scan_hint">将摄像头对准电脑上的配对二维码</string>
+    <string name="jomi_pair_camera_permission">需要相机权限才能扫描配对二维码。</string>
+    <string name="jomi_pair_camera_unavailable">相机不可用，无法扫码。</string>
+    <string name="jomi_pair_invalid_qr">二维码无效，请扫描电脑上最新显示的配对二维码。</string>
+    <string name="jomi_pair_privacy_note">仅支持局域网私有 IPv4 和 10001 端口。配对密钥和内容只保存在内存中，不保存、不记录。</string>
+    <string name="jomi_pair_status_connecting">正在连接…</string>
+    <string name="jomi_pair_status_connected">已连接</string>
+    <string name="jomi_pair_status_reconnecting">连接中断，正在自动重连…</string>
+    <string name="jomi_pair_status_auth_expired">配对已失效，请重新扫码</string>
+    <string name="jomi_pair_auth_expired_detail">配对密钥已失效，请在电脑上重新显示二维码后再扫码。</string>
+    <string name="jomi_pair_connected_to">%1$s:%2$d</string>
+    <string name="jomi_pair_host_board_open">电脑端面试板已打开</string>
+    <string name="jomi_pair_host_board_closed">电脑端面试板未打开</string>
+    <string name="jomi_pair_notice_label">电脑端反馈</string>
+    <string name="jomi_pair_preview_label">待答题</string>
+    <string name="jomi_pair_question_label">问题</string>
+    <string name="jomi_pair_question_translation_label">题译</string>
+    <string name="jomi_pair_answer_label">回答</string>
+    <string name="jomi_pair_answer_translation_label">答译</string>
+    <string name="jomi_pair_waiting_question">等待电脑端题目…</string>
+    <string name="jomi_pair_waiting_translation">等待题译…</string>
+    <string name="jomi_pair_waiting_answer">等待回答…</string>
+    <string name="jomi_pair_thinking_answer">正在生成回答…</string>
+    <string name="jomi_pair_waiting_answer_translation">等待答译…</string>
+    <string name="jomi_pair_command_failed">操作失败，请检查连接后重试。</string>
+    <string name="jomi_pair_answer_latest">立即回答最新题</string>
+    <string name="jomi_pair_answer_submitting">正在提交…</string>
+    <string name="jomi_pair_answer_thinking">正在回答…</string>
+    <string name="jomi_pair_answer_submitted">已提交</string>
+    <string name="jomi_pair_audio_source_label">电脑端音源</string>
+    <string name="jomi_pair_audio_microphone">麦克风</string>
+    <string name="jomi_pair_audio_system">系统声音</string>
+    <string name="jomi_pair_audio_mute">静音</string>
+    <string name="jomi_pair_confirm_end">确认结束</string>
+    <string name="jomi_pair_disconnect">主动断开</string>
+    <string name="jomi_pair_end_dialog_title">确认结束？</string>
+    <string name="jomi_pair_end_dialog_body">将通知电脑端结束本次收音并断开连接。</string>
+    <string name="jomi_pair_disconnected">已主动断开。</string>
+    <string name="jomi_pair_ended">已结束连接。</string>
+    <string name="jomi_pair_ended_offline">已断开连接（电脑端可能未收到结束指令）。</string>
 </resources>

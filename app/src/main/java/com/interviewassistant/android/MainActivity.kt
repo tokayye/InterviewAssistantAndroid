@@ -116,6 +116,7 @@ class MainActivity : ComponentActivity() {
     private val screenshotQa by viewModels<ScreenshotQaViewModel>()
     private val jobAnalysis by viewModels<JobAnalysisViewModel>()
     private val updates by viewModels<AppUpdateViewModel>()
+    private val jomiPair by viewModels<JomiPairViewModel>()
     private val updateSettings = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         updates.settingsReturned()
     }
@@ -136,6 +137,7 @@ class MainActivity : ComponentActivity() {
     private var showScreenshotQa by mutableStateOf(false)
     private var showJobAnalysis by mutableStateOf(false)
     private var showStudyBook by mutableStateOf(false)
+    private var showJomiPair by mutableStateOf(false)
     private var openMockProviderSettings by mutableStateOf(false)
     private var settingsRevision by mutableStateOf(0)
     private var localModeRevision by mutableStateOf(0)
@@ -493,6 +495,7 @@ class MainActivity : ComponentActivity() {
         showScreenshotQa = savedInstanceState?.getBoolean("show_screenshot_qa") ?: false
         showJobAnalysis = savedInstanceState?.getBoolean("show_job_analysis") ?: false
         showStudyBook = savedInstanceState?.getBoolean("show_study_book") ?: false
+        showJomiPair = savedInstanceState?.getBoolean("show_jomi_pair") ?: false
         pendingMockJdBaseline = savedInstanceState?.getString("pending_mock_jd_baseline")
         pendingExportSessionId = savedInstanceState?.getString("pending_export_session_id")
         pendingExportFormat = savedInstanceState?.getString("pending_export_format")
@@ -724,6 +727,11 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                         )
+                     } else if (showJomiPair) {
+                        JomiPairScreen(
+                            controller = jomiPair.controller,
+                            onBack = { showJomiPair = false },
+                        )
                      } else InterviewScreen(
                         session, capture, transcript, interview,
                         projects = projectState,
@@ -809,6 +817,7 @@ class MainActivity : ComponentActivity() {
                          openScreenshotQa = { showScreenshotQa = true },
                          openJobAnalysis = { showJobAnalysis = true },
                          openStudyBook = { showStudyBook = true },
+                         openJomiPair = { showJomiPair = true },
                          studyBookController = (application as InterviewApplication).studyBookController,
                          openProviderSettingsRequest = openMockProviderSettings,
                          clearProviderSettingsRequest = { openMockProviderSettings = false },
@@ -902,6 +911,7 @@ class MainActivity : ComponentActivity() {
         outState.putBoolean("show_screenshot_qa", showScreenshotQa)
         outState.putBoolean("show_job_analysis", showJobAnalysis)
         outState.putBoolean("show_study_book", showStudyBook)
+        outState.putBoolean("show_jomi_pair", showJomiPair)
         outState.putString("pending_mock_jd_baseline", pendingMockJdBaseline)
         outState.putString("pending_export_session_id", pendingExportSessionId)
         outState.putString("pending_export_format", pendingExportFormat.name)

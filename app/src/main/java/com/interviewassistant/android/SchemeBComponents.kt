@@ -873,6 +873,52 @@ private fun parseAnswerSegments(raw: String): List<AnswerSegment> {
 // --- Zero-dependency crisp geometric icons (Canvas, no emoji) ---
 
 @Composable
+internal fun SchemeBComputerIcon(
+    tint: Color,
+    size: Dp = 18.dp,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val stroke = this.size.minDimension * 0.11f
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(w * 0.08f, h * 0.16f),
+            size = Size(w * 0.60f, h * 0.44f),
+            cornerRadius = CornerRadius(w * 0.10f, w * 0.10f),
+            style = Stroke(width = stroke),
+        )
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.38f, h * 0.60f),
+            end = Offset(w * 0.38f, h * 0.76f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.23f, h * 0.78f),
+            end = Offset(w * 0.53f, h * 0.78f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(w * 0.62f, h * 0.42f),
+            size = Size(w * 0.30f, h * 0.46f),
+            cornerRadius = CornerRadius(w * 0.07f, w * 0.07f),
+            style = Stroke(width = stroke),
+        )
+        drawCircle(
+            color = tint,
+            radius = w * 0.055f,
+            center = Offset(w * 0.69f, h * 0.39f),
+        )
+    }
+}
+
+@Composable
 internal fun SchemeBWaveformIcon(
     tint: Color,
     size: Dp = 16.dp,

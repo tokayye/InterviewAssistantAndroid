@@ -133,6 +133,7 @@ internal fun InterviewScreen(
     openScreenshotQa: () -> Unit = {},
     openJobAnalysis: () -> Unit = {},
     openStudyBook: () -> Unit = {},
+    openJomiPair: () -> Unit = {},
     openProviderSettingsRequest: Boolean = false,
     clearProviderSettingsRequest: () -> Unit = {},
     modelStore: OfflineAsrModelStore,
@@ -747,6 +748,21 @@ internal fun InterviewScreen(
                                 onClick = openStudyBook,
                                 modifier = Modifier.weight(1f),
                             )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            SchemeBPrepToolTile(
+                                title = stringResource(R.string.jomi_pair_entry_title),
+                                subtitle = stringResource(R.string.jomi_pair_entry_subtitle),
+                                iconBg = palette.accentIrisSoftAlt,
+                                iconTint = palette.accentIris,
+                                icon = { tint -> SchemeBComputerIcon(tint = tint, size = 17.dp) },
+                                onClick = openJomiPair,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(modifier = Modifier.weight(1f))
                         }
 
                         if (assistStartError.isNotBlank()) {

@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Interview Assistant</string>
 
@@ -1054,4 +1054,52 @@
     <string name="config_sync_export_success">Exported .iasync file.</string>
     <string name="config_sync_export_failed">Could not export the file. Try again.</string>
     <string name="config_sync_generic_failed">Could not generate the encrypted sync data. Try again.</string>
+    <!-- Jomi native phone <-> computer pairing -->
+    <string name="jomi_pair_entry_title">Connect to computer</string>
+    <string name="jomi_pair_entry_subtitle">Scan QR to connect the board</string>
+    <string name="jomi_pair_page_title">Connect to computer</string>
+    <string name="jomi_pair_back">Back</string>
+    <string name="jomi_pair_intro">Open the interview board on your computer and show its pairing QR code, then scan it with this phone. The connection stays on your local network and never goes through the internet.</string>
+    <string name="jomi_pair_scan_button">Scan QR to connect</string>
+    <string name="jomi_pair_scan_title">Scan pairing QR</string>
+    <string name="jomi_pair_scan_hint">Point the camera at the pairing QR code on the computer</string>
+    <string name="jomi_pair_camera_permission">Camera permission is needed to scan the pairing QR code.</string>
+    <string name="jomi_pair_camera_unavailable">Camera is unavailable on this device.</string>
+    <string name="jomi_pair_invalid_qr">Invalid QR code. Scan the latest pairing QR code shown on the computer.</string>
+    <string name="jomi_pair_privacy_note">Only private local IPv4 addresses on port 10001 are allowed. The pairing key and session content are kept in memory only and are never saved or logged.</string>
+    <string name="jomi_pair_status_connecting">Connecting…</string>
+    <string name="jomi_pair_status_connected">Connected</string>
+    <string name="jomi_pair_status_reconnecting">Connection lost, reconnecting…</string>
+    <string name="jomi_pair_status_auth_expired">Pairing expired, scan again</string>
+    <string name="jomi_pair_auth_expired_detail">The pairing key is no longer valid. Show a new QR code on the computer and scan it again.</string>
+    <string name="jomi_pair_connected_to">%1$s:%2$d</string>
+    <string name="jomi_pair_host_board_open">Computer board is open</string>
+    <string name="jomi_pair_host_board_closed">Computer board is not open</string>
+    <string name="jomi_pair_notice_label">Computer feedback</string>
+    <string name="jomi_pair_preview_label">Pending question</string>
+    <string name="jomi_pair_question_label">Question</string>
+    <string name="jomi_pair_question_translation_label">Question translation</string>
+    <string name="jomi_pair_answer_label">Answer</string>
+    <string name="jomi_pair_answer_translation_label">Answer translation</string>
+    <string name="jomi_pair_waiting_question">Waiting for a question…</string>
+    <string name="jomi_pair_waiting_translation">Waiting for question translation…</string>
+    <string name="jomi_pair_waiting_answer">Waiting for an answer…</string>
+    <string name="jomi_pair_thinking_answer">Generating answer…</string>
+    <string name="jomi_pair_waiting_answer_translation">Waiting for answer translation…</string>
+    <string name="jomi_pair_command_failed">Action failed. Check the connection and try again.</string>
+    <string name="jomi_pair_answer_latest">Answer latest now</string>
+    <string name="jomi_pair_answer_submitting">Submitting…</string>
+    <string name="jomi_pair_answer_thinking">Answering…</string>
+    <string name="jomi_pair_answer_submitted">Submitted</string>
+    <string name="jomi_pair_audio_source_label">Computer audio source</string>
+    <string name="jomi_pair_audio_microphone">Microphone</string>
+    <string name="jomi_pair_audio_system">System audio</string>
+    <string name="jomi_pair_audio_mute">Mute</string>
+    <string name="jomi_pair_confirm_end">Confirm end</string>
+    <string name="jomi_pair_disconnect">Disconnect</string>
+    <string name="jomi_pair_end_dialog_title">End this session?</string>
+    <string name="jomi_pair_end_dialog_body">The computer will be told to stop capturing and the connection will close.</string>
+    <string name="jomi_pair_disconnected">Disconnected.</string>
+    <string name="jomi_pair_ended">Session ended.</string>
+    <string name="jomi_pair_ended_offline">Disconnected. The computer may not have received the end command.</string>
 </resources>
