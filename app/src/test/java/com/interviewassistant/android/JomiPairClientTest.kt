@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import java.io.BufferedInputStream
 import java.io.InputStream
@@ -12,6 +13,8 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.SocketTimeoutException
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class JomiPairClientTest {
     private val token = "0123abcd".repeat(8)
@@ -556,6 +559,257 @@ class JomiPairClientTest {
                 JomiTransportResult.Error(JomiTransportErrorKind.IO),
                 transport.request("GET", "/api/state?after=0&compact=1", null),
             )
+        }
+    }
+
+    @Test
+    fun rawTransportRejectsFramingHeaderSmugglingAndInvalidTransferEncoding() {
+        val rejected = listOf(
+            "duplicate content-length" to (
+                "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"
+            ),
+            "conflicting content-length" to (
+                "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nContent-Length: 3\r\nConnection: close\r\n\r\n{}"
+            ),
+            "comma content-length" to (
+                "HTTP/1.1 200 OK\r\nContent-Length: 2, 2\r\nConnection: close\r\n\r\n{}"
+            ),
+            "signed content-length" to (
+                "HTTP/1.1 200 OK\r\nContent-Length: +2\r\nConnection: close\r\n\r\n{}"
+            ),
+            "transfer-encoding with content-length" to (
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Length: 2\r\n" +
+                    "Connection: close\r\n\r\n2\r\n{}\r\n0\r\n\r\n"
+            ),
+            "unsupported transfer-encoding" to (
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip\r\nConnection: close\r\n\r\n{}"
+            ),
+            "stacked transfer-encoding" to (
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked, chunked\r\nConnection: close\r\n\r\n2\r\n{}\r\n0\r\n\r\n"
+            ),
+            "partial transfer-encoding token" to (
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: xchunked\r\nConnection: close\r\n\r\n2\r\n{}\r\n0\r\n\r\n"
+            ),
+            "duplicate transfer-encoding" to (
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: chunked\r\n" +
+                    "Connection: close\r\n\r\n2\r\n{}\r\n0\r\n\r\n"
+            ),
+        )
+        for ((label, rawResponse) in rejected) {
+            RawTestServer { rawResponse }.use { server ->
+                val transport = JomiRawHttpTransport(
+                    host = "127.0.0.1",
+                    port = server.port,
+                    token = token,
+                    allowLoopbackForTests = true,
+                )
+                assertEquals(
+                    "expected IO error for $label",
+                    JomiTransportResult.Error(JomiTransportErrorKind.IO),
+                    transport.request("GET", "/api/state?after=0&compact=1", null),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun rawTransportRejectsWrongChunkTerminatorAndIllegalOrTruncatedTrailers() {
+        val rejected = listOf(
+            "non-empty terminator" to (
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n2\r\n{}XX\r\n0\r\n\r\n"
+            ),
+            "missing terminator bytes" to (
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n2\r\n{}0\r\n\r\n"
+            ),
+            "lf-only terminator" to (
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n2\r\n{}\n0\r\n\r\n"
+            ),
+            "truncated trailer" to (
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n2\r\n{}\r\n0\r\nX-Trailer: abc"
+            ),
+            "malformed trailer" to (
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n2\r\n{}\r\n0\r\nnot-a-header\r\n\r\n"
+            ),
+            "folded trailer" to (
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n2\r\n{}\r\n0\r\n X-Fold: 1\r\n\r\n"
+            ),
+            "framing trailer" to (
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n2\r\n{}\r\n0\r\nContent-Length: 2\r\n\r\n"
+            ),
+            "missing final chunk line" to (
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n2\r\n{}\r\n0\r\n"
+            ),
+            "invalid chunk size" to (
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n+2\r\n{}\r\n0\r\n\r\n"
+            ),
+        )
+        for ((label, rawResponse) in rejected) {
+            RawTestServer { rawResponse }.use { server ->
+                val transport = JomiRawHttpTransport(
+                    host = "127.0.0.1",
+                    port = server.port,
+                    token = token,
+                    allowLoopbackForTests = true,
+                )
+                assertEquals(
+                    "expected IO error for $label",
+                    JomiTransportResult.Error(JomiTransportErrorKind.IO),
+                    transport.request("GET", "/api/state?after=0&compact=1", null),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun rawTransportAcceptsLegalFixedAndChunkedResponses() {
+        val fixedBody = """{"ok":true}"""
+        RawTestServer { asciiResponse(200, "OK", fixedBody) }.use { server ->
+            val transport = JomiRawHttpTransport(
+                host = "127.0.0.1",
+                port = server.port,
+                token = token,
+                allowLoopbackForTests = true,
+            )
+            assertEquals(
+                JomiTransportResult.Response(200, fixedBody),
+                transport.request("POST", "/api/send", "{}"),
+            )
+        }
+
+        val chunkBody = """{"packets":[],"hostBoardOpen":true}"""
+        RawTestServer {
+            val bytes = chunkBody.toByteArray(Charsets.UTF_8)
+            val first = bytes.copyOfRange(0, 10)
+            val second = bytes.copyOfRange(10, bytes.size)
+            "HTTP/1.1 200 OK\r\n" +
+                "Transfer-Encoding: chunked\r\n" +
+                "Connection: close\r\n\r\n" +
+                "${first.size.toString(16)};ext=1\r\n${String(first, Charsets.UTF_8)}\r\n" +
+                "${second.size.toString(16)}\r\n${String(second, Charsets.UTF_8)}\r\n" +
+                "0\r\nX-Trailer: ok\r\n\r\n"
+        }.use { server ->
+            val transport = JomiRawHttpTransport(
+                host = "127.0.0.1",
+                port = server.port,
+                token = token,
+                allowLoopbackForTests = true,
+            )
+            assertEquals(
+                JomiTransportResult.Response(200, chunkBody),
+                transport.request("GET", "/api/state?after=0&compact=1", null),
+            )
+        }
+    }
+
+    @Test
+    fun rawTransportRejectsDeclaredFourBytesSentAsThreeAndAllowsRetry() {
+        val goodBody = """{"ok":true}"""
+        val attempts = AtomicInteger(0)
+        RawTestServer {
+            if (attempts.incrementAndGet() == 1) {
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" +
+                    "Content-Length: 4\r\nConnection: close\r\n\r\nabc"
+            } else {
+                asciiResponse(200, "OK", goodBody)
+            }
+        }.use { server ->
+            val transport = JomiRawHttpTransport(
+                host = "127.0.0.1",
+                port = server.port,
+                token = token,
+                allowLoopbackForTests = true,
+            )
+            assertEquals(
+                JomiTransportResult.Error(JomiTransportErrorKind.IO),
+                transport.request("POST", "/api/send", "{}"),
+            )
+            assertEquals(
+                JomiTransportResult.Response(200, goodBody),
+                transport.request("POST", "/api/send", "{}"),
+            )
+            assertEquals(2, server.requests.size)
+        }
+    }
+
+    private fun waitUntil(message: String, timeoutMs: Long = 5_000, condition: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+        while (!condition()) {
+            if (System.nanoTime() > deadline) fail("Timed out waiting for: $message")
+            Thread.sleep(10)
+        }
+    }
+
+    @Test
+    fun malformedFramedResponsesReleaseSubmissionAndAllowRetryThroughController() {
+        val stateBody = """{"packets":[{"sequence":1,"kind":"preview","text":"待答题","questionTranslation":"","isThinking":false,"audioMode":""}],"hostBoardOpen":true}"""
+        val postAttempts = AtomicInteger(0)
+        RawTestServer { request ->
+            if (request.method == "GET") {
+                asciiResponse(200, "OK", stateBody)
+            } else {
+                when (postAttempts.incrementAndGet()) {
+                    1 -> "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" +
+                        "Content-Length: 11\r\nContent-Length: 12\r\nConnection: close\r\n\r\n{\"ok\":true}"
+                    2 -> "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" +
+                        "Transfer-Encoding: chunked\r\nConnection: close\r\n\r\n" +
+                        "b\r\n{\"ok\":true}\r\nXX\r\n0\r\n\r\n"
+                    3 -> "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" +
+                        "Transfer-Encoding: chunked\r\nConnection: close\r\n\r\n" +
+                        "b\r\n{\"ok\":true}\r\n0\r\nX-Trailer: abc"
+                    else -> asciiResponse(200, "OK", """{"ok":true}""")
+                }
+            }
+        }.use { server ->
+            val transport = JomiRawHttpTransport(
+                host = "127.0.0.1",
+                port = server.port,
+                token = token,
+                allowLoopbackForTests = true,
+            )
+            val controller = JomiPairController(
+                apiFactory = { JomiPairClient(pairing, transport) },
+                pollIntervalMs = 15,
+            )
+            try {
+                controller.start(pairing)
+                waitUntil("preview ready through raw socket") {
+                    val state = controller.state.value
+                    state.connection == JomiConnectionState.CONNECTED &&
+                        state.conversation.preview == "待答题" &&
+                        state.canRequestLatestAnswer
+                }
+
+                repeat(3) { index ->
+                    controller.requestLatestAnswer()
+                    waitUntil("malformed submission $index handled") {
+                        val state = controller.state.value
+                        !state.answerSubmitting &&
+                            state.commandInFlight == null &&
+                            state.commandError == JomiCommandError.NETWORK
+                    }
+                    val state = controller.state.value
+                    assertFalse("attempt $index must not mark submitted", state.latestAnswerSubmitted)
+                    assertTrue("attempt $index must allow retry", state.canRequestLatestAnswer)
+                    assertEquals("待答题", state.conversation.preview)
+                    assertEquals(0L, state.answerSubmittedForSequence)
+                }
+
+                controller.requestLatestAnswer()
+                waitUntil("valid retry accepted") {
+                    val state = controller.state.value
+                    state.latestAnswerSubmitted &&
+                        !state.answerSubmitting &&
+                        state.commandInFlight == null
+                }
+                assertEquals(1L, controller.state.value.answerSubmittedForSequence)
+                assertEquals(4, postAttempts.get())
+
+                controller.requestLatestAnswer()
+                Thread.sleep(50)
+                assertEquals("duplicate click after success must not send", 4, postAttempts.get())
+            } finally {
+                controller.close()
+            }
         }
     }
 

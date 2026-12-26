@@ -145,10 +145,15 @@ internal class JomiRawHttpTransport(
                     headerCount += 1
                     if (headerCount > MAX_HEADER_COUNT) throw IOException("Too many jomi headers")
                     val separator = line.indexOf(':')
-                    if (separator > 0) {
-                        headers[line.substring(0, separator).trim().lowercase(Locale.US)] =
-                            line.substring(separator + 1).trim()
+                    if (separator <= 0) throw IOException("Malformed jomi header")
+                    val name = line.substring(0, separator).lowercase(Locale.US)
+                    if (!isValidHeaderName(name)) throw IOException("Malformed jomi header name")
+                    if ((name == "content-length" || name == "transfer-encoding") && headers.containsKey(name)) {
+                        throw IOException("Duplicate jomi $name header")
                     }
+                    val value = line.substring(separator + 1).trim()
+                    if (!isValidHeaderValue(value)) throw IOException("Malformed jomi header value")
+                    headers[name] = value
                 }
                 val responseBody = readBody(input, headers)
                 return RawResponse(status, responseBody)
@@ -166,39 +171,46 @@ internal class JomiRawHttpTransport(
         while (true) {
             val value = input.read()
             if (value == -1) {
-                return if (bytes.isEmpty()) null else String(bytes.toByteArray(), Charsets.ISO_8859_1)
+                if (bytes.isEmpty()) return null
+                throw IOException("Truncated jomi response line")
             }
             if (value == '\n'.code) {
-                val array = bytes.toByteArray()
-                val length = if (array.isNotEmpty() && array.last() == '\r'.code.toByte()) array.size - 1 else array.size
-                return String(array, 0, length, Charsets.ISO_8859_1)
+                if (bytes.isEmpty() || bytes.last() != '\r'.code.toByte()) {
+                    throw IOException("Invalid jomi line ending")
+                }
+                bytes.removeAt(bytes.size - 1)
+                return String(bytes.toByteArray(), Charsets.ISO_8859_1)
             }
             bytes.add(value.toByte())
-            if (bytes.size > MAX_HEADER_LINE_BYTES) throw IOException("Jomi response header too long")
+            if (bytes.size > MAX_HEADER_LINE_BYTES) throw IOException("Jomi response line too long")
         }
     }
 
     private fun readBody(input: InputStream, headers: Map<String, String>): String {
-        val transferEncoding = headers["transfer-encoding"].orEmpty().lowercase(Locale.US)
-        if (transferEncoding.contains("chunked")) {
+        val rawTransferEncoding = headers["transfer-encoding"]
+        val rawContentLength = headers["content-length"]
+        if (rawTransferEncoding != null && rawContentLength != null) {
+            throw IOException("Conflicting jomi transfer encoding and content length")
+        }
+        if (rawTransferEncoding != null) {
+            if (rawTransferEncoding.trim().lowercase(Locale.US) != "chunked") {
+                throw IOException("Unsupported jomi transfer encoding")
+            }
             return readChunkedBody(input)
         }
-        val rawContentLength = headers["content-length"]
         if (rawContentLength != null) {
-            val contentLength = rawContentLength.toLongOrNull()
+            val trimmed = rawContentLength.trim()
+            if (trimmed.isEmpty() || trimmed.any { it !in '0'..'9' }) {
+                throw IOException("Invalid jomi content length")
+            }
+            val contentLength = trimmed.toLongOrNull()
                 ?: throw IOException("Invalid jomi content length")
-            if (contentLength < 0 || contentLength > JOMI_MAX_RESPONSE_BYTES) {
+            if (contentLength > JOMI_MAX_RESPONSE_BYTES) {
                 throw IOException("Jomi response too large")
             }
             val buffer = ByteArray(contentLength.toInt())
-            var offset = 0
-            while (offset < buffer.size) {
-                val read = input.read(buffer, offset, buffer.size - offset)
-                if (read == -1) throw IOException("Truncated jomi response body")
-                if (read == 0) continue
-                offset += read
-            }
-            return String(buffer, 0, offset, Charsets.UTF_8)
+            readFully(input, buffer, "Truncated jomi response body")
+            return String(buffer, Charsets.UTF_8)
         }
         val output = ByteArrayOutputStream()
         val chunk = ByteArray(4096)
@@ -211,30 +223,40 @@ internal class JomiRawHttpTransport(
         return output.toString(Charsets.UTF_8.name())
     }
 
+    private fun readFully(input: InputStream, buffer: ByteArray, truncatedMessage: String) {
+        var offset = 0
+        while (offset < buffer.size) {
+            val read = input.read(buffer, offset, buffer.size - offset)
+            if (read == -1) throw IOException(truncatedMessage)
+            if (read == 0) continue
+            offset += read
+        }
+    }
+
     private fun readChunkedBody(input: InputStream): String {
         val output = ByteArrayOutputStream()
         while (true) {
-            val sizeLine = readLine(input) ?: throw IOException("Truncated jomi chunked response")
-            val size = sizeLine.substringBefore(';').trim().toIntOrNull(16)
+            val sizeLine = readLine(input)
+                ?: throw IOException("Truncated jomi chunked response")
+            val sizeToken = sizeLine.substringBefore(';').trim()
+            if (sizeToken.isEmpty() || sizeToken.any { !isHexDigit(it) }) {
+                throw IOException("Invalid jomi chunk size")
+            }
+            val extension = sizeLine.substringAfter(';', "")
+            if (extension.any { (it.code < 0x20 && it != '\t') || it.code == 0x7f }) {
+                throw IOException("Invalid jomi chunk extension")
+            }
+            val size = sizeToken.toLongOrNull(16)
                 ?: throw IOException("Invalid jomi chunk size")
-            if (size == 0) {
-                while (true) {
-                    val trailer = readLine(input)
-                        ?: throw IOException("Truncated jomi chunked response")
-                    if (trailer.isEmpty()) break
-                }
+            if (size == 0L) {
+                readChunkedTrailers(input)
                 break
             }
-            if (size < 0 || output.size() + size > JOMI_MAX_RESPONSE_BYTES) {
+            if (size > JOMI_MAX_RESPONSE_BYTES || output.size().toLong() + size > JOMI_MAX_RESPONSE_BYTES) {
                 throw IOException("Jomi response too large")
             }
-            val chunk = ByteArray(size)
-            var offset = 0
-            while (offset < chunk.size) {
-                val read = input.read(chunk, offset, chunk.size - offset)
-                if (read == -1) throw IOException("Truncated jomi chunked response")
-                offset += read
-            }
+            val chunk = ByteArray(size.toInt())
+            readFully(input, chunk, "Truncated jomi chunked response")
             output.write(chunk)
             val terminator = readLine(input)
                 ?: throw IOException("Truncated jomi chunked response")
@@ -242,6 +264,40 @@ internal class JomiRawHttpTransport(
         }
         return output.toString(Charsets.UTF_8.name())
     }
+
+    private fun readChunkedTrailers(input: InputStream) {
+        var trailerCount = 0
+        while (true) {
+            val trailer = readLine(input)
+                ?: throw IOException("Truncated jomi chunked trailers")
+            if (trailer.isEmpty()) return
+            trailerCount += 1
+            if (trailerCount > MAX_HEADER_COUNT) throw IOException("Too many jomi chunk trailers")
+            val separator = trailer.indexOf(':')
+            if (separator <= 0) throw IOException("Invalid jomi chunk trailer")
+            val name = trailer.substring(0, separator).lowercase(Locale.US)
+            if (!isValidHeaderName(name)) throw IOException("Invalid jomi chunk trailer name")
+            if (name == "content-length" || name == "transfer-encoding") {
+                throw IOException("Forbidden jomi chunk trailer")
+            }
+            val value = trailer.substring(separator + 1).trim()
+            if (!isValidHeaderValue(value)) throw IOException("Invalid jomi chunk trailer value")
+        }
+    }
+
+    private fun isHexDigit(value: Char): Boolean =
+        value in '0'..'9' || value in 'a'..'f' || value in 'A'..'F'
+
+    private fun isValidHeaderName(name: String): Boolean {
+        if (name.isEmpty()) return false
+        return name.all { value ->
+            value in 'a'..'z' || value in 'A'..'Z' || value in '0'..'9' ||
+                value in "!#$%&'*+-.^_`|~"
+        }
+    }
+
+    private fun isValidHeaderValue(value: String): Boolean =
+        value.none { it.code < 0x20 && it != '\t' || it.code == 0x7f }
 
     companion object {
         const val DEFAULT_CONNECT_TIMEOUT_MS = 2_500
