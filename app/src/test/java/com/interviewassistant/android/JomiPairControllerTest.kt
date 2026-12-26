@@ -1,5 +1,6 @@
 package com.interviewassistant.android
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -40,6 +41,27 @@ class JomiPairControllerTest {
 
         override fun close() {
             closed.set(true)
+        }
+    }
+
+    private class FakePairTransport : JomiPairTransport {
+        val sendBodies = CopyOnWriteArrayList<String>()
+
+        @Volatile
+        var postResponse: JomiTransportResult = JomiTransportResult.Response(200, """{"ok":true}""")
+
+        override fun request(method: String, pathAndQuery: String, body: String?): JomiTransportResult {
+            if (method == "GET" && pathAndQuery.startsWith("/api/state?")) {
+                return JomiTransportResult.Response(
+                    200,
+                    """{"packets":[{"sequence":1,"kind":"preview","text":"待答题","questionTranslation":"","isThinking":false,"audioMode":""}],"hostBoardOpen":true}""",
+                )
+            }
+            if (method == "POST" && pathAndQuery == "/api/send") {
+                sendBodies += body.orEmpty()
+                return postResponse
+            }
+            return JomiTransportResult.Error(JomiTransportErrorKind.IO)
         }
     }
 
@@ -233,6 +255,187 @@ class JomiPairControllerTest {
         }
         assertEquals(listOf("answer:latest", "answer:latest"), api.sendCalls.toList())
         controller.close()
+    }
+
+    @Test
+    fun previewQuestionAllowsImmediateAnswerAndDeduplicatesInFlightAndAfterSuccess() {
+        val api = FakeJomiApi()
+        val packets = CopyOnWriteArrayList<JomiPacket>()
+        packets += JomiPacket(sequence = 1, kind = "preview", text = "待答Q1")
+        api.fetchHandler = { JomiStateResult.Success(JomiStateSnapshot(packets.toList(), hostBoardOpen = true)) }
+        val sendEntered = CountDownLatch(1)
+        val releaseSend = CountDownLatch(1)
+        api.sendHandler = {
+            sendEntered.countDown()
+            releaseSend.await(3, TimeUnit.SECONDS)
+            JomiSendResult.Success
+        }
+        val controller = JomiPairController(apiFactory = { api }, pollIntervalMs = 15)
+        controller.start(pairing)
+        waitUntil("preview ready") {
+            controller.state.value.connection == JomiConnectionState.CONNECTED &&
+                controller.state.value.conversation.preview == "待答Q1" &&
+                controller.state.value.canRequestLatestAnswer
+        }
+
+        controller.requestLatestAnswer()
+        controller.requestLatestAnswer()
+        assertTrue(sendEntered.await(3, TimeUnit.SECONDS))
+        assertTrue(controller.state.value.answerSubmitting)
+        assertFalse(controller.state.value.canRequestLatestAnswer)
+        Thread.sleep(50)
+        assertEquals("in-flight duplicate click must be blocked", 1, api.sendCalls.size)
+
+        releaseSend.countDown()
+        waitUntil("preview submission accepted") {
+            !controller.state.value.answerSubmitting &&
+                controller.state.value.latestAnswerSubmitted
+        }
+        assertEquals(1L, controller.state.value.answerSubmittedForSequence)
+        controller.requestLatestAnswer()
+        Thread.sleep(50)
+        assertEquals("successful duplicate click must be blocked", 1, api.sendCalls.size)
+
+        packets += JomiPacket(sequence = 2, kind = "preview", text = "待答Q2")
+        waitUntil("new preview ready") {
+            controller.state.value.conversation.preview == "待答Q2" &&
+                controller.state.value.conversation.latestQuestionSequence == 2L &&
+                controller.state.value.canRequestLatestAnswer
+        }
+        controller.requestLatestAnswer()
+        waitUntil("new preview submission accepted") {
+            api.sendCalls.size == 2 &&
+                controller.state.value.answerSubmittedForSequence == 2L &&
+                !controller.state.value.answerSubmitting
+        }
+        controller.close()
+    }
+
+    @Test
+    fun latestAnswerIsMarkedSubmittedOnlyAfterConfirmedOkTrue() {
+        val transport = FakePairTransport()
+        val controller = JomiPairController(
+            apiFactory = { JomiPairClient(pairing, transport) },
+            pollIntervalMs = 15,
+        )
+        controller.start(pairing)
+        waitUntil("preview ready through real client") {
+            controller.state.value.connection == JomiConnectionState.CONNECTED &&
+                controller.state.value.conversation.preview == "待答题" &&
+                controller.state.value.canRequestLatestAnswer
+        }
+
+        fun submitAndExpectFailure(
+            response: JomiTransportResult,
+            expectedError: JomiCommandError,
+            label: String,
+        ) {
+            transport.postResponse = response
+            controller.requestLatestAnswer()
+            waitUntil("$label failure handled") {
+                !controller.state.value.answerSubmitting &&
+                    controller.state.value.commandInFlight == null &&
+                    controller.state.value.commandError == expectedError
+            }
+            val state = controller.state.value
+            assertFalse("$label must not mark submitted", state.latestAnswerSubmitted)
+            assertTrue("$label must allow retry", state.canRequestLatestAnswer)
+            assertEquals(0L, state.answerSubmittedForSequence)
+        }
+
+        submitAndExpectFailure(
+            JomiTransportResult.Error(JomiTransportErrorKind.IO),
+            JomiCommandError.NETWORK,
+            "short read or disconnect",
+        )
+        submitAndExpectFailure(
+            JomiTransportResult.Error(JomiTransportErrorKind.TIMEOUT),
+            JomiCommandError.NETWORK,
+            "timeout",
+        )
+        submitAndExpectFailure(
+            JomiTransportResult.Response(500, """{"ok":true}"""),
+            JomiCommandError.HTTP,
+            "HTTP 500",
+        )
+        submitAndExpectFailure(
+            JomiTransportResult.Response(200, """{"ok":false}"""),
+            JomiCommandError.INVALID_RESPONSE,
+            "ok=false",
+        )
+        submitAndExpectFailure(
+            JomiTransportResult.Response(200, """{"ok":"true"}"""),
+            JomiCommandError.INVALID_RESPONSE,
+            "non-boolean ok",
+        )
+        submitAndExpectFailure(
+            JomiTransportResult.Response(200, """{"ok":true"""),
+            JomiCommandError.INVALID_RESPONSE,
+            "malformed JSON",
+        )
+
+        transport.postResponse = JomiTransportResult.Response(200, """{"ok":true}""")
+        controller.requestLatestAnswer()
+        waitUntil("confirmed ok=true marks submitted") {
+            controller.state.value.latestAnswerSubmitted &&
+                !controller.state.value.answerSubmitting &&
+                controller.state.value.commandInFlight == null
+        }
+        assertEquals(1L, controller.state.value.answerSubmittedForSequence)
+        assertFalse(controller.state.value.canRequestLatestAnswer)
+        assertEquals(7, transport.sendBodies.size)
+        for (body in transport.sendBodies) {
+            val json = JSONObject(body)
+            assertEquals("command", json.getString("kind"))
+            assertEquals("answer:latest", json.getString("text"))
+        }
+
+        controller.requestLatestAnswer()
+        Thread.sleep(50)
+        assertEquals("duplicate click after success must not send", 7, transport.sendBodies.size)
+        controller.close()
+    }
+
+    @Test
+    fun allCommandFailuresReleaseSubmittingStateAndAllowRetry() {
+        val cases = listOf(
+            JomiFailure.Network(JomiTransportErrorKind.IO) to JomiCommandError.NETWORK,
+            JomiFailure.Network(JomiTransportErrorKind.TIMEOUT) to JomiCommandError.NETWORK,
+            JomiFailure.Http(500) to JomiCommandError.HTTP,
+            JomiFailure.Http(400) to JomiCommandError.HTTP,
+            JomiFailure.InvalidResponse to JomiCommandError.INVALID_RESPONSE,
+        )
+        for ((failure, expectedError) in cases) {
+            val api = FakeJomiApi()
+            val controller = connectedController(api, JomiPacket(sequence = 1, kind = "question", text = "Q1"))
+            try {
+                waitUntil("question ready for $failure") { controller.state.value.canRequestLatestAnswer }
+                api.sendHandler = { JomiSendResult.Failure(failure) }
+                controller.requestLatestAnswer()
+                waitUntil("failure handled for $failure") {
+                    !controller.state.value.answerSubmitting &&
+                        controller.state.value.commandInFlight == null &&
+                        controller.state.value.commandError == expectedError
+                }
+                val state = controller.state.value
+                assertEquals(expectedError, state.commandError)
+                assertFalse(state.latestAnswerSubmitted)
+                assertTrue("retry must be allowed after $failure", state.canRequestLatestAnswer)
+                assertEquals(0L, state.answerSubmittedForSequence)
+
+                api.sendHandler = { JomiSendResult.Success }
+                controller.requestLatestAnswer()
+                waitUntil("retry accepted for $failure") {
+                    controller.state.value.latestAnswerSubmitted &&
+                        !controller.state.value.answerSubmitting &&
+                        controller.state.value.commandInFlight == null
+                }
+                assertEquals(2, api.sendCalls.size)
+                assertEquals(listOf("answer:latest", "answer:latest"), api.sendCalls.toList())
+            } finally {
+                controller.close()
+            }
+        }
     }
 
     @Test

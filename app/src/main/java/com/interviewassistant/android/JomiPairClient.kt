@@ -140,7 +140,7 @@ internal class JomiRawHttpTransport(
                 val headers = HashMap<String, String>()
                 var headerCount = 0
                 while (true) {
-                    val line = readLine(input) ?: break
+                    val line = readLine(input) ?: throw IOException("Truncated jomi headers")
                     if (line.isEmpty()) break
                     headerCount += 1
                     if (headerCount > MAX_HEADER_COUNT) throw IOException("Too many jomi headers")
@@ -183,8 +183,10 @@ internal class JomiRawHttpTransport(
         if (transferEncoding.contains("chunked")) {
             return readChunkedBody(input)
         }
-        val contentLength = headers["content-length"]?.toLongOrNull()
-        if (contentLength != null) {
+        val rawContentLength = headers["content-length"]
+        if (rawContentLength != null) {
+            val contentLength = rawContentLength.toLongOrNull()
+                ?: throw IOException("Invalid jomi content length")
             if (contentLength < 0 || contentLength > JOMI_MAX_RESPONSE_BYTES) {
                 throw IOException("Jomi response too large")
             }
@@ -192,7 +194,8 @@ internal class JomiRawHttpTransport(
             var offset = 0
             while (offset < buffer.size) {
                 val read = input.read(buffer, offset, buffer.size - offset)
-                if (read == -1) break
+                if (read == -1) throw IOException("Truncated jomi response body")
+                if (read == 0) continue
                 offset += read
             }
             return String(buffer, 0, offset, Charsets.UTF_8)
@@ -216,7 +219,8 @@ internal class JomiRawHttpTransport(
                 ?: throw IOException("Invalid jomi chunk size")
             if (size == 0) {
                 while (true) {
-                    val trailer = readLine(input) ?: break
+                    val trailer = readLine(input)
+                        ?: throw IOException("Truncated jomi chunked response")
                     if (trailer.isEmpty()) break
                 }
                 break
@@ -232,7 +236,9 @@ internal class JomiRawHttpTransport(
                 offset += read
             }
             output.write(chunk)
-            readLine(input)
+            val terminator = readLine(input)
+                ?: throw IOException("Truncated jomi chunked response")
+            if (terminator.isNotEmpty()) throw IOException("Invalid jomi chunk terminator")
         }
         return output.toString(Charsets.UTF_8.name())
     }
@@ -290,7 +296,7 @@ internal class JomiPairClient(
         return when (response.status) {
             200 -> {
                 val ok = try {
-                    JSONObject(response.body.trim()).optBoolean("ok", false)
+                    JSONObject(response.body.trim()).opt("ok") == true
                 } catch (_: Exception) {
                     false
                 }

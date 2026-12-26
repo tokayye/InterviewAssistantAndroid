@@ -167,17 +167,22 @@ class JomiPairClientTest {
         val (forbidden, _) = fakeClient { _, _, _ -> JomiTransportResult.Response(403, "{}") }
         assertEquals(JomiSendResult.AuthRejected, forbidden.sendCommand("session:exit"))
 
-        val (notOk, _) = fakeClient { _, _, _ -> JomiTransportResult.Response(200, """{"ok":false}""") }
-        assertEquals(
-            JomiSendResult.Failure(JomiFailure.InvalidResponse),
-            notOk.sendCommand("audio:mute"),
+        val invalidOkBodies = listOf(
+            """{"ok":false}""",
+            """{"ok":"true"}""",
+            """{"ok":1}""",
+            """{"ok":true""",
+            "",
+            "ok",
         )
-
-        val (notJson, _) = fakeClient { _, _, _ -> JomiTransportResult.Response(200, "ok") }
-        assertEquals(
-            JomiSendResult.Failure(JomiFailure.InvalidResponse),
-            notJson.sendCommand("audio:mute"),
-        )
+        for (body in invalidOkBodies) {
+            val (invalidOk, _) = fakeClient { _, _, _ -> JomiTransportResult.Response(200, body) }
+            assertEquals(
+                "expected invalid response for body=$body",
+                JomiSendResult.Failure(JomiFailure.InvalidResponse),
+                invalidOk.sendCommand("audio:mute"),
+            )
+        }
 
         val (serverError, _) = fakeClient { _, _, _ -> JomiTransportResult.Response(500, "{}") }
         assertEquals(
@@ -189,6 +194,14 @@ class JomiPairClientTest {
         assertEquals(
             JomiSendResult.Failure(JomiFailure.Network(JomiTransportErrorKind.IO)),
             io.sendCommand("audio:mute"),
+        )
+
+        val (timeout, _) = fakeClient { _, _, _ ->
+            JomiTransportResult.Error(JomiTransportErrorKind.TIMEOUT)
+        }
+        assertEquals(
+            JomiSendResult.Failure(JomiFailure.Network(JomiTransportErrorKind.TIMEOUT)),
+            timeout.sendCommand("audio:mute"),
         )
     }
 
@@ -412,6 +425,133 @@ class JomiPairClientTest {
             "HTTP/1.1 200 OK\r\nContent-Length: ${JOMI_MAX_RESPONSE_BYTES + 1}\r\n\r\n"
         }.use { server ->
             val transport = JomiRawHttpTransport(host = "127.0.0.1", port = server.port, token = token, allowLoopbackForTests = true)
+            assertEquals(
+                JomiTransportResult.Error(JomiTransportErrorKind.IO),
+                transport.request("GET", "/api/state?after=0&compact=1", null),
+            )
+        }
+    }
+
+    @Test
+    fun fixedContentLengthTruncatedBodyFailsInsteadOfReturningPartialJson() {
+        RawTestServer {
+            "HTTP/1.1 200 OK\r\n" +
+                "Content-Type: application/json\r\n" +
+                "Content-Length: 80\r\n" +
+                "Connection: close\r\n\r\n" +
+                """{"ok":true}"""
+        }.use { server ->
+            val transport = JomiRawHttpTransport(
+                host = "127.0.0.1",
+                port = server.port,
+                token = token,
+                allowLoopbackForTests = true,
+            )
+            assertEquals(
+                JomiTransportResult.Error(JomiTransportErrorKind.IO),
+                transport.request("POST", "/api/send", "{}"),
+            )
+            assertEquals(1, server.requests.size)
+        }
+
+        RawTestServer {
+            "HTTP/1.1 200 OK\r\n" +
+                "Content-Type: application/json\r\n" +
+                "Content-Length: 24\r\n" +
+                "Connection: close\r\n\r\n"
+        }.use { server ->
+            val transport = JomiRawHttpTransport(
+                host = "127.0.0.1",
+                port = server.port,
+                token = token,
+                allowLoopbackForTests = true,
+            )
+            assertEquals(
+                JomiTransportResult.Error(JomiTransportErrorKind.IO),
+                transport.request("GET", "/api/state?after=0&compact=1", null),
+            )
+        }
+    }
+
+    @Test
+    fun fixedContentLengthTruncationNeverMarksCommandSuccessThroughClient() {
+        RawTestServer {
+            "HTTP/1.1 200 OK\r\n" +
+                "Content-Type: application/json\r\n" +
+                "Content-Length: 64\r\n" +
+                "Connection: close\r\n\r\n" +
+                """{"ok":true}"""
+        }.use { server ->
+            val transport = JomiRawHttpTransport(
+                host = "127.0.0.1",
+                port = server.port,
+                token = token,
+                allowLoopbackForTests = true,
+            )
+            val client = JomiPairClient(pairing, transport)
+            assertEquals(
+                JomiStateResult.Failure(JomiFailure.Network(JomiTransportErrorKind.IO)),
+                client.fetchState(0L),
+            )
+            assertEquals(
+                JomiSendResult.Failure(JomiFailure.Network(JomiTransportErrorKind.IO)),
+                client.sendCommand("answer:latest"),
+            )
+            assertEquals(listOf("GET", "POST"), server.requests.map { it.method })
+        }
+    }
+
+    @Test
+    fun emptyContentLengthZeroResponseNeverMarksCommandSuccessThroughClient() {
+        RawTestServer { asciiResponse(200, "OK", "") }.use { server ->
+            val transport = JomiRawHttpTransport(
+                host = "127.0.0.1",
+                port = server.port,
+                token = token,
+                allowLoopbackForTests = true,
+            )
+            val client = JomiPairClient(pairing, transport)
+            assertEquals(
+                JomiSendResult.Failure(JomiFailure.InvalidResponse),
+                client.sendCommand("answer:latest"),
+            )
+            assertEquals(
+                JomiStateResult.Failure(JomiFailure.InvalidResponse),
+                client.fetchState(0L),
+            )
+            assertEquals(listOf("POST", "GET"), server.requests.map { it.method })
+        }
+    }
+
+    @Test
+    fun rawTransportRejectsTruncatedChunkedBodyAndHeaders() {
+        RawTestServer {
+            "HTTP/1.1 200 OK\r\n" +
+                "Transfer-Encoding: chunked\r\n" +
+                "Connection: close\r\n\r\n" +
+                "4\r\n{\"ok"
+        }.use { server ->
+            val transport = JomiRawHttpTransport(
+                host = "127.0.0.1",
+                port = server.port,
+                token = token,
+                allowLoopbackForTests = true,
+            )
+            assertEquals(
+                JomiTransportResult.Error(JomiTransportErrorKind.IO),
+                transport.request("POST", "/api/send", "{}"),
+            )
+        }
+
+        RawTestServer {
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+        }.use { server ->
+            val transport = JomiRawHttpTransport(
+                host = "127.0.0.1",
+                port = server.port,
+                token = token,
+                allowLoopbackForTests = true,
+            )
             assertEquals(
                 JomiTransportResult.Error(JomiTransportErrorKind.IO),
                 transport.request("GET", "/api/state?after=0&compact=1", null),
