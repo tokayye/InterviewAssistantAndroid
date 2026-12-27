@@ -15,6 +15,7 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.security.interfaces.ECPublicKey
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -1095,6 +1096,95 @@ class JomiPairClientTest {
         } finally {
             runCatching { server.close() }
             trap.join(500)
+        }
+    }
+
+    @Test
+    fun windowsStyleDynamicEcdsaP256IdentityCompletesTlsHandshakeFromScannedQr() {
+        // Matches the Windows 1.5.1 host identity shape (ECDSA P-256, SHA256withECDSA, IP SAN,
+        // serverAuth EKU, CA=false, DigitalSignature, 5-minute backdate / 1-day validity). The
+        // loopback SAN is added only so the same certificate can be served from a local test peer.
+        val identity = JomiTestTlsIdentity.generateWindowsStyle(
+            ipAddresses = listOf("192.168.1.2", "127.0.0.1"),
+        )
+        val certificate = identity.certificate
+        val publicKey = certificate.publicKey as ECPublicKey
+        assertEquals(256, publicKey.params.curve.field.fieldSize)
+        assertEquals("1.2.840.10045.4.3.2", certificate.sigAlgOID)
+        assertTrue(
+            "expected SHA256withECDSA signature, got ${certificate.sigAlgName}",
+            certificate.sigAlgName.equals("SHA256withECDSA", ignoreCase = true),
+        )
+        assertEquals(64, identity.fingerprint.length)
+        assertEquals(identity.fingerprint, jomiCertificateSha256Hex(certificate))
+        assertTrue(
+            "certificate must cover the scanned private IP SAN",
+            certificateHasIpSan(certificate, "192.168.1.2"),
+        )
+        assertTrue(
+            "certificate must cover the loopback test peer IP SAN",
+            certificateHasIpSan(certificate, "127.0.0.1"),
+        )
+        val sanTypes = certificate.subjectAlternativeNames.orEmpty().mapNotNull { entry ->
+            (entry.getOrNull(0) as? Number)?.toInt()
+        }
+        assertTrue(
+            "Windows-style identity must expose IP SAN entries only, got $sanTypes",
+            sanTypes.isNotEmpty() && sanTypes.all { it == 7 },
+        )
+        assertTrue(certificate.extendedKeyUsage.contains("1.3.6.1.5.5.7.3.1"))
+        assertTrue(certificate.keyUsage?.contains(true) == true)
+        assertEquals(-1, certificate.basicConstraints)
+        val now = System.currentTimeMillis()
+        assertTrue(certificate.notBefore.time <= now)
+        assertTrue(certificate.notAfter.time > now)
+        assertTrue(certificate.notBefore.time >= now - 10 * 60_000L)
+        assertTrue(certificate.notAfter.time <= now + 2 * 24 * 60 * 60_000L)
+
+        val qr = "jomi://pair?host=192.168.1.2&port=10001&token=$token&fp=${identity.fingerprint}"
+        val parsed = parseJomiPairing(qr)
+        assertTrue("scanned QR must parse: $parsed", parsed is JomiPairingResult.Success)
+        val scanned = (parsed as JomiPairingResult.Success).pairing
+        assertEquals("192.168.1.2", scanned.host)
+        assertEquals(10001, scanned.port)
+        assertEquals(token, scanned.token)
+        assertEquals(identity.fingerprint, scanned.fingerprintSha256)
+        assertTrue(isValidJomiPairing(scanned))
+
+        RawTestServer(identity = identity) { request ->
+            when (request.path) {
+                "/api/send" -> asciiResponse(200, "OK", """{"ok":true}""")
+                else -> asciiResponse(200, "OK", """{"packets":[],"hostBoardOpen":true}""")
+            }
+        }.use { server ->
+            // The scanned pairing stays the validated production pairing; only the transport is
+            // redirected to the local TLS peer via the existing loopback test switch.
+            val transport = JomiHttpsTransport(
+                host = "127.0.0.1",
+                port = server.port,
+                token = scanned.token,
+                fingerprintSha256 = scanned.fingerprintSha256,
+                allowLoopbackForTests = true,
+            )
+            val client = JomiPairClient(scanned, transport)
+            try {
+                val state = client.fetchState(0L)
+                assertTrue("TLS state request must succeed: $state", state is JomiStateResult.Success)
+                assertEquals(JomiSendResult.Success, client.sendCommand("answer:latest"))
+            } finally {
+                client.close()
+            }
+            assertEquals(2, server.requests.size)
+            val stateRequest = server.requests.first { it.method == "GET" }
+            val sendRequest = server.requests.first { it.method == "POST" }
+            assertEquals("/api/state?after=0&compact=1", stateRequest.path)
+            assertEquals("/api/send", sendRequest.path)
+            assertEquals("Bearer $token", stateRequest.headers["authorization"])
+            assertEquals("Bearer $token", sendRequest.headers["authorization"])
+            assertTrue(
+                "unexpected negotiated protocol ${server.lastProtocol}",
+                server.lastProtocol in JOMI_TLS_PROTOCOLS,
+            )
         }
     }
 
