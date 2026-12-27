@@ -1,6 +1,7 @@
 package com.interviewassistant.android
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.File
 
 internal enum class JomiConnectionState {
     IDLE,
@@ -79,6 +81,7 @@ internal class JomiPairController(
     private val apiFactory: (JomiPairing) -> JomiApi = { JomiPairClient(it) },
     private val pollIntervalMs: Long = DEFAULT_POLL_INTERVAL_MS,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val rollingLog: JomiPairRollingLog? = null,
 ) : AutoCloseable {
     private val lock = Any()
     private val job = SupervisorJob()
@@ -87,6 +90,7 @@ internal class JomiPairController(
     val state: StateFlow<JomiPairUiState> = mutableState.asStateFlow()
 
     private var generation = 0L
+    private var disconnectCount = 0
     private var activePairing: JomiPairing? = null
     private var activeApi: JomiApi? = null
     private var pollJob: Job? = null
@@ -101,6 +105,7 @@ internal class JomiPairController(
             stopActiveLocked()
             generation += 1
             startGeneration = generation
+            disconnectCount = 0
             activePairing = pairing
             api = apiFactory(pairing)
             activeApi = api
@@ -190,6 +195,12 @@ internal class JomiPairController(
                 if (endToken != generation) return@launch
                 generation += 1
                 stopActiveLocked()
+                val endError = when (result) {
+                    JomiSendResult.Success -> JomiLogError.NONE
+                    JomiSendResult.AuthRejected -> JomiLogError.AUTH
+                    is JomiSendResult.Failure -> mapLogError(result.reason)
+                }
+                recordLogLocked(JomiLogStatus.DISCONNECTED, endError)
                 mutableState.value = JomiPairUiState(
                     connection = JomiConnectionState.IDLE,
                     statusNotice = if (result is JomiSendResult.Success) {
@@ -210,6 +221,7 @@ internal class JomiPairController(
             if (activeApi == null && activePairing == null && current.connection == JomiConnectionState.IDLE) return
             generation += 1
             stopActiveLocked()
+            recordLogLocked(JomiLogStatus.DISCONNECTED, JomiLogError.NONE)
             mutableState.value = JomiPairUiState(
                 connection = JomiConnectionState.IDLE,
                 statusNotice = JomiStatusNotice.DISCONNECTED,
@@ -220,9 +232,11 @@ internal class JomiPairController(
     override fun close() {
         synchronized(lock) {
             if (closed) return
+            val wasActive = activeApi != null || activePairing != null || mutableState.value.isActive
             closed = true
             generation += 1
             stopActiveLocked()
+            if (wasActive) recordLogLocked(JomiLogStatus.DISCONNECTED, JomiLogError.NONE)
             mutableState.value = JomiPairUiState(connection = JomiConnectionState.IDLE)
         }
         job.cancel()
@@ -252,6 +266,7 @@ internal class JomiPairController(
                             connection = JomiConnectionState.CONNECTED,
                             conversation = reduceJomiConversation(current.conversation, result.snapshot),
                         )
+                        recordLogLocked(JomiLogStatus.OK, JomiLogError.NONE)
                     }
                     JomiStateResult.AuthRejected -> {
                         expireAuthLocked(loopGeneration)
@@ -259,7 +274,11 @@ internal class JomiPairController(
                     }
                     is JomiStateResult.Failure -> {
                         val current = mutableState.value
+                        if (current.connection == JomiConnectionState.CONNECTED) {
+                            disconnectCount += 1
+                        }
                         mutableState.value = current.copy(connection = JomiConnectionState.RECONNECTING)
+                        recordLogLocked(JomiLogStatus.RECONNECTING, mapLogError(result.reason))
                     }
                 }
             }
@@ -270,12 +289,14 @@ internal class JomiPairController(
 
     private fun expireAuthLocked(ownerGeneration: Long) {
         if (ownerGeneration != generation) return
+        val lastSequence = mutableState.value.conversation.lastSequence
         generation += 1
         stopActiveLocked()
         mutableState.value = JomiPairUiState(
             connection = JomiConnectionState.AUTH_EXPIRED,
             statusNotice = JomiStatusNotice.PAIRING_EXPIRED,
         )
+        recordLogLocked(JomiLogStatus.AUTH_REJECTED, JomiLogError.AUTH, lastSequence)
     }
 
     private fun handleCommandResult(
@@ -307,6 +328,7 @@ internal class JomiPairController(
                         commandInFlight = null,
                         commandError = mapCommandError(result.reason),
                     )
+                    recordLogLocked(JomiLogStatus.COMMAND_FAILED, mapLogError(result.reason))
                 }
             }
         }
@@ -327,6 +349,33 @@ internal class JomiPairController(
         JomiFailure.InvalidCommand -> JomiCommandError.GENERIC
     }
 
+    private fun mapLogError(reason: JomiFailure): JomiLogError = when (reason) {
+        is JomiFailure.Network -> when (reason.kind) {
+            JomiTransportErrorKind.TIMEOUT -> JomiLogError.TIMEOUT
+            JomiTransportErrorKind.IO -> JomiLogError.IO
+            JomiTransportErrorKind.TLS -> JomiLogError.TLS
+            JomiTransportErrorKind.INVALID_ENDPOINT -> JomiLogError.INVALID_ENDPOINT
+        }
+        is JomiFailure.Http -> JomiLogError.HTTP
+        JomiFailure.InvalidResponse -> JomiLogError.INVALID_RESPONSE
+        JomiFailure.InvalidEndpoint -> JomiLogError.INVALID_ENDPOINT
+        JomiFailure.InvalidCommand -> JomiLogError.INVALID_COMMAND
+    }
+
+    private fun recordLogLocked(
+        status: JomiLogStatus,
+        error: JomiLogError,
+        sequence: Long = mutableState.value.conversation.lastSequence,
+    ) {
+        val log = rollingLog ?: return
+        log.record(
+            status = status,
+            sequence = sequence,
+            disconnectCount = disconnectCount,
+            errorType = error,
+        )
+    }
+
     private fun stopActiveLocked() {
         pollJob?.cancel()
         pollJob = null
@@ -343,8 +392,12 @@ internal class JomiPairController(
     }
 }
 
-internal class JomiPairViewModel : ViewModel() {
-    val controller = JomiPairController()
+internal class JomiPairViewModel(application: Application) : AndroidViewModel(application) {
+    val controller = JomiPairController(
+        rollingLog = JomiPairRollingLog(
+            directory = File(application.noBackupFilesDir, "jomi_pair_logs"),
+        ),
+    )
 
     override fun onCleared() {
         controller.close()

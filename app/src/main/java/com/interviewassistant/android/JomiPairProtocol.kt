@@ -4,6 +4,7 @@ import org.json.JSONObject
 
 internal const val JOMI_PAIR_PORT = 10001
 internal const val JOMI_PAIR_TOKEN_LENGTH = 64
+internal const val JOMI_PAIR_FINGERPRINT_LENGTH = 64
 internal const val JOMI_STATE_PATH = "/api/state"
 internal const val JOMI_SEND_PATH = "/api/send"
 
@@ -19,9 +20,14 @@ internal data class JomiPairing(
     val host: String,
     val port: Int,
     val token: String,
+    /** Lowercase hex SHA-256 of the desktop session's self-signed leaf certificate DER bytes. */
+    val fingerprintSha256: String,
 ) {
+    val fp: String get() = fingerprintSha256
+    val fingerprint: String get() = fingerprintSha256
+
     override fun toString(): String =
-        "JomiPairing(host=$host, port=$port, token=[REDACTED])"
+        "JomiPairing(host=$host, port=$port, token=[REDACTED], fp=[REDACTED])"
 }
 
 internal enum class JomiPairingError {
@@ -29,6 +35,7 @@ internal enum class JomiPairingError {
     INVALID_HOST,
     INVALID_PORT,
     INVALID_TOKEN,
+    INVALID_FINGERPRINT,
 }
 
 internal sealed interface JomiPairingResult {
@@ -38,10 +45,12 @@ internal sealed interface JomiPairingResult {
 
 /**
  * Parses the desktop pairing QR payload:
- * `jomi://pair?host=192.168.1.2&port=10001&token=<64 lowercase hex>`.
+ * `jomi://pair?host=192.168.1.2&port=10001&token=<64 lowercase hex>&fp=<64 lowercase hex>`.
  *
- * Only RFC1918 private IPv4 literals and port 10001 are accepted. Hostnames, loopback,
- * link-local, public addresses, IPv6 and non-canonical octets are rejected. Nothing is
+ * Only RFC1918 private IPv4 literals, port 10001, a 64-char lowercase hex bearer token and the
+ * 64-char lowercase hex SHA-256 fingerprint of the desktop session's leaf certificate DER are
+ * accepted. Legacy QR codes without `fp`, hostnames, loopback, link-local, public addresses,
+ * IPv6, non-canonical octets, extra/duplicate keys and encoded fragments are rejected. Nothing is
  * logged or persisted.
  */
 internal fun parseJomiPairing(raw: String): JomiPairingResult {
@@ -84,14 +93,29 @@ internal fun parseJomiPairing(raw: String): JomiPairingResult {
     if (!isValidJomiToken(token)) {
         return JomiPairingResult.Failure(JomiPairingError.INVALID_TOKEN)
     }
-    return JomiPairingResult.Success(JomiPairing(host = host, port = JOMI_PAIR_PORT, token = token))
+    val fingerprint = values[JOMI_PAIR_FINGERPRINT_KEY].orEmpty()
+    if (!isValidJomiFingerprint(fingerprint)) {
+        return JomiPairingResult.Failure(JomiPairingError.INVALID_FINGERPRINT)
+    }
+    return JomiPairingResult.Success(
+        JomiPairing(
+            host = host,
+            port = JOMI_PAIR_PORT,
+            token = token,
+            fingerprintSha256 = fingerprint,
+        ),
+    )
 }
 
 private const val JOMI_PAIR_PREFIX = "jomi://pair?"
-private val JOMI_PAIR_KEYS = setOf("host", "port", "token")
+private const val JOMI_PAIR_FINGERPRINT_KEY = "fp"
+private val JOMI_PAIR_KEYS = setOf("host", "port", "token", JOMI_PAIR_FINGERPRINT_KEY)
 private val JOMI_TOKEN_PATTERN = Regex("^[0-9a-f]{$JOMI_PAIR_TOKEN_LENGTH}$")
+private val JOMI_FINGERPRINT_PATTERN = Regex("^[0-9a-f]{$JOMI_PAIR_FINGERPRINT_LENGTH}$")
 
 internal fun isValidJomiToken(token: String): Boolean = JOMI_TOKEN_PATTERN.matches(token)
+
+internal fun isValidJomiFingerprint(fingerprint: String): Boolean = JOMI_FINGERPRINT_PATTERN.matches(fingerprint)
 
 /** Strict dotted-decimal IPv4 literal parser. Returns null for hostnames, shorthand and leading zeros. */
 internal fun parseStrictIpv4Literal(host: String): ByteArray? {
@@ -121,7 +145,8 @@ internal fun isPrivateIpv4Literal(host: String): Boolean {
 internal fun isValidJomiPairing(pairing: JomiPairing): Boolean =
     pairing.port == JOMI_PAIR_PORT &&
         isPrivateIpv4Literal(pairing.host) &&
-        isValidJomiToken(pairing.token)
+        isValidJomiToken(pairing.token) &&
+        isValidJomiFingerprint(pairing.fingerprintSha256)
 
 internal fun isAllowedJomiCommand(command: String): Boolean = command in JOMI_ALLOWED_COMMANDS
 

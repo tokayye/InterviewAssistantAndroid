@@ -9,16 +9,18 @@ import org.junit.Test
 
 class JomiPairProtocolTest {
     private val token = "0123abcd".repeat(8)
+    private val fingerprint = "fedcba98".repeat(8)
 
     private fun raw(
         host: String = "192.168.1.2",
         port: String = "10001",
         tokenValue: String = token,
+        fp: String = fingerprint,
         extra: String = "",
-    ): String = "jomi://pair?host=$host&port=$port&token=$tokenValue$extra"
+    ): String = "jomi://pair?host=$host&port=$port&token=$tokenValue&fp=$fp$extra"
 
     @Test
-    fun parseAcceptsPrivateIpv4AndPort10001WithLowercaseHexToken() {
+    fun parseAcceptsPrivateIpv4Port10001TokenAndFingerprint() {
         val hosts = listOf("192.168.1.2", "10.0.0.5", "172.16.0.1", "172.31.255.254")
         for (host in hosts) {
             val result = parseJomiPairing(raw(host = host))
@@ -27,8 +29,16 @@ class JomiPairProtocolTest {
             assertEquals(host, pairing.host)
             assertEquals(10001, pairing.port)
             assertEquals(token, pairing.token)
+            assertEquals(fingerprint, pairing.fingerprintSha256)
+            assertEquals(fingerprint, pairing.fp)
+            assertEquals(fingerprint, pairing.fingerprint)
             assertTrue(isValidJomiPairing(pairing))
         }
+        // Key order is not significant as long as the exact key set is present once each.
+        val reordered = parseJomiPairing("jomi://pair?fp=$fingerprint&token=$token&port=10001&host=10.0.0.5")
+        assertTrue(reordered is JomiPairingResult.Success)
+        assertEquals("10.0.0.5", (reordered as JomiPairingResult.Success).pairing.host)
+        assertEquals(fingerprint, reordered.pairing.fingerprintSha256)
     }
 
     @Test
@@ -40,7 +50,7 @@ class JomiPairProtocolTest {
             "::1", "[::1]", "192.168.1.2 ", "192.168.1.2\n",
         )
         for (host in rejected) {
-            val result = parseJomiPairing("jomi://pair?host=$host&port=10001&token=$token")
+            val result = parseJomiPairing("jomi://pair?host=$host&port=10001&token=$token&fp=$fingerprint")
             assertTrue("expected failure for host=$host, got $result", result is JomiPairingResult.Failure)
         }
         assertFalse(isPrivateIpv4Literal("172.15.255.255"))
@@ -60,14 +70,25 @@ class JomiPairProtocolTest {
             raw(tokenValue = token.dropLast(1)),
             raw(tokenValue = token + "0"),
             raw(tokenValue = "g" + token.drop(1)),
-            "http://192.168.1.2:10001/?token=$token",
-            "JOMI://pair?host=192.168.1.2&port=10001&token=$token",
+            raw(fp = fingerprint.uppercase()),
+            raw(fp = fingerprint.dropLast(1)),
+            raw(fp = fingerprint + "0"),
+            raw(fp = "g" + fingerprint.drop(1)),
+            raw(fp = ""),
+            raw(extra = "&fp=$fingerprint"),
+            raw(extra = "&extra=1"),
+            "http://192.168.1.2:10001/?token=$token&fp=$fingerprint",
+            "JOMI://pair?host=192.168.1.2&port=10001&token=$token&fp=$fingerprint",
+            "jomi://pair?host=192.168.1.2&port=10001&token=$token",
+            "jomi://pair?host=192.168.1.2&port=10001&fp=$fingerprint",
             "jomi://pair?host=192.168.1.2&port=10001",
-            "jomi://pair?host=192.168.1.2&port=10001&token=$token&extra=1",
-            "jomi://pair?host=192.168.1.2&host=192.168.1.3&port=10001&token=$token",
-            "jomi://pair?host=192.168.1.2&port=10001&token=$token#fragment",
-            "jomi://pair?host=192.168.1.2&port=10001&token=$token%20",
-            "jomi://pair?host=192.168.1.2&port=10001&token=",
+            "jomi://pair?host=192.168.1.2&port=10001&token=$token&fp=",
+            "jomi://pair?host=192.168.1.2&port=10001&token=$token&fp=$fingerprint&extra=1",
+            "jomi://pair?host=192.168.1.2&host=192.168.1.3&port=10001&token=$token&fp=$fingerprint",
+            "jomi://pair?host=192.168.1.2&port=10001&token=$token&fp=$fingerprint#fragment",
+            "jomi://pair?host=192.168.1.2&port=10001&token=$token%20&fp=$fingerprint",
+            "jomi://pair?host=192.168.1.2&port=10001&token=$token&fp=$fingerprint%20",
+            "jomi://pair?host=192.168.1.2&port=10001&token=&fp=$fingerprint",
             "",
         )
         for (payload in badPayloads) {
@@ -79,10 +100,30 @@ class JomiPairProtocolTest {
     }
 
     @Test
-    fun pairingAndPacketToStringNeverExposeTokenOrContent() {
+    fun legacyQrWithoutFingerprintIsRejectedWithExplicitFormatError() {
+        val legacy = "jomi://pair?host=192.168.1.2&port=10001&token=$token"
+        val result = parseJomiPairing(legacy)
+        assertTrue(result is JomiPairingResult.Failure)
+        assertEquals(
+            JomiPairingError.INVALID_FORMAT,
+            (result as JomiPairingResult.Failure).reason,
+        )
+        val badFingerprint = parseJomiPairing(raw(fp = "0".repeat(63)))
+        assertEquals(
+            JomiPairingError.INVALID_FINGERPRINT,
+            (badFingerprint as JomiPairingResult.Failure).reason,
+        )
+    }
+
+    @Test
+    fun pairingAndPacketToStringNeverExposeTokenFingerprintOrContent() {
         val pairing = (parseJomiPairing(raw()) as JomiPairingResult.Success).pairing
         assertFalse(pairing.toString().contains(token))
+        assertFalse(pairing.toString().contains(fingerprint))
         assertTrue(pairing.toString().contains("REDACTED"))
+        assertFalse(isValidJomiPairing(pairing.copy(fingerprintSha256 = "")))
+        assertFalse(isValidJomiPairing(pairing.copy(fingerprintSha256 = fingerprint.uppercase())))
+        assertFalse(isValidJomiPairing(pairing.copy(fingerprintSha256 = "0".repeat(63))))
 
         val packet = JomiPacket(
             sequence = 3,

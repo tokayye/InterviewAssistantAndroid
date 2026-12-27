@@ -1,4 +1,4 @@
-package com.interviewassistant.android
+﻿package com.interviewassistant.android
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -8,17 +8,29 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ServerSocket
+import java.net.Socket
 import java.net.SocketTimeoutException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import javax.net.ssl.SSLServerSocket
+import javax.net.ssl.SSLSocket
 
 class JomiPairClientTest {
     private val token = "0123abcd".repeat(8)
-    private val pairing = JomiPairing(host = "192.168.1.2", port = 10001, token = token)
+    private val validIdentity = JomiTestTlsIdentity.load("jomi-test-valid.p12")
+    private val fingerprint = validIdentity.fingerprint
+    private val pairing = JomiPairing(
+        host = "192.168.1.2",
+        port = 10001,
+        token = token,
+        fingerprintSha256 = fingerprint,
+    )
 
     private class CapturedRequest(
         val method: String,
@@ -219,13 +231,23 @@ class JomiPairClientTest {
 
     // --- Raw-socket HTTP transport tests against a loopback test peer ---
 
-    private class RawTestServer(
+    private inner class RawTestServer(
+        private val identity: JomiTestTlsIdentity = validIdentity,
+        allowedProtocols: Array<String>? = null,
         private val responder: (CapturedRequest) -> String,
     ) : AutoCloseable {
-        private val serverSocket = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        private val serverSocket = (identity.newServerContext().serverSocketFactory.createServerSocket() as SSLServerSocket).apply {
+            reuseAddress = true
+            bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 50)
+            if (allowedProtocols != null) this.enabledProtocols = allowedProtocols
+        }
         val port: Int = serverSocket.localPort
+        val fingerprint: String get() = identity.fingerprint
         val requests = CopyOnWriteArrayList<CapturedRequest>()
-        private val thread = Thread({ serve() }, "jomi-test-server").apply {
+        @Volatile
+        var lastProtocol: String? = null
+        val handshakeFailures = AtomicInteger(0)
+        private val thread = Thread({ serve() }, "jomi-tls-test-server").apply {
             isDaemon = true
             start()
         }
@@ -233,10 +255,13 @@ class JomiPairClientTest {
         private fun serve() {
             while (!serverSocket.isClosed) {
                 try {
-                    serverSocket.accept().use { socket ->
+                    val socket = serverSocket.accept() as SSLSocket
+                    try {
                         socket.soTimeout = 3_000
-                        val input = BufferedInputStream(socket.getInputStream())
-                        val requestLine = readLine(input) ?: return@use
+                        socket.startHandshake()
+                        lastProtocol = socket.session.protocol
+                        val input = BufferedInputStream(socket.inputStream)
+                        val requestLine = readLine(input) ?: continue
                         val parts = requestLine.split(' ')
                         val headers = mutableMapOf<String, String>()
                         while (true) {
@@ -264,10 +289,14 @@ class JomiPairClientTest {
                         )
                         requests += request
                         val rawResponse = responder(request)
-                        socket.getOutputStream().apply {
+                        socket.outputStream.apply {
                             write(rawResponse.toByteArray(Charsets.UTF_8))
                             flush()
                         }
+                    } catch (_: Exception) {
+                        handshakeFailures.incrementAndGet()
+                    } finally {
+                        runCatching { socket.close() }
                     }
                 } catch (_: SocketTimeoutException) {
                     // keep serving
@@ -317,7 +346,7 @@ class JomiPairClientTest {
         RawTestServer { request ->
             asciiResponse(200, "OK", """{"packets":[],"hostBoardOpen":true}""")
         }.use { server ->
-            val transport = JomiRawHttpTransport(host = "127.0.0.1", port = server.port, token = token, allowLoopbackForTests = true)
+            val transport = JomiRawHttpTransport(host = "127.0.0.1", port = server.port, token = token, fingerprintSha256 = server.fingerprint, allowLoopbackForTests = true)
             val result = transport.request("GET", "/api/state?after=0&compact=1", null)
             assertTrue(result is JomiTransportResult.Response)
             val response = result as JomiTransportResult.Response
@@ -337,7 +366,7 @@ class JomiPairClientTest {
     @Test
     fun rawTransportSendsJsonPostWithContentLengthAndAuthorization() {
         RawTestServer { asciiResponse(200, "OK", """{"ok":true}""") }.use { server ->
-            val transport = JomiRawHttpTransport(host = "127.0.0.1", port = server.port, token = token, allowLoopbackForTests = true)
+            val transport = JomiRawHttpTransport(host = "127.0.0.1", port = server.port, token = token, fingerprintSha256 = server.fingerprint, allowLoopbackForTests = true)
             val body = """{"kind":"command","text":"answer:latest"}"""
             val result = transport.request("POST", "/api/send", body)
             assertEquals(
@@ -372,7 +401,7 @@ class JomiPairClientTest {
     @Test
     fun rawTransportReadsChunkedResponses() {
         RawTestServer { chunkedResponse("""{"packets":[],"hostBoardOpen":true}""") }.use { server ->
-            val transport = JomiRawHttpTransport(host = "127.0.0.1", port = server.port, token = token, allowLoopbackForTests = true)
+            val transport = JomiRawHttpTransport(host = "127.0.0.1", port = server.port, token = token, fingerprintSha256 = server.fingerprint, allowLoopbackForTests = true)
             val result = transport.request("GET", "/api/state?after=0&compact=1", null)
             assertTrue(result is JomiTransportResult.Response)
             val response = result as JomiTransportResult.Response
@@ -390,7 +419,7 @@ class JomiPairClientTest {
                 "Content-Length: 0\r\n" +
                 "Connection: close\r\n\r\n"
         }.use { server ->
-            val transport = JomiRawHttpTransport(host = "127.0.0.1", port = server.port, token = token, allowLoopbackForTests = true)
+            val transport = JomiRawHttpTransport(host = "127.0.0.1", port = server.port, token = token, fingerprintSha256 = server.fingerprint, allowLoopbackForTests = true)
             val result = transport.request("GET", "/api/state?after=0&compact=1", null)
             assertEquals(JomiTransportResult.Response(302, ""), result)
             assertEquals(1, server.requests.size)
@@ -407,6 +436,7 @@ class JomiPairClientTest {
                 host = "127.0.0.1",
                 port = server.port,
                 token = token,
+                fingerprintSha256 = server.fingerprint,
                 readTimeoutMs = 150,
                 allowLoopbackForTests = true,
             )
@@ -417,7 +447,7 @@ class JomiPairClientTest {
         }
 
         RawTestServer { "not an http response\n\n" }.use { server ->
-            val transport = JomiRawHttpTransport(host = "127.0.0.1", port = server.port, token = token, allowLoopbackForTests = true)
+            val transport = JomiRawHttpTransport(host = "127.0.0.1", port = server.port, token = token, fingerprintSha256 = server.fingerprint, allowLoopbackForTests = true)
             assertEquals(
                 JomiTransportResult.Error(JomiTransportErrorKind.IO),
                 transport.request("GET", "/api/state?after=0&compact=1", null),
@@ -427,7 +457,7 @@ class JomiPairClientTest {
         RawTestServer {
             "HTTP/1.1 200 OK\r\nContent-Length: ${JOMI_MAX_RESPONSE_BYTES + 1}\r\n\r\n"
         }.use { server ->
-            val transport = JomiRawHttpTransport(host = "127.0.0.1", port = server.port, token = token, allowLoopbackForTests = true)
+            val transport = JomiRawHttpTransport(host = "127.0.0.1", port = server.port, token = token, fingerprintSha256 = server.fingerprint, allowLoopbackForTests = true)
             assertEquals(
                 JomiTransportResult.Error(JomiTransportErrorKind.IO),
                 transport.request("GET", "/api/state?after=0&compact=1", null),
@@ -448,6 +478,7 @@ class JomiPairClientTest {
                 host = "127.0.0.1",
                 port = server.port,
                 token = token,
+                fingerprintSha256 = server.fingerprint,
                 allowLoopbackForTests = true,
             )
             assertEquals(
@@ -467,6 +498,7 @@ class JomiPairClientTest {
                 host = "127.0.0.1",
                 port = server.port,
                 token = token,
+                fingerprintSha256 = server.fingerprint,
                 allowLoopbackForTests = true,
             )
             assertEquals(
@@ -489,6 +521,7 @@ class JomiPairClientTest {
                 host = "127.0.0.1",
                 port = server.port,
                 token = token,
+                fingerprintSha256 = server.fingerprint,
                 allowLoopbackForTests = true,
             )
             val client = JomiPairClient(pairing, transport)
@@ -511,6 +544,7 @@ class JomiPairClientTest {
                 host = "127.0.0.1",
                 port = server.port,
                 token = token,
+                fingerprintSha256 = server.fingerprint,
                 allowLoopbackForTests = true,
             )
             val client = JomiPairClient(pairing, transport)
@@ -538,6 +572,7 @@ class JomiPairClientTest {
                 host = "127.0.0.1",
                 port = server.port,
                 token = token,
+                fingerprintSha256 = server.fingerprint,
                 allowLoopbackForTests = true,
             )
             assertEquals(
@@ -553,6 +588,7 @@ class JomiPairClientTest {
                 host = "127.0.0.1",
                 port = server.port,
                 token = token,
+                fingerprintSha256 = server.fingerprint,
                 allowLoopbackForTests = true,
             )
             assertEquals(
@@ -601,6 +637,7 @@ class JomiPairClientTest {
                     host = "127.0.0.1",
                     port = server.port,
                     token = token,
+                    fingerprintSha256 = server.fingerprint,
                     allowLoopbackForTests = true,
                 )
                 assertEquals(
@@ -649,6 +686,7 @@ class JomiPairClientTest {
                     host = "127.0.0.1",
                     port = server.port,
                     token = token,
+                    fingerprintSha256 = server.fingerprint,
                     allowLoopbackForTests = true,
                 )
                 assertEquals(
@@ -668,6 +706,7 @@ class JomiPairClientTest {
                 host = "127.0.0.1",
                 port = server.port,
                 token = token,
+                fingerprintSha256 = server.fingerprint,
                 allowLoopbackForTests = true,
             )
             assertEquals(
@@ -692,6 +731,7 @@ class JomiPairClientTest {
                 host = "127.0.0.1",
                 port = server.port,
                 token = token,
+                fingerprintSha256 = server.fingerprint,
                 allowLoopbackForTests = true,
             )
             assertEquals(
@@ -717,6 +757,7 @@ class JomiPairClientTest {
                 host = "127.0.0.1",
                 port = server.port,
                 token = token,
+                fingerprintSha256 = server.fingerprint,
                 allowLoopbackForTests = true,
             )
             assertEquals(
@@ -764,6 +805,7 @@ class JomiPairClientTest {
                 host = "127.0.0.1",
                 port = server.port,
                 token = token,
+                fingerprintSha256 = server.fingerprint,
                 allowLoopbackForTests = true,
             )
             val controller = JomiPairController(
@@ -820,11 +862,13 @@ class JomiPairClientTest {
             host: String = "127.0.0.1",
             port: Int = 10001,
             token: String = this.token,
+            fingerprint: String = this.fingerprint,
             allowLoopbackForTests: Boolean = true,
         ) = JomiRawHttpTransport(
             host = host,
             port = port,
             token = token,
+            fingerprintSha256 = fingerprint,
             allowLoopbackForTests = allowLoopbackForTests,
         )
 
@@ -853,5 +897,227 @@ class JomiPairClientTest {
             invalid,
             transport(token = this.token.dropLast(1)).request("GET", "/api/state?after=0&compact=1", null),
         )
+        assertEquals(
+            invalid,
+            transport(fingerprint = "").request("GET", "/api/state?after=0&compact=1", null),
+        )
+        assertEquals(
+            invalid,
+            transport(fingerprint = this.fingerprint.uppercase()).request("GET", "/api/state?after=0&compact=1", null),
+        )
+        assertEquals(
+            invalid,
+            transport(fingerprint = "0".repeat(63)).request("GET", "/api/state?after=0&compact=1", null),
+        )
+    }
+
+    // --- Real TLS 1.2+ handshake, pinning, validity and IP SAN tests ---
+
+    @Test
+    fun tlsHandshakeSucceedsWithPinnedSelfSignedCertAndMatchingIpSan() {
+        RawTestServer { asciiResponse(200, "OK", """{"ok":true}""") }.use { server ->
+            val transport = JomiRawHttpTransport(
+                host = "127.0.0.1",
+                port = server.port,
+                token = token,
+                fingerprintSha256 = server.fingerprint,
+                allowLoopbackForTests = true,
+            )
+            assertEquals(
+                JomiTransportResult.Response(200, """{"ok":true}"""),
+                transport.request("POST", "/api/send", """{"kind":"command","text":"answer:latest"}"""),
+            )
+            val request = server.requests.single()
+            assertEquals("Bearer $token", request.headers["authorization"])
+            assertTrue(
+                "unexpected negotiated protocol ${server.lastProtocol}",
+                server.lastProtocol in JOMI_TLS_PROTOCOLS,
+            )
+        }
+    }
+
+    @Test
+    fun tls12OnlyServerConnectsAndOldProtocolsAreNeverSelected() {
+        RawTestServer(allowedProtocols = arrayOf("TLSv1.2")) {
+            asciiResponse(200, "OK", """{"packets":[],"hostBoardOpen":true}""")
+        }.use { server ->
+            val transport = JomiRawHttpTransport(
+                host = "127.0.0.1",
+                port = server.port,
+                token = token,
+                fingerprintSha256 = server.fingerprint,
+                allowLoopbackForTests = true,
+            )
+            val result = transport.request("GET", "/api/state?after=0&compact=1", null)
+            assertTrue(result is JomiTransportResult.Response)
+            assertEquals("TLSv1.2", server.lastProtocol)
+            assertEquals(1, server.requests.size)
+        }
+
+        assertEquals(emptyList<String>(), selectJomiTlsProtocols(listOf("SSLv3", "TLSv1", "TLSv1.1")))
+        assertEquals(
+            listOf("TLSv1.3", "TLSv1.2"),
+            selectJomiTlsProtocols(listOf("TLSv1.1", "TLSv1.2", "TLSv1.3")),
+        )
+    }
+
+    @Test
+    fun tlsRejectsWrongFingerprintWithoutSendingHttpRequest() {
+        RawTestServer { asciiResponse(200, "OK", """{"ok":true}""") }.use { server ->
+            val transport = JomiRawHttpTransport(
+                host = "127.0.0.1",
+                port = server.port,
+                token = token,
+                fingerprintSha256 = "0".repeat(64),
+                allowLoopbackForTests = true,
+            )
+            val result = transport.request("POST", "/api/send", """{"kind":"command","text":"answer:latest"}""")
+            assertEquals(JomiTransportResult.Error(JomiTransportErrorKind.TLS), result)
+            assertTrue("no HTTP request may be processed before pin verification", server.requests.isEmpty())
+        }
+    }
+
+    @Test
+    fun tlsRejectsCertificateWithWrongIpSanEvenWhenFingerprintMatches() {
+        val wrongIpIdentity = JomiTestTlsIdentity.load("jomi-test-wrong-ip.p12")
+        RawTestServer(identity = wrongIpIdentity) {
+            asciiResponse(200, "OK", """{"packets":[]}""")
+        }.use { server ->
+            val transport = JomiRawHttpTransport(
+                host = "127.0.0.1",
+                port = server.port,
+                token = token,
+                fingerprintSha256 = wrongIpIdentity.fingerprint,
+                allowLoopbackForTests = true,
+            )
+            assertEquals(
+                JomiTransportResult.Error(JomiTransportErrorKind.TLS),
+                transport.request("GET", "/api/state?after=0&compact=1", null),
+            )
+            assertTrue(server.requests.isEmpty())
+        }
+    }
+
+    @Test
+    fun tlsRejectsDnsOnlySanWhenHostIsIpLiteral() {
+        val dnsSanIdentity = JomiTestTlsIdentity.load("jomi-test-dns-san.p12")
+        RawTestServer(identity = dnsSanIdentity) {
+            asciiResponse(200, "OK", """{"packets":[]}""")
+        }.use { server ->
+            val transport = JomiRawHttpTransport(
+                host = "127.0.0.1",
+                port = server.port,
+                token = token,
+                fingerprintSha256 = dnsSanIdentity.fingerprint,
+                allowLoopbackForTests = true,
+            )
+            assertEquals(
+                JomiTransportResult.Error(JomiTransportErrorKind.TLS),
+                transport.request("GET", "/api/state?after=0&compact=1", null),
+            )
+            assertTrue(server.requests.isEmpty())
+        }
+    }
+
+    @Test
+    fun tlsRejectsExpiredAndNotYetValidCertificatesEvenWhenPinned() {
+        val cases = listOf(
+            "expired" to JomiTestTlsIdentity.load("jomi-test-expired.p12"),
+            "not-yet-valid" to JomiTestTlsIdentity.load("jomi-test-notyet.p12"),
+        )
+        for ((label, identity) in cases) {
+            RawTestServer(identity = identity) {
+                asciiResponse(200, "OK", """{"packets":[]}""")
+            }.use { server ->
+                val transport = JomiRawHttpTransport(
+                    host = "127.0.0.1",
+                    port = server.port,
+                    token = token,
+                    fingerprintSha256 = identity.fingerprint,
+                    allowLoopbackForTests = true,
+                )
+                assertEquals(
+                    "expected TLS rejection for $label certificate",
+                    JomiTransportResult.Error(JomiTransportErrorKind.TLS),
+                    transport.request("GET", "/api/state?after=0&compact=1", null),
+                )
+                assertTrue(server.requests.isEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun tlsNeverFallsBackToCleartextWhenPeerSpeaksPlainHttp() {
+        val received = ByteArrayOutputStream()
+        val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        val trap = Thread({
+            runCatching {
+                server.accept().use { socket ->
+                    socket.soTimeout = 2_000
+                    val buffer = ByteArray(4096)
+                    val read = socket.getInputStream().read(buffer)
+                    if (read > 0) received.write(buffer, 0, read)
+                    runCatching {
+                        socket.getOutputStream().apply {
+                            write(asciiResponse(200, "OK", """{"ok":true}""").toByteArray(Charsets.UTF_8))
+                            flush()
+                        }
+                    }
+                }
+            }
+        }, "jomi-plaintext-trap").apply {
+            isDaemon = true
+            start()
+        }
+        try {
+            val transport = JomiRawHttpTransport(
+                host = "127.0.0.1",
+                port = server.localPort,
+                token = token,
+                fingerprintSha256 = fingerprint,
+                allowLoopbackForTests = true,
+            )
+            val result = transport.request("POST", "/api/send", """{"kind":"command","text":"answer:latest"}""")
+            assertTrue("cleartext response must never be accepted: $result", result is JomiTransportResult.Error)
+            assertTrue(
+                "expected TLS failure kind, got $result",
+                (result as JomiTransportResult.Error).kind == JomiTransportErrorKind.TLS ||
+                    result.kind == JomiTransportErrorKind.IO,
+            )
+            trap.join(2_000)
+            val bytes = received.toByteArray()
+            assertTrue("client must send a TLS ClientHello", bytes.isNotEmpty() && (bytes[0].toInt() and 0xFF) == 0x16)
+            val plaintext = String(bytes, Charsets.ISO_8859_1)
+            assertFalse(plaintext.contains("POST "))
+            assertFalse(plaintext.contains("Authorization"))
+            assertFalse(plaintext.contains(token))
+            assertFalse(plaintext.contains("Bearer"))
+        } finally {
+            runCatching { server.close() }
+            trap.join(500)
+        }
+    }
+
+    @Test
+    fun pinnedTrustManagerRejectsSystemCaAndDirectlyChecksValidityWindow() {
+        val expired = JomiTestTlsIdentity.load("jomi-test-expired.p12")
+        val trust = JomiPinnedTrustManager(
+            expectedHost = "127.0.0.1",
+            expectedFingerprintSha256 = expired.fingerprint,
+            // 2020-01-01T12:00:00Z, inside the expired certificate's original validity window.
+            nowMillis = { 1_577_880_000_000L },
+        )
+        // The same certificate was valid at the injected time; the current-time check must reject it.
+        trust.checkServerTrusted(arrayOf(expired.certificate), "RSA")
+        val actualNow = JomiPinnedTrustManager(
+            expectedHost = "127.0.0.1",
+            expectedFingerprintSha256 = expired.fingerprint,
+        )
+        try {
+            actualNow.checkServerTrusted(arrayOf(expired.certificate), "RSA")
+            fail("expired certificate must be rejected at current time")
+        } catch (_: java.security.cert.CertificateException) {
+            // expected
+        }
     }
 }

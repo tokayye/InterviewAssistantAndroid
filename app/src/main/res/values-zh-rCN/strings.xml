@@ -1066,7 +1066,7 @@
     <string name="jomi_pair_camera_permission">需要相机权限才能扫描配对二维码。</string>
     <string name="jomi_pair_camera_unavailable">相机不可用，无法扫码。</string>
     <string name="jomi_pair_invalid_qr">二维码无效，请扫描电脑上最新显示的配对二维码。</string>
-    <string name="jomi_pair_privacy_note">仅支持局域网私有 IPv4 和 10001 端口。配对密钥和内容只保存在内存中，不保存、不记录。</string>
+    <string name="jomi_pair_privacy_note">仅支持局域网私有 IPv4 和 10001 端口，使用证书指纹校验的 HTTPS 加密连接。配对密钥和内容只保存在内存中，不保存、不记录；本地仅保留不含内容、地址和密钥的脱敏连接状态日志。</string>
     <string name="jomi_pair_status_connecting">正在连接…</string>
     <string name="jomi_pair_status_connected">已连接</string>
     <string name="jomi_pair_status_reconnecting">连接中断，正在自动重连…</string>

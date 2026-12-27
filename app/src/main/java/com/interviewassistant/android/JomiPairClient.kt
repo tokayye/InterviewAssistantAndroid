@@ -10,11 +10,21 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.security.MessageDigest
+import java.security.cert.CertificateException
+import java.security.cert.X509Certificate
+import java.util.Date
 import java.util.Locale
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLException
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.TrustManager
+import javax.net.ssl.X509TrustManager
 
 internal enum class JomiTransportErrorKind {
     TIMEOUT,
     IO,
+    TLS,
     INVALID_ENDPOINT,
 }
 
@@ -55,31 +65,47 @@ internal interface JomiApi : AutoCloseable {
 }
 
 /**
- * Tightly scoped raw-socket HTTP/1.1 transport for the Jomi LAN pairing protocol.
+ * Tightly scoped HTTPS (TLS 1.2+) transport for the Jomi LAN pairing protocol.
  *
- * The app-wide network security policy keeps denying general cleartext traffic, so this
- * transport talks only to the validated private IPv4 literal from the pairing QR over a raw
- * socket (never DNS, never a proxy, never redirects). It sends the bearer token only in the
- * Authorization header and never logs requests, responses or credentials.
+ * The app-wide network security policy keeps denying general cleartext traffic, and this
+ * transport never falls back to cleartext: every request is sent only after a TLS handshake
+ * authenticated by the pairing-specific pin (SHA-256 of the desktop leaf certificate DER),
+ * certificate validity window and IP SAN match for the validated private IPv4 literal from the
+ * QR code. It never uses DNS, a proxy or redirects. The bearer token is sent only in the
+ * Authorization header and requests, responses, addresses and credentials are never logged.
  */
-internal class JomiRawHttpTransport(
+internal class JomiHttpsTransport(
     private val host: String,
     private val port: Int,
     private val token: String,
+    private val fingerprintSha256: String = "",
     private val connectTimeoutMs: Int = DEFAULT_CONNECT_TIMEOUT_MS,
     private val readTimeoutMs: Int = DEFAULT_READ_TIMEOUT_MS,
     /**
-     * Unit tests bind a loopback HTTP peer on an ephemeral port. Production code always uses
+     * Unit tests bind a loopback TLS peer on an ephemeral port. Production code always uses
      * the default (`false`), which requires the RFC1918 literal and port 10001 from the QR.
      */
     private val allowLoopbackForTests: Boolean = false,
 ) : JomiPairTransport {
+    private val sslContext: SSLContext by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        val trustManager = JomiPinnedTrustManager(
+            expectedHost = host,
+            expectedFingerprintSha256 = fingerprintSha256,
+        )
+        SSLContext.getInstance("TLS").apply {
+            init(null, arrayOf<TrustManager>(trustManager), null)
+        }
+    }
+
     override fun request(method: String, pathAndQuery: String, body: String?): JomiTransportResult {
         if (method != "GET" && method != "POST") return JomiTransportResult.Error(JomiTransportErrorKind.INVALID_ENDPOINT)
         if (!pathAndQuery.startsWith("/") || pathAndQuery.any { it == '\r' || it == '\n' || it == ' ' || it.code < 0x21 }) {
             return JomiTransportResult.Error(JomiTransportErrorKind.INVALID_ENDPOINT)
         }
         if (!isValidJomiToken(token)) {
+            return JomiTransportResult.Error(JomiTransportErrorKind.INVALID_ENDPOINT)
+        }
+        if (!isValidJomiFingerprint(fingerprintSha256)) {
             return JomiTransportResult.Error(JomiTransportErrorKind.INVALID_ENDPOINT)
         }
         val addressBytes = parseStrictIpv4Literal(host)
@@ -94,6 +120,8 @@ internal class JomiRawHttpTransport(
             JomiTransportResult.Response(response.status, response.body)
         } catch (_: SocketTimeoutException) {
             JomiTransportResult.Error(JomiTransportErrorKind.TIMEOUT)
+        } catch (_: SSLException) {
+            JomiTransportResult.Error(JomiTransportErrorKind.TLS)
         } catch (_: IOException) {
             JomiTransportResult.Error(JomiTransportErrorKind.IO)
         } catch (_: Exception) {
@@ -123,16 +151,31 @@ internal class JomiRawHttpTransport(
         }
         val address = InetAddress.getByAddress(host, addressBytes)
         val rawSocket = Socket()
+        var tlsSocket: SSLSocket? = null
         try {
             rawSocket.tcpNoDelay = true
             rawSocket.connect(InetSocketAddress(address, port), connectTimeoutMs)
             rawSocket.soTimeout = readTimeoutMs
+            val layered = sslContext.socketFactory.createSocket(rawSocket, host, port, true) as SSLSocket
+            tlsSocket = layered
+            layered.soTimeout = readTimeoutMs
+            val protocols = selectJomiTlsProtocols(layered.supportedProtocols.toSet())
+            if (protocols.isEmpty()) throw SSLException("No supported TLS 1.2+ protocol")
+            val parameters = layered.sslParameters
+            parameters.protocols = protocols.toTypedArray()
+            parameters.endpointIdentificationAlgorithm = "HTTPS"
+            layered.sslParameters = parameters
+            layered.startHandshake()
+            val session = layered.session ?: throw SSLException("Missing TLS session")
+            if (!session.isValid || session.protocol !in JOMI_TLS_PROTOCOLS) {
+                throw SSLException("Invalid TLS session")
+            }
             try {
-                val output = BufferedOutputStream(rawSocket.getOutputStream())
+                val output = BufferedOutputStream(layered.outputStream)
                 output.write(header.toByteArray(Charsets.US_ASCII))
                 if (bodyBytes != null) output.write(bodyBytes)
                 output.flush()
-                val input = BufferedInputStream(rawSocket.getInputStream())
+                val input = BufferedInputStream(layered.inputStream)
                 val statusLine = readLine(input) ?: throw IOException("Empty jomi response")
                 val statusToken = statusLine.split(' ').getOrNull(1) ?: throw IOException("Invalid jomi status line")
                 val status = statusToken.toIntOrNull() ?: throw IOException("Invalid jomi status")
@@ -158,9 +201,10 @@ internal class JomiRawHttpTransport(
                 val responseBody = readBody(input, headers)
                 return RawResponse(status, responseBody)
             } finally {
-                runCatching { rawSocket.close() }
+                runCatching { layered.close() }
             }
         } catch (failure: Exception) {
+            runCatching { tlsSocket?.close() }
             runCatching { rawSocket.close() }
             throw failure
         }
@@ -307,14 +351,90 @@ internal class JomiRawHttpTransport(
     }
 }
 
+/** Backwards-compatible alias for callers/tests that used the old raw HTTP transport name. */
+internal typealias JomiRawHttpTransport = JomiHttpsTransport
+
+/** TLS 1.2 is the minimum accepted protocol; TLS 1.3 is preferred when supported. */
+internal val JOMI_TLS_PROTOCOLS = listOf("TLSv1.3", "TLSv1.2")
+
+internal fun selectJomiTlsProtocols(supported: Collection<String>): List<String> =
+    JOMI_TLS_PROTOCOLS.filter { it in supported }
+
+/**
+ * Pairing-only trust anchor: ignores system CAs and accepts a server leaf certificate only when
+ * its DER SHA-256 matches the QR fingerprint, its validity window contains [nowMillis], and it
+ * contains an IP SAN entry matching the private IPv4 literal from the QR.
+ */
+internal class JomiPinnedTrustManager(
+    private val expectedHost: String,
+    private val expectedFingerprintSha256: String,
+    private val nowMillis: () -> Long = System::currentTimeMillis,
+) : X509TrustManager {
+    override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+        if (chain.isNullOrEmpty()) throw CertificateException("Empty certificate chain")
+        if (!isValidJomiFingerprint(expectedFingerprintSha256)) {
+            throw CertificateException("Invalid pinned fingerprint")
+        }
+        val leaf = chain[0]
+        leaf.checkValidity(Date(nowMillis()))
+        val actual = jomiCertificateSha256Hex(leaf)
+        val matches = MessageDigest.isEqual(
+            expectedFingerprintSha256.toByteArray(Charsets.US_ASCII),
+            actual.toByteArray(Charsets.US_ASCII),
+        )
+        if (!matches) throw CertificateException("Certificate fingerprint mismatch")
+        if (!certificateHasIpSan(leaf, expectedHost)) {
+            throw CertificateException("Certificate IP SAN mismatch")
+        }
+    }
+
+    override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+        throw CertificateException("Client certificates are not supported")
+    }
+
+    override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+}
+
+internal fun jomiCertificateSha256Hex(certificate: X509Certificate): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest(certificate.encoded)
+    val builder = StringBuilder(digest.size * 2)
+    for (byte in digest) {
+        val value = byte.toInt() and 0xFF
+        builder.append(HEX_DIGITS[value ushr 4]).append(HEX_DIGITS[value and 0x0F])
+    }
+    return builder.toString()
+}
+
+private const val HEX_DIGITS = "0123456789abcdef"
+
+internal fun certificateHasIpSan(certificate: X509Certificate, host: String): Boolean {
+    val expected = parseStrictIpv4Literal(host) ?: return false
+    val alternativeNames = try {
+        certificate.subjectAlternativeNames
+    } catch (_: Exception) {
+        null
+    } ?: return false
+    for (entry in alternativeNames) {
+        if (entry == null || entry.size < 2) continue
+        val type = (entry[0] as? Number)?.toInt() ?: continue
+        if (type != 7) continue
+        when (val value = entry[1]) {
+            is String -> if (value == host) return true
+            is ByteArray -> if (value.contentEquals(expected)) return true
+        }
+    }
+    return false
+}
+
 internal const val JOMI_MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 
 internal class JomiPairClient(
     private val pairing: JomiPairing,
-    private val transport: JomiPairTransport = JomiRawHttpTransport(
+    private val transport: JomiPairTransport = JomiHttpsTransport(
         host = pairing.host,
         port = pairing.port,
         token = pairing.token,
+        fingerprintSha256 = pairing.fingerprintSha256,
     ),
 ) : JomiApi {
     override fun fetchState(afterSequence: Long): JomiStateResult {
@@ -367,5 +487,6 @@ internal class JomiPairClient(
         transport.close()
     }
 
-    override fun toString(): String = "JomiPairClient(host=${pairing.host}, port=${pairing.port}, token=[REDACTED])"
+    override fun toString(): String =
+        "JomiPairClient(host=${pairing.host}, port=${pairing.port}, token=[REDACTED], fp=[REDACTED])"
 }

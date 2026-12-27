@@ -1066,7 +1066,7 @@
     <string name="jomi_pair_camera_permission">Camera permission is needed to scan the pairing QR code.</string>
     <string name="jomi_pair_camera_unavailable">Camera is unavailable on this device.</string>
     <string name="jomi_pair_invalid_qr">Invalid QR code. Scan the latest pairing QR code shown on the computer.</string>
-    <string name="jomi_pair_privacy_note">Only private local IPv4 addresses on port 10001 are allowed. The pairing key and session content are kept in memory only and are never saved or logged.</string>
+    <string name="jomi_pair_privacy_note">Only private local IPv4 addresses on port 10001 are allowed, over HTTPS verified by the certificate fingerprint. The pairing key and session content are kept in memory only and are never saved or logged; only a redacted local connection-status log without content, addresses or keys is retained.</string>
     <string name="jomi_pair_status_connecting">Connecting…</string>
     <string name="jomi_pair_status_connected">Connected</string>
     <string name="jomi_pair_status_reconnecting">Connection lost, reconnecting…</string>

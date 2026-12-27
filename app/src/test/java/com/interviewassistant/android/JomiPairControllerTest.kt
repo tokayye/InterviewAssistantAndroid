@@ -14,7 +14,8 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class JomiPairControllerTest {
     private val token = "0123abcd".repeat(8)
-    private val pairing = JomiPairing(host = "192.168.1.2", port = 10001, token = token)
+    private val fingerprint = "fedcba98".repeat(8)
+    private val pairing = JomiPairing(host = "192.168.1.2", port = 10001, token = token, fingerprintSha256 = fingerprint)
 
     private class FakeJomiApi : JomiApi {
         val afterCalls = CopyOnWriteArrayList<Long>()
@@ -198,6 +199,8 @@ class JomiPairControllerTest {
         controller.start(pairing.copy(host = "8.8.8.8"))
         controller.start(pairing.copy(port = 10002))
         controller.start(pairing.copy(token = "not-a-token"))
+        controller.start(pairing.copy(fingerprintSha256 = ""))
+        controller.start(pairing.copy(fingerprintSha256 = fingerprint.uppercase()))
         Thread.sleep(50)
         assertEquals(JomiConnectionState.IDLE, controller.state.value.connection)
         assertTrue(api.afterCalls.isEmpty())
