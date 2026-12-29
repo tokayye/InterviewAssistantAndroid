@@ -278,6 +278,7 @@ internal fun SchemeBModelConfigScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .jomiLiquidBackground()
                     .safeDrawingPadding()
                     .imePadding()
                     .padding(horizontal = 16.dp),
@@ -486,9 +487,9 @@ internal fun SchemeBModelConfigScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(12.dp),
-                                shape = RoundedCornerShape(14.dp),
-                                color = androidx.compose.ui.graphics.Color(0xFFF5F3EE),
-                                border = BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0xFFD6D3CC)),
+                                shape = RoundedCornerShape(16.dp),
+                                color = palette.surfaceSubtle,
+                                border = BorderStroke(1.dp, palette.borderHairline),
                             ) {
                                 Column(
                                     modifier = Modifier.padding(vertical = 4.dp),
@@ -598,6 +599,7 @@ internal fun SchemeBModelConfigScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .jomiLiquidBackground()
                 .safeDrawingPadding()
                 .imePadding()
                 .padding(horizontal = 16.dp),

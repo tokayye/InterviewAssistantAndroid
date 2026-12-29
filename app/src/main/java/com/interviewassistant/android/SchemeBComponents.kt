@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -229,14 +230,29 @@ internal fun SchemeBCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val palette = schemeBColors()
+    val isGlass = containerColor == palette.surfaceCard
+    val shape = RoundedCornerShape(22.dp)
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
+        shape = shape,
+        color = if (isGlass) Color.Transparent else containerColor,
+        border = BorderStroke(1.dp, if (isGlass) Color.White.copy(alpha = 0.92f) else borderColor),
+        shadowElevation = if (isGlass) 4.dp else 0.dp,
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (isGlass) {
+                        Modifier.background(
+                            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.94f), JomiLiquidTokens.LightGlass)),
+                            shape,
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (title.isNotBlank() || trailing != null) {
@@ -302,14 +318,29 @@ internal fun SchemeBCollapsibleCard(
     val stateLabel = stringResource(
         if (expanded) R.string.ui_section_state_expanded else R.string.ui_section_state_collapsed,
     )
+    val isGlass = containerColor == palette.surfaceCard
+    val shape = RoundedCornerShape(22.dp)
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
+        shape = shape,
+        color = if (isGlass) Color.Transparent else containerColor,
+        border = BorderStroke(1.dp, if (isGlass) Color.White.copy(alpha = 0.92f) else borderColor),
+        shadowElevation = if (isGlass) 4.dp else 0.dp,
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (isGlass) {
+                        Modifier.background(
+                            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.94f), JomiLiquidTokens.LightGlass)),
+                            shape,
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -375,8 +406,9 @@ internal fun SchemeBSegmentedControl(
 ) {
     val palette = schemeBColors()
     Surface(
-        color = palette.surfaceTrack,
-        shape = RoundedCornerShape(24.dp),
+        color = Color.White.copy(alpha = 0.62f),
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.86f)),
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
@@ -386,13 +418,13 @@ internal fun SchemeBSegmentedControl(
             options.forEach { (key, label) ->
                 val isSelected = selected == key
                 Surface(
-                    color = if (isSelected) palette.ctaGraphite else Color.Transparent,
-                    contentColor = if (isSelected) palette.onCta else palette.inkSecondary,
-                    shape = RoundedCornerShape(20.dp),
+                    color = if (isSelected) palette.accentIris else Color.Transparent,
+                    contentColor = if (isSelected) Color.White else palette.inkSecondary,
+                    shape = RoundedCornerShape(18.dp),
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(18.dp))
                         .selectable(
                             selected = isSelected,
                             enabled = enabled,
@@ -409,8 +441,8 @@ internal fun SchemeBSegmentedControl(
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (isSelected) palette.onCta else palette.inkSecondary,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) Color.White else palette.inkSecondary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -477,14 +509,22 @@ internal fun SchemeBSecondaryButton(
     leadingIcon: (@Composable (Color) -> Unit)? = null,
 ) {
     val palette = schemeBColors()
-    val bg = if (irisTint) palette.accentIrisSoft else palette.surfaceCard
+    val bg = when {
+        irisTint -> palette.accentIrisSoft
+        palette.isDark -> Color.White.copy(alpha = 0.09f)
+        else -> Color.White.copy(alpha = 0.80f)
+    }
     val fg = if (irisTint) palette.accentIris else palette.inkPrimary
-    val border = if (irisTint) palette.accentIrisBorder else palette.borderHairline
+    val border = when {
+        irisTint -> palette.accentIrisBorder
+        palette.isDark -> Color.White.copy(alpha = 0.18f)
+        else -> Color.White.copy(alpha = 0.94f)
+    }
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.heightIn(min = 48.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         border = BorderStroke(1.dp, if (enabled) border else palette.borderHairline),
         colors = ButtonDefaults.outlinedButtonColors(
@@ -735,19 +775,29 @@ internal fun SchemeBSubPageTopBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 44.dp),
+            .heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(48.dp)
                 .clip(CircleShape)
                 .clickable(role = Role.Button, onClick = onBack)
                 .semantics { contentDescription = backLabel },
             contentAlignment = Alignment.Center,
         ) {
-            SchemeBChevronLeftIcon(tint = palette.inkPrimary, size = 20.dp)
+            Surface(
+                shape = CircleShape,
+                color = Color.White.copy(alpha = 0.78f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.94f)),
+                shadowElevation = 2.dp,
+                modifier = Modifier.size(38.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    SchemeBChevronLeftIcon(tint = palette.inkPrimary, size = 19.dp)
+                }
+            }
         }
         Text(
             text = title,

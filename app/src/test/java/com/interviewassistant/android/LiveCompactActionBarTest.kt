@@ -20,7 +20,8 @@ class LiveCompactActionBarTest {
         assertTrue(screen.contains("val isLivePage = page == \"live\""))
         assertTrue(screen.contains("if (!isLivePage) {"))
         assertTrue(screen.contains(".padding(horizontal = if (isLivePage) 0.dp else 16.dp)"))
-        assertTrue(screen.indexOf("if (!isLivePage) {") < screen.indexOf("SchemeBSegmentedControl("))
+        assertTrue(screen.indexOf("if (!isLivePage) {") < screen.indexOf("JomiBottomNav("))
+        assertFalse(screen.contains("SchemeBSegmentedControl("))
         assertTrue(screen.contains("onBackToPrepare = { page = \"prepare\" }"))
         assertTrue(screen.contains("onOpenSettings = {"))
 
@@ -164,14 +165,16 @@ class LiveCompactActionBarTest {
         val bullet = functionBody(scheme, "SchemeBLivePaperBullet")
         val theme = source("SchemeBTheme.kt")
 
-        // Light and dark paper tokens; approved warm-white values are present.
+        // Liquid glass light tokens and deep navy focus tokens.
         assertTrue(theme.contains("internal data class LivePaperColors"))
-        assertTrue(theme.contains("Color(0xFFFAF9F6)"))
-        assertTrue(theme.contains("Color(0xFF141413)"))
-        assertTrue(theme.contains("Color(0xFF2563EB)"))
-        assertTrue(theme.contains("Color(0xFFE7E5E0)"))
-        assertTrue(theme.contains("Color(0xFFF59E0B)"))
-        assertTrue(theme.contains("Color(0xFFE11D48)"))
+        assertTrue(theme.contains("Color(0xFFEBF1F8)"))
+        assertTrue(theme.contains("Color(0xFF060B14)"))
+        assertTrue(theme.contains("Color(0xFF121D30)"))
+        assertTrue(theme.contains("Color(0xFF0A74FF)"))
+        assertTrue(theme.contains("Color(0xFF0A84FF)"))
+        assertTrue(theme.contains("Color(0xFFF4F9FF)"))
+        assertTrue(theme.contains("Color(0xFFFFB547)"))
+        assertTrue(theme.contains("Color(0xFFFF6B6B)"))
         assertTrue(theme.contains("LivePaperDark"))
 
         // InterviewScreen paints the live paper background edge-to-edge.

@@ -81,6 +81,7 @@ internal fun AsrCalibrationScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .jomiLiquidBackground()
             .safeDrawingPadding()
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),

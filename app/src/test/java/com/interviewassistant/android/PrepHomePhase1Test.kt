@@ -8,46 +8,75 @@ import java.io.File
 
 class PrepHomePhase1Test {
     @Test
-    fun prepareHomeShowsStartAndConnectBeforeSetupAndCollapsedTools() {
+    fun prepareHomeShowsHeroChecklistLatestAndToolsTabHostsAllEntries() {
         val source = source("SchemeBInterviewScreen.kt")
+        val hero = source.indexOf("R.string.jomi_home_hero_tag")
         val start = source.indexOf("R.string.prep_primary_start_title")
         val connect = source.indexOf("R.string.jomi_pair_entry_title")
-        val config = source.indexOf("R.string.prep_config_section_title")
-        val preview = source.indexOf("R.string.prep_dock_trial")
-        val tools = source.indexOf("R.string.prep_tools_section_title")
+        val checklist = source.indexOf("R.string.jomi_home_prepare_title")
+        val latest = source.indexOf("R.string.jomi_home_latest_title")
+        assertTrue("Home hero card missing", hero >= 0)
         assertTrue("Start interview entry missing", start >= 0)
         assertTrue("Connect to computer entry must follow Start interview", connect > start)
-        assertTrue("Setup chips must follow primary actions", config > connect)
-        assertTrue("Offline preview must follow setup chips", preview > config)
-        assertTrue("Collapsed tools section must follow preview", tools > preview)
+        assertTrue("Pre-interview checklist must follow the hero actions", checklist > connect)
+        assertTrue("Latest session card must follow the checklist", latest > checklist)
 
-        assertTrue(source.contains("var prepToolsExpanded by rememberSaveable { mutableStateOf(false) }"))
-        assertTrue(source.contains("expanded = prepToolsExpanded"))
-        assertTrue(source.contains("onToggle = { prepToolsExpanded = !prepToolsExpanded }"))
-        assertTrue(source.contains("SchemeBCollapsibleCard("))
-        assertTrue(source.contains("SchemeBPrepPrimaryAction("))
-        assertTrue(source.contains("R.string.prep_primary_start_subtitle"))
-        assertTrue(source.contains("R.string.jomi_pair_entry_subtitle"))
-        assertTrue(source.contains("R.string.prep_primary_start_badge"))
-        assertTrue(source.contains("R.string.prep_primary_connect_badge"))
-        assertTrue(source.contains("R.string.prep_primary_setup_hint"))
+        // Light liquid glass home composition.
+        assertTrue(source.contains("JomiTopBar("))
+        assertTrue(source.contains("JomiHeroArt()"))
+        assertTrue(source.contains("JomiGlassCard("))
+        assertTrue(source.contains("JomiGlassRow("))
+        assertTrue(source.contains("JomiSectionHeader("))
+        assertTrue(source.contains("JomiPrimaryButton("))
+        assertTrue(source.contains("JomiSecondaryButton("))
+        assertTrue(source.contains("JomiTag("))
+        assertTrue(source.contains("R.string.jomi_home_step_resume"))
+        assertTrue(source.contains("R.string.jomi_home_step_project"))
+        assertTrue(source.contains("R.string.jomi_home_step_audio"))
+        assertTrue(source.contains("R.string.jomi_home_edit_info"))
+        assertTrue(source.contains("R.string.jomi_home_all_records"))
+        assertTrue(source.contains("onAction = { page = \"history\" }"))
         assertTrue(source.contains("if (!readyForAssist)"))
         assertTrue(source.contains("if (session.autoAssist) page = \"live\" else beginAssist()"))
         assertTrue(source.contains("onClick = openJomiPair"))
-        assertTrue(source.contains("R.string.prep_tools_section_subtitle"))
+        assertTrue(source.contains("JomiBottomNav("))
 
-        val toolsSection = source.substring(tools, source.indexOf("if (assistStartError.isNotBlank())", tools))
+        // Four-tab bottom bar: Home / Tools / History / Settings.
+        val liquid = source("JomiLiquidGlass.kt")
+        assertTrue(liquid.contains("JomiTabSpec(\"prepare\", R.string.jomi_tab_home)"))
+        assertTrue(liquid.contains("JomiTabSpec(\"tools\", R.string.jomi_tab_tools)"))
+        assertTrue(liquid.contains("JomiTabSpec(\"history\", R.string.jomi_tab_history)"))
+        assertTrue(liquid.contains("JomiTabSpec(\"settings\", R.string.jomi_tab_settings)"))
+        assertEquals(4, Regex("JomiTabSpec\\(\"").findAll(liquid).count())
+
+        // Tools tab hosts every former home/tab entry; nothing is dropped.
+        val toolsStart = source.indexOf("\"tools\" -> {")
+        val historyStart = source.indexOf("\"history\" -> {")
+        assertTrue(toolsStart > 0 && historyStart > toolsStart)
+        val toolsSection = source.substring(toolsStart, historyStart)
         listOf(
             "mock_interview_title",
             "screenshot_qa_entry_title",
             "job_analysis_entry_title",
-            "study_book_entry_title",
+            "study_book_entry_subtitle",
+            "jomi_tools_study_book",
+            "jomi_tools_question_bank",
+            "jomi_tools_connect_pc",
+            "jomi_tools_materials",
+            "jomi_tools_favorites",
+            "jomi_tools_knowledge",
         ).forEach { key ->
-            assertTrue("Missing $key in collapsed tools", toolsSection.contains("R.string.$key"))
+            assertTrue("Missing $key in tools tab", toolsSection.contains("R.string.$key"))
         }
-        assertFalse("Connect must not be duplicated inside the tools grid", toolsSection.contains("jomi_pair_entry_title"))
+        assertTrue(toolsSection.contains("JomiToolTile("))
+        assertTrue(toolsSection.contains("openMockInterview"))
+        assertTrue(toolsSection.contains("openJobAnalysis"))
+        assertTrue(toolsSection.contains("openScreenshotQa"))
+        assertTrue(toolsSection.contains("openJomiPair"))
+        assertTrue(toolsSection.contains("openKnowledgeOrVocabulary"))
+        assertTrue(toolsSection.contains("openStudyBook"))
 
-        // Offline demo stays one tap away without duplicating the start CTA in a fixed dock.
+        // Offline demo stays one tap away without duplicating the start CTA.
         assertTrue(source.contains("interview.preview()"))
         assertTrue(source.contains("page = \"live\""))
         assertEquals(1, Regex("R\\.string\\.prep_primary_start_title").findAll(source).count())

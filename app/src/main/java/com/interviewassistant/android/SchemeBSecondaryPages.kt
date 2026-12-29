@@ -128,6 +128,7 @@ internal fun SchemeBMaterialsSubPage(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .jomiLiquidBackground()
             .safeDrawingPadding()
             .imePadding()
             .padding(horizontal = 16.dp),
@@ -622,6 +623,7 @@ internal fun SchemeBCaptureDiagnosticsSubPage(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .jomiLiquidBackground()
             .safeDrawingPadding()
             .imePadding()
             .padding(horizontal = 16.dp),
@@ -1062,6 +1064,7 @@ internal fun SchemeBLanguageAndLinkSubPage(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .jomiLiquidBackground()
             .safeDrawingPadding()
             .imePadding()
             .padding(horizontal = 16.dp),

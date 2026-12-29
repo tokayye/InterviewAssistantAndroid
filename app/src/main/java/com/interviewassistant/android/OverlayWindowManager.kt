@@ -268,7 +268,7 @@ class OverlayWindowManager(
 
     private fun createCompactLauncher() = FrameLayout(context).apply {
         layoutParams = FrameLayout.LayoutParams(dp(64), dp(52))
-        background = roundedBackground(if (isNightMode) 0xF2222934.toInt() else 0xF2FFFFFF.toInt())
+        background = roundedBackground(0xE6121D30.toInt(), 0x267DD3FC, radiusDp = 22)
         val expandButton = control(context.getString(R.string.overlay_action_expand), 56) { updateCollapseState(false) }
         addView(expandButton, FrameLayout.LayoutParams(-1, -1))
     }
@@ -277,13 +277,13 @@ class OverlayWindowManager(
         val bounds = availableBounds()
         panelWidth = normalizedWidth(panelWidth, bounds.first)
         panelHeight = normalizedHeight(panelHeight, bounds.second)
-        val primaryText = if (isNightMode) 0xFFF3F5F8.toInt() else 0xFF17202C.toInt()
-        val secondaryText = if (isNightMode) 0xFFB6C0CC.toInt() else 0xFF536174.toInt()
+        val primaryText = 0xFFF4F9FF.toInt()
+        val secondaryText = 0xFFB9CBE0.toInt()
         val panelAlpha = (255 * (1f - transparency)).toInt().coerceIn(64, 255)
         val cardAlpha = (panelAlpha * 0.62f).toInt()
-        val panelColor = (panelAlpha shl 24) or if (isNightMode) 0x001C232D else 0x00FFFFFF
-        val cardColor = (cardAlpha shl 24) or if (isNightMode) 0x0029323E else 0x00F5F7FA
-        val borderColor = if (isNightMode) 0x664B5868 else 0x553B4B60
+        val panelColor = (panelAlpha shl 24) or 0x00060B14
+        val cardColor = (cardAlpha shl 24) or 0x00121D30
+        val borderColor = 0x267DD3FC
 
         return LinearLayout(context).apply {
             layoutParams = FrameLayout.LayoutParams(-1, -1)
@@ -307,8 +307,12 @@ class OverlayWindowManager(
                     minHeight = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
                     minWidth = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
                     setPadding(dp(2), 0, dp(2), 0)
-                    setTextColor(if (isNightMode) 0xFF10151D.toInt() else 0xFFFFFFFF.toInt())
-                    background = roundedBackground(if (isNightMode) 0xFF9DB8FF.toInt() else 0xFF2F5FE3.toInt())
+                    setTextColor(0xFFFFFFFF.toInt())
+                    background = roundedGradientBackground(
+                        listOf(0xFF2196FF.toInt(), 0xFF0A74FF.toInt()),
+                        stroke = 0x40FFFFFF,
+                        radiusDp = 14,
+                    )
                     isClickable = true
                     isFocusable = true
                     contentDescription = context.getString(R.string.overlay_action_immediate_answer)
@@ -513,7 +517,7 @@ class OverlayWindowManager(
             questionHeader.addView(questionHeaderLabel)
             questionCapHint = TextView(context).apply {
                 textSize = 10f
-                setTextColor(if (isNightMode) 0xFF9DB8FF.toInt() else 0xFF2F5FE3.toInt())
+                setTextColor(0xFF5AC8FA.toInt())
                 minHeight = dp(20)
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(4), 0, 0, 0)
@@ -609,10 +613,10 @@ class OverlayWindowManager(
                 textSize = 11f
                 setTypeface(typeface, Typeface.BOLD)
                 setPadding(dp(6), 0, dp(6), 0)
-                setTextColor(if (isNightMode) 0xFFC7D4FF.toInt() else 0xFF433575.toInt())
+                setTextColor(0xFF5AC8FA.toInt())
                 background = roundedBackground(
-                    if (isNightMode) 0x332F5FE3 else 0xFFF3F0FA.toInt(),
-                    if (isNightMode) 0x667C8FCC.toInt() else 0xFFCFC4E8.toInt(),
+                    0x330A84FF,
+                    0x665AC8FA,
                 )
                 contentDescription = context.getString(R.string.overlay_action_show_chinese)
                 isVisible = false
@@ -706,7 +710,7 @@ class OverlayWindowManager(
             val valueText = TextView(context).apply {
                 text = formatValue()
                 textSize = 11f
-                setTextColor(if (isNightMode) 0xFFE2E8F0.toInt() else 0xFF344256.toInt())
+                setTextColor(0xFFE2E8F0.toInt())
                 minWidth = dp(78)
             }
             addView(valueText)
@@ -882,25 +886,16 @@ class OverlayWindowManager(
         control.alpha = if (busy) 0.9f else 1f
         if (immediateBusyRendered != busy) {
             immediateBusyRendered = busy
-            control.background = roundedBackground(
-                if (busy) {
-                    if (isNightMode) 0x334A64C8 else 0xFFEAE4F8.toInt()
-                } else {
-                    if (isNightMode) 0xFF9DB8FF.toInt() else 0xFF5B4B96.toInt()
-                },
-                if (busy) {
-                    if (isNightMode) 0x669DB8FF.toInt() else 0xFFCFC4E8.toInt()
-                } else {
-                    0x00000000
-                },
-            )
-            control.setTextColor(
-                if (busy) {
-                    if (isNightMode) 0xFFDCE4FF.toInt() else 0xFF433575.toInt()
-                } else {
-                    if (isNightMode) 0xFF10151D.toInt() else 0xFFFFFFFF.toInt()
-                },
-            )
+            control.background = if (busy) {
+                roundedBackground(0x33121D30, 0x4D7DD3FC, radiusDp = 14)
+            } else {
+                roundedGradientBackground(
+                    listOf(0xFF2196FF.toInt(), 0xFF0A74FF.toInt()),
+                    stroke = 0x40FFFFFF,
+                    radiusDp = 14,
+                )
+            }
+            control.setTextColor(if (busy) 0xFFB9CBE0.toInt() else 0xFFFFFFFF.toInt())
         }
     }
 
@@ -1460,7 +1455,7 @@ class OverlayWindowManager(
 
     private fun refreshBackgrounds() {
         val alpha = (255 * (1f - transparency)).toInt().coerceIn(64, 255)
-        panelBackground?.setColor((alpha shl 24) or if (isNightMode) 0x001C232D else 0x00FFFFFF)
+        panelBackground?.setColor((alpha shl 24) or 0x00060B14)
     }
 
     private fun recreatePanel() {
@@ -1505,8 +1500,8 @@ class OverlayWindowManager(
         minHeight = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
         minWidth = dp(widthDp)
         setPadding(dp(3), 0, dp(3), 0)
-        setTextColor(if (isNightMode) 0xFFE2E8F0.toInt() else 0xFF344256.toInt())
-        background = context.getDrawable(android.R.drawable.list_selector_background)
+        setTextColor(0xFFF4F9FF.toInt())
+        background = roundedBackground(0x14FFFFFF, 0x267DD3FC, radiusDp = 12)
         isClickable = true
         isFocusable = true
         setOnClickListener { onClick() }
@@ -1519,19 +1514,25 @@ class OverlayWindowManager(
         minHeight = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
         minWidth = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
         setTypeface(typeface, Typeface.BOLD)
-        setTextColor(if (isNightMode) 0xFFE2E8F0.toInt() else 0xFF344256.toInt())
-        background = context.getDrawable(android.R.drawable.list_selector_background)
+        setTextColor(0xFFF4F9FF.toInt())
+        background = roundedBackground(0x14FFFFFF, 0x267DD3FC, radiusDp = 12)
         contentDescription = context.getString(contentDescRes)
         isClickable = true
         isFocusable = true
         setOnClickListener { onClick() }
     }
 
-    private fun roundedBackground(color: Int, stroke: Int = 0x00000000) = GradientDrawable().apply {
+    private fun roundedBackground(color: Int, stroke: Int = 0x00000000, radiusDp: Int = 20) = GradientDrawable().apply {
         setColor(color)
-        cornerRadius = dp(18).toFloat()
+        cornerRadius = dp(radiusDp).toFloat()
         if (stroke ushr 24 != 0) setStroke(dp(1), stroke)
     }
+
+    private fun roundedGradientBackground(colors: List<Int>, stroke: Int = 0x00000000, radiusDp: Int = 20) =
+        GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, colors.toIntArray()).apply {
+            cornerRadius = dp(radiusDp).toFloat()
+            if (stroke ushr 24 != 0) setStroke(dp(1), stroke)
+        }
 
     private fun dp(value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
 
@@ -2307,7 +2308,7 @@ class OverlayWindowManager(
     private fun styledAnswer(answer: String): CharSequence {
         val parsed = OverlayMarkdown.parse(answer)
         val styled = SpannableString(parsed.text)
-        val codeBg = if (isNightMode) 0xFF171D26.toInt() else 0xFFE5EAF0.toInt()
+        val codeBg = 0xFF1B2A44.toInt()
         for (span in parsed.spans) {
             when (span.kind) {
                 OverlayTextSpanKind.BOLD -> {
