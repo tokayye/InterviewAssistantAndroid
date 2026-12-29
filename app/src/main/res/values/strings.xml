@@ -1122,6 +1122,6 @@
     <string name="jomi_pair_end_dialog_title">End the interview?</string>
     <string name="jomi_pair_end_dialog_body">This tells the computer to stop capturing and ends the session. If the computer does not receive it, you will be told after disconnecting.</string>
     <string name="jomi_pair_disconnected">Disconnected. Only this phone left; the computer keeps capturing.</string>
-    <string name="jomi_pair_ended">Interview ended: the computer received the end command and stopped capturing.</string>
+    <string name="jomi_pair_ended">End command received by computer.</string>
     <string name="jomi_pair_ended_offline">Disconnected, but the computer did not confirm the end command. Check whether it is still capturing.</string>
 </resources>

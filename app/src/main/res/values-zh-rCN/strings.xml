@@ -1122,6 +1122,6 @@
     <string name="jomi_pair_end_dialog_title">结束面试？</string>
     <string name="jomi_pair_end_dialog_body">将通知电脑端停止收音并结束本场面试；若电脑未收到通知，断开后会明确提示。</string>
     <string name="jomi_pair_disconnected">已断开连接。仅本机退出，电脑端继续收音。</string>
-    <string name="jomi_pair_ended">已结束面试：电脑端已收到结束指令并停止收音。</string>
+    <string name="jomi_pair_ended">已通知电脑结束本场面试（电脑已收到结束指令）。</string>
     <string name="jomi_pair_ended_offline">已断开连接，但电脑端未确认收到结束指令，请检查电脑端是否仍在收音。</string>
 </resources>
