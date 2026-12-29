@@ -3,6 +3,7 @@
 import android.Manifest
 import android.content.pm.PackageManager
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,12 +56,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -235,6 +240,7 @@ internal fun InterviewScreen(
     var prepareSubPage by rememberSaveable { mutableStateOf<String?>(null) }
     var prepToolsExpanded by rememberSaveable { mutableStateOf(false) }
     var selectedHistorySessionId by rememberSaveable { mutableStateOf<String?>(null) }
+    val historyTabStateHolder = rememberSaveableStateHolder()
     var showHistorySettings by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(page) {
         if (page != "prepare") {
@@ -464,6 +470,9 @@ internal fun InterviewScreen(
     }
 
     val isLivePage = page == "live"
+    // System back on Live returns to Prepare instead of leaving the app; an open drawer
+    // handles back first inside SchemeBLiveTabContent.
+    BackHandler(enabled = isLivePage) { page = "prepare" }
     val livePaper = livePaperColors()
     Column(
         modifier = Modifier
@@ -495,7 +504,7 @@ internal fun InterviewScreen(
                 val opensHistoryPrivacy = page == "history" && historyController != null
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(LIVE_TOUCH_TARGET_DP.dp)
                         .clip(CircleShape)
                         .clickable {
                             if (opensHistoryPrivacy) {
@@ -518,7 +527,7 @@ internal fun InterviewScreen(
                         shape = CircleShape,
                         color = palette.surfaceCard,
                         border = BorderStroke(1.dp, palette.borderHairline),
-                        modifier = Modifier.size(38.dp),
+                        modifier = Modifier.size(40.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             if (opensHistoryPrivacy) {
@@ -868,6 +877,7 @@ internal fun InterviewScreen(
 
             else -> {
                 if (historyController != null) {
+                    historyTabStateHolder.SaveableStateProvider("history-tab") {
                     HistoryTabContent(
                         historyController = historyController,
                         liveSessionBusy = session.generating || session.autoAssist,
@@ -880,6 +890,7 @@ internal fun InterviewScreen(
                         noticeText = session.notice,
                         modifier = Modifier.weight(1f),
                     )
+                    }
                 } else {
                     Column(
                         modifier = Modifier
@@ -1143,8 +1154,18 @@ internal fun SchemeBLiveTabContent(
     val scope = rememberCoroutineScope()
     val answerScrollState = rememberScrollState()
     val speechRouteState by SpeechRouteRuntime.state.collectAsState()
+    val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+    val liveLayout = remember(configuration.screenWidthDp, density.fontScale, configuration.screenHeightDp) {
+        liveAdaptiveLayoutFor(
+            screenWidthDp = configuration.screenWidthDp,
+            fontScale = density.fontScale,
+            screenHeightDp = configuration.screenHeightDp,
+        )
+    }
 
     var drawerExpanded by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = drawerExpanded) { drawerExpanded = false }
     var moreMenuExpanded by remember { mutableStateOf(false) }
     var showManualQuestionDialog by rememberSaveable { mutableStateOf(false) }
     var manualQuestionDraft by rememberSaveable { mutableStateOf("") }
@@ -1155,7 +1176,7 @@ internal fun SchemeBLiveTabContent(
     // show a 48dp floating "New content · Jump to latest" pill instead.
     val isAtBottom by remember {
         derivedStateOf {
-            answerScrollState.maxValue == 0 || (answerScrollState.maxValue - answerScrollState.value) <= 48
+            liveAnswerIsAtBottom(answerScrollState.maxValue, answerScrollState.value)
         }
     }
     var autoFollowEnabled by remember { mutableStateOf(true) }
@@ -1173,19 +1194,21 @@ internal fun SchemeBLiveTabContent(
 
     LaunchedEffect(session.answer.length, session.activeQuestion) {
         val currentLen = session.answer.length
-        if (currentLen == 0) {
-            lastObservedLength = 0
-            hasUnseenUpdate = false
-            autoFollowEnabled = true
-        } else if (currentLen > lastObservedLength) {
-            lastObservedLength = currentLen
-            if (autoFollowEnabled) {
+        when (liveAnswerScrollAction(currentLen, lastObservedLength, autoFollowEnabled)) {
+            LiveAnswerScrollAction.RESET -> {
+                lastObservedLength = 0
+                hasUnseenUpdate = false
+                autoFollowEnabled = true
+            }
+            LiveAnswerScrollAction.FOLLOW_LATEST -> {
+                lastObservedLength = currentLen
                 answerScrollState.scrollTo(answerScrollState.maxValue)
-            } else {
+            }
+            LiveAnswerScrollAction.SHOW_JUMP_PILL -> {
+                lastObservedLength = currentLen
                 hasUnseenUpdate = true
             }
-        } else {
-            lastObservedLength = currentLen
+            LiveAnswerScrollAction.KEEP -> lastObservedLength = currentLen
         }
     }
 
@@ -1284,18 +1307,18 @@ internal fun SchemeBLiveTabContent(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        // 1. 44dp minimal eyebrow: back to Prepare + status dot/status/dropdown + overlay capsule + more menu
+        // 1. 48dp minimal eyebrow: back to Prepare + status dot/status/dropdown + overlay capsule + more menu
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(LIVE_EYEBROW_HEIGHT_DP.dp)
-                .padding(start = 4.dp, end = 6.dp),
+                .padding(horizontal = liveLayout.eyebrowHorizontalPaddingDp.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(liveLayout.eyebrowSpacingDp.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(LIVE_TOUCH_TARGET_DP.dp)
                     .clip(CircleShape)
                     .clickable(role = Role.Button, onClick = onBackToPrepare)
                     .semantics { contentDescription = backLabel },
@@ -1306,7 +1329,7 @@ internal fun SchemeBLiveTabContent(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = LIVE_TOUCH_TARGET_DP.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .clickable(role = Role.Button) { drawerExpanded = !drawerExpanded }
                     .semantics { contentDescription = drawerToggleDescription }
@@ -1333,7 +1356,8 @@ internal fun SchemeBLiveTabContent(
             }
             Box(
                 modifier = Modifier
-                    .height(44.dp)
+                    .height(LIVE_TOUCH_TARGET_DP.dp)
+                    .widthIn(min = LIVE_TOUCH_TARGET_DP.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .clickable(role = Role.Button, onClick = toggleOverlay)
                     .semantics { contentDescription = overlayLabel },
@@ -1345,26 +1369,31 @@ internal fun SchemeBLiveTabContent(
                     border = BorderStroke(1.dp, if (overlayEnabled) paper.blue.copy(alpha = 0.28f) else paper.hairline),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(
+                            horizontal = if (liveLayout.showOverlayCapsuleLabel) 9.dp else 8.dp,
+                            vertical = 5.dp,
+                        ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         SchemeBOverlayIcon(tint = if (overlayEnabled) paper.blue else paper.inkSecondary, size = 13.dp)
-                        Text(
-                            text = overlayCapsuleText,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (overlayEnabled) paper.blue else paper.inkSecondary,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
+                        if (liveLayout.showOverlayCapsuleLabel) {
+                            Text(
+                                text = overlayCapsuleText,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (overlayEnabled) paper.blue else paper.inkSecondary,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     }
                 }
             }
             Box {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(LIVE_TOUCH_TARGET_DP.dp)
                         .clip(CircleShape)
                         .clickable(role = Role.Button) { moreMenuExpanded = true }
                         .semantics { contentDescription = moreMenuDescription },
@@ -1433,8 +1462,11 @@ internal fun SchemeBLiveTabContent(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(answerScrollState)
-                    .padding(horizontal = 22.dp)
-                    .padding(top = 14.dp, bottom = 16.dp),
+                    .padding(horizontal = liveLayout.contentHorizontalPaddingDp.dp)
+                    .padding(
+                        top = liveLayout.contentTopPaddingDp.dp,
+                        bottom = liveLayout.contentBottomPaddingDp.dp,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 val liveContext = LocalContext.current
@@ -1645,7 +1677,7 @@ internal fun SchemeBLiveTabContent(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 40.dp),
+                                .heightIn(min = LIVE_TOUCH_TARGET_DP.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
@@ -2191,7 +2223,7 @@ internal fun SchemeBLiveTabContent(
             stopAssistContentDescription = stringResource(R.string.ui_b_live_action_stop_assist),
             onStopAssistClick = onStopAssistClick,
             modifier = Modifier
-                .padding(horizontal = 14.dp)
+                .padding(horizontal = liveLayout.dockOuterHorizontalPaddingDp.dp)
                 .padding(top = 4.dp, bottom = 8.dp),
         )
     }
@@ -2538,6 +2570,15 @@ internal fun SchemeBLiveSmartDock(
     modifier: Modifier = Modifier,
 ) {
     val paper = livePaperColors()
+    val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+    val liveLayout = remember(configuration.screenWidthDp, density.fontScale, configuration.screenHeightDp) {
+        liveAdaptiveLayoutFor(
+            screenWidthDp = configuration.screenWidthDp,
+            fontScale = density.fontScale,
+            screenHeightDp = configuration.screenHeightDp,
+        )
+    }
     val primaryAction = liveSmartPrimaryAction(generating)
     val primaryBackground = if (primaryAction == LiveSmartPrimaryAction.STOP_GENERATING) {
         paper.amber
@@ -2555,14 +2596,14 @@ internal fun SchemeBLiveSmartDock(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(LIVE_DOCK_HEIGHT_DP.dp)
-                .padding(horizontal = 5.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                .padding(horizontal = liveLayout.dockInnerHorizontalPaddingDp.dp),
+            horizontalArrangement = Arrangement.spacedBy(liveLayout.dockSpacingDp.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(46.dp)
+                    .height(LIVE_TOUCH_TARGET_DP.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .background(primaryBackground)
                     .clickable(role = Role.Button, onClick = onPrimaryClick)

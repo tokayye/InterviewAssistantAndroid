@@ -1544,6 +1544,8 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
     private var resumeRequestId = 0L
     private val liveDiagnostics: LiveDiagnosticsRecorder?
         get() = (getApplication<Application>() as? InterviewApplication)?.liveDiagnostics
+    private val voiceLatency: VoiceLatencyTracker?
+        get() = (getApplication<Application>() as? InterviewApplication)?.voiceLatencyTracker
     private val questions = QuestionQueue().apply { baseline(TranscriptStore.state.value.finalizedCount) }
     private val oralSession = SpokenQuestionSession()
     private val transcriptQuestionDispatcher = TranscriptQuestionDispatcher(questions, diagnostics = { event ->
@@ -1577,7 +1579,8 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
         liveDiagnostics = { kind, index, chars, outcome, rawText, correctedText ->
             liveDiagnostics?.record(kind, source = "ORAL_TRANSCRIPT", questionId = index, chars = chars,
                 outcome = outcome, rawText = rawText, correctedText = correctedText)
-        })
+        },
+        voiceLatency = voiceLatency)
     private val oralAnswers = SpokenAnswerRequestCoordinator(
         session = oralSession,
         dispatcher = transcriptQuestionDispatcher,
@@ -2945,6 +2948,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                 liveDiagnostics?.record(LiveDiagnosticEventKind.SUBMIT_BLOCKED, source = "ORAL_SESSION",
                     questionId = action.record.id, revision = action.record.revision, outcome = "duplicate",
                     chars = action.record.rawText.length)
+                voiceLatency?.noteDuplicateRequest()
                 mutable.value = syncOralHistory(mutable.value.copy(notice = "已识别为同一问题，未重复请求"))
             }
             is OralSessionAction.Ignore -> {
@@ -3984,6 +3988,15 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             activeUiTurnTranslationScope = null
         }
         val turnStartedAt = System.currentTimeMillis()
+        if (effectiveOralQuestionId != null || dispatchedQuestion != null) {
+            voiceLatency?.noteSubmitted(
+                finalIndex = dispatchedQuestion?.finalIndex,
+                questionId = effectiveOralQuestionId,
+                atMs = turnStartedAt,
+            )
+        }
+        var firstBodyTokenNoted = false
+        var firstDisplayNoted = false
         val selectedResumeName = current.resumes.firstOrNull { it.id == current.selectedResumeId }?.name.orEmpty()
         var output = ""
         retrievalJob?.cancel()
@@ -4586,6 +4599,10 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                         // LIVE-14: while a semantic-fallback skip marker is streaming, suppress all display
                         // updates so partial marker text never flickers into the answer area.
                         if (parsed.awaitingMarker || parsed.isNonQuestion) return@post
+                        if (parsed.answerBody.isNotBlank() && !firstBodyTokenNoted) {
+                            firstBodyTokenNoted = true
+                            voiceLatency?.noteFirstToken(effectiveOralQuestionId, System.currentTimeMillis())
+                        }
                         if (parsed.embeddedChineseAnswer.isNotBlank()) {
                             synchronized(translationScope.lock) { translationScope.embeddedChineseDetected = true }
                         }
@@ -4627,6 +4644,14 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                                 },
                             ))
                         }
+                        if (parsed.answerBody.isNotBlank() && !firstDisplayNoted) {
+                            firstDisplayNoted = true
+                            voiceLatency?.noteFirstDisplay(
+                                effectiveOralQuestionId,
+                                System.currentTimeMillis(),
+                                estimated = true,
+                            )
+                        }
                         if (isBilingualEnglishTurn && !parsed.waitingForHeaderLine && parsed.embeddedChineseAnswer.isBlank()) {
                             dispatchChineseParagraphs(parsed.answerBody, isPrimaryFinal = false)
                         }
@@ -4658,6 +4683,11 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                                 // leakage, no translation call, bounded diagnostics, stale-safe.
                                 cancelTurnTranslationScope(translationScope)
                                 clearTranslationRetryContext()
+                                voiceLatency?.noteOutcome(
+                                    effectiveOralQuestionId,
+                                    VoiceLatencyOutcome.SKIPPED,
+                                    finalIndex = dispatchedQuestion?.finalIndex,
+                                )
                                 val skippedAccepted = oralAnswers.skip(id, startedOralRequestId, "model_non_question")
                                 if (!skippedAccepted) {
                                     oralAnswers.clearActiveRequest()
@@ -4893,6 +4923,11 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                         } else {
                             cancelTurnTranslationScope(translationScope)
                             clearTranslationRetryContext()
+                            voiceLatency?.noteOutcome(
+                                effectiveOralQuestionId,
+                                VoiceLatencyOutcome.FAILED,
+                                finalIndex = dispatchedQuestion?.finalIndex,
+                            )
                             oralAnswers.fail(id, dispatchedDedupKey, error)
                             liveDiagnostics?.record(LiveDiagnosticEventKind.ANSWER_FAILED, source = "ANSWER",
                                 questionId = effectiveOralQuestionId, requestId = id, revision = boundOralRevision,
@@ -5052,6 +5087,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                 clearTranslationRetryContext()
                 localHighlightReveal.cancel()
                 if (manualRequest) transcriptQuestionDispatcher.onManualAnswerFailed()
+                voiceLatency?.noteOutcome(effectiveOralQuestionId, VoiceLatencyOutcome.CANCELLED)
                 runCatching { syncWithHistoryState(historyController().state.value, historyController()) }
                 return@launch
             }
@@ -5059,6 +5095,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                 cancelTurnTranslationScope(translationScope)
                 clearTranslationRetryContext()
                 localHighlightReveal.cancel()
+                voiceLatency?.noteOutcome(effectiveOralQuestionId, VoiceLatencyOutcome.FAILED)
                 oralAnswers.fail(id, dispatchedDedupKey, "请求配置无效，请检查模型和凭证")
                 liveDiagnostics?.record(LiveDiagnosticEventKind.ANSWER_FAILED, source = "ANSWER",
                     questionId = effectiveOralQuestionId, requestId = id, revision = boundOralRevision,

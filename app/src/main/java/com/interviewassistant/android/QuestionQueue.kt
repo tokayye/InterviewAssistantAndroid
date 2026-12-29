@@ -488,6 +488,7 @@ internal class TranscriptQuestionDispatcher(
         rawText: String,
         correctedText: String,
     ) -> Unit = { _, _, _, _, _, _ -> },
+    private val voiceLatency: VoiceLatencyTracker? = null,
 ) {
     val size get() = questions.size
     private val events = ArrayDeque<AutoQuestionEvent>()
@@ -560,9 +561,12 @@ internal class TranscriptQuestionDispatcher(
             return triggerCoordinator.onManualQuestion(typed, null, inFlight, topicKey, nowMs)
         }
         val pendingDecision = triggerCoordinator.onManualImmediateAnswer(mode, inFlight, topicKey, nowMs)
-        if (pendingDecision.submitted ||
-            (pendingDecision.reason != TriggerRejectReason.NO_PENDING_FRAGMENT &&
-                pendingDecision.reason != TriggerRejectReason.STALE) ||
+        if (pendingDecision.submitted) {
+            noteManualSubmission(pendingDecision, transcript, nowMs)
+            return pendingDecision
+        }
+        if (pendingDecision.reason != TriggerRejectReason.NO_PENDING_FRAGMENT &&
+            pendingDecision.reason != TriggerRejectReason.STALE ||
             inFlight ||
             transcript == null
         ) {
@@ -579,9 +583,22 @@ internal class TranscriptQuestionDispatcher(
             val speaker = transcript.finalizedSpeakers.getOrNull(index) ?: SpeakerIdentity.UNCERTAIN
             if (speaker == SpeakerIdentity.SELF) continue
             if (!triggerCoordinator.isCompleteFragmentForManual(text)) continue
-            return triggerCoordinator.onManualQuestion(text, finalIndex, inFlight, topicKey, nowMs)
+            val decision = triggerCoordinator.onManualQuestion(text, finalIndex, inFlight, topicKey, nowMs)
+            noteManualSubmission(decision, transcript, nowMs)
+            return decision
         }
         return pendingDecision
+    }
+
+    /** AI-155: sanitized phone-side stage timing for explicit manual/immediate submissions. */
+    private fun noteManualSubmission(decision: TriggerDecision, transcript: TranscriptState?, atMs: Long) {
+        if (!decision.submitted) return
+        val tracker = voiceLatency ?: return
+        val origin = transcript?.source?.let(VoiceLatencyOrigin::fromTranscriptSource)
+            ?: VoiceLatencyOrigin.PHONE_LOCAL_ASR
+        val index = decision.sourceFinalIndex
+        if (index != null) tracker.noteStableTranscript(origin, index, atMs, estimated = true)
+        tracker.noteSubmitted(finalIndex = index, questionId = null, atMs = atMs, origin = origin)
     }
 
     /** Called when the active manual/automatic answer completed successfully. */
@@ -598,10 +615,21 @@ internal class TranscriptQuestionDispatcher(
         inFlight: Boolean,
         topicKey: String,
         nowMs: Long = nowMs(),
-    ): TriggerDecision = triggerCoordinator.onVerifiedUserTrigger(
-        text = text, mode = mode, triggerWords = triggerWords, inFlight = inFlight,
-        topicKey = topicKey, nowMs = nowMs,
-    )
+    ): TriggerDecision {
+        val decision = triggerCoordinator.onVerifiedUserTrigger(
+            text = text, mode = mode, triggerWords = triggerWords, inFlight = inFlight,
+            topicKey = topicKey, nowMs = nowMs,
+        )
+        if (decision.submitted) {
+            voiceLatency?.noteSubmitted(
+                finalIndex = decision.sourceFinalIndex,
+                questionId = null,
+                atMs = nowMs(),
+                origin = VoiceLatencyOrigin.PHONE_LOCAL_ASR,
+            )
+        }
+        return decision
+    }
 
     fun pendingTriggerText(nowMs: Long = nowMs()): String? = triggerCoordinator.latestPendingText(nowMs)
     fun pendingTriggerCount(nowMs: Long = nowMs()): Int = triggerCoordinator.pendingCount(nowMs)
@@ -723,6 +751,11 @@ internal class TranscriptQuestionDispatcher(
             }.getOrDefault(displayText.ifBlank { rawText }).trim()
             liveDiagnostics(LiveDiagnosticEventKind.TRANSCRIPTION_FINALIZED, finalIndex, rawText.length, "finalized",
                 rawText, corrected)
+            voiceLatency?.noteStableTranscript(
+                origin = VoiceLatencyOrigin.fromTranscriptSource(transcript.source),
+                finalIndex = finalIndex,
+                atMs = nowMs(),
+            )
             if (displayText.isNotEmpty() && displayText != rawText) {
                 liveDiagnostics(LiveDiagnosticEventKind.CORRECTION_APPLIED, finalIndex,
                     kotlin.math.abs(displayText.length - rawText.length), "online_selected", rawText, displayText)
@@ -755,6 +788,12 @@ internal class TranscriptQuestionDispatcher(
                 triggerCoordinator.onAnswerStarted(finalIndex)
                 results += SpeechClassification(finalIndex, SpeechDecision.QUESTION,
                     QuestionReason.MANDARIN_SEMANTIC_QUESTION, triggerDecision.question.length)
+                voiceLatency?.noteSubmitted(
+                    finalIndex = triggerDecision.sourceFinalIndex,
+                    questionId = null,
+                    atMs = nowMs(),
+                    origin = VoiceLatencyOrigin.fromTranscriptSource(transcript.source),
+                )
                 submitAnswer(triggerDecision.question)
                 continue
             }
@@ -897,6 +936,11 @@ internal class TranscriptQuestionDispatcher(
             sinceErrorMs = if (!canSubmit() && failedAt != null) (now - failedAt).coerceAtLeast(0) else null,
         ))
         answerFailedAtMs = null
+        voiceLatency?.noteSubmitted(
+            finalIndex = item.finalIndex,
+            questionId = item.questionId,
+            atMs = now,
+        )
         submitAnswer(item.prompt)
     }
 
@@ -1002,6 +1046,11 @@ internal class TranscriptQuestionDispatcher(
             sinceErrorMs = if (errorBlocked && failedAt != null) (now - failedAt).coerceAtLeast(0) else null,
         ))
         answerFailedAtMs = null
+        voiceLatency?.noteSubmitted(
+            finalIndex = item.finalIndex,
+            questionId = item.questionId,
+            atMs = now,
+        )
         submitAnswer(item.prompt)
     }
 

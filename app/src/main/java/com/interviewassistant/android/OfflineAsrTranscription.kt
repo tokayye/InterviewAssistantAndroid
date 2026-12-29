@@ -31,6 +31,7 @@ internal class OfflineAsrTranscription(
     private val trace: (String) -> Unit,
     private val transcriptPublisher: OfflineAsrTranscriptPublisher = meetingTranscriptPublisher,
     private val classifySpeaker: (ByteArray) -> SpeakerIdentity = { SpeakerIdentity.UNCERTAIN },
+    private val onSpeechSegmentEnd: () -> Unit = {},
 ) {
     constructor(modelDirectory: File, language: String,
                 transcriptPublisher: OfflineAsrTranscriptPublisher = meetingTranscriptPublisher,
@@ -47,6 +48,7 @@ internal class OfflineAsrTranscription(
         fallbackToInt8: (() -> ResolvedOfflineAsrModel?)? = null,
         transcriptPublisher: OfflineAsrTranscriptPublisher = meetingTranscriptPublisher,
         classifySpeaker: (ByteArray) -> SpeakerIdentity = { SpeakerIdentity.UNCERTAIN },
+        onSpeechSegmentEnd: () -> Unit = {},
     ) : this(
         openDecoder = {
             try {
@@ -63,6 +65,7 @@ internal class OfflineAsrTranscription(
         trace = { if (BuildConfig.DEBUG) Log.d("InterviewOfflineAsr", it) },
         transcriptPublisher = transcriptPublisher,
         classifySpeaker = classifySpeaker,
+        onSpeechSegmentEnd = onSpeechSegmentEnd,
     )
 
     private data class Pending(val segment: SpeechSegment, val enqueuedAt: Long)
@@ -75,6 +78,7 @@ internal class OfflineAsrTranscription(
     private var workerDone = false
     private var inputFull = false
     private val segmenter = SpeechSegmenter { segment ->
+        if (!segment.continuation) runCatching { onSpeechSegmentEnd() }
         if (pending.size >= MAX_PENDING_SEGMENTS) {
             // Keep the accepted work in order. Report the limit after draining it.
             inputFull = true

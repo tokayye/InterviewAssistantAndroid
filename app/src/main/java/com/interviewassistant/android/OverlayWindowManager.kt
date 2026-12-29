@@ -115,7 +115,7 @@ class OverlayWindowManager(
     /**
      * Question area lives inside a height-capped ScrollView so a long question plus its always
      * visible Chinese meaning can scroll within the card instead of squeezing the English answer
-     * or the translation retry entry off a fixed 240x220dp narrow panel.
+     * or the translation retry entry off a fixed 240x260dp narrow panel (AI-154: 48dp controls).
      */
     private class CappedScrollView(context: Context) : ScrollView(context) {
         var maxHeightPx: Int = Int.MAX_VALUE
@@ -304,8 +304,8 @@ class OverlayWindowManager(
                     gravity = Gravity.CENTER
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
-                    minHeight = dp(44)
-                    minWidth = dp(44)
+                    minHeight = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
+                    minWidth = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
                     setPadding(dp(2), 0, dp(2), 0)
                     setTextColor(if (isNightMode) 0xFF10151D.toInt() else 0xFFFFFFFF.toInt())
                     background = roundedBackground(if (isNightMode) 0xFF9DB8FF.toInt() else 0xFF2F5FE3.toInt())
@@ -314,13 +314,14 @@ class OverlayWindowManager(
                     contentDescription = context.getString(R.string.overlay_action_immediate_answer)
                     setOnClickListener { triggerImmediateAnswer() }
                 }
-                addView(immediateAnswerControl, LinearLayout.LayoutParams(0, dp(44), 1f))
+                val touch = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
+                addView(immediateAnswerControl, LinearLayout.LayoutParams(0, touch, 1f))
                 maximizeControl = iconControl("⤢", R.string.overlay_action_maximize) { toggleMaximize() }
-                addView(maximizeControl, LinearLayout.LayoutParams(dp(44), dp(44)))
+                addView(maximizeControl, LinearLayout.LayoutParams(touch, touch))
                 addView(iconControl("—", R.string.overlay_action_collapse) { updateCollapseState(true) },
-                    LinearLayout.LayoutParams(dp(44), dp(44)))
+                    LinearLayout.LayoutParams(touch, touch))
                 addView(iconControl("⋯", R.string.overlay_action_more) { toggleMoreMenu() },
-                    LinearLayout.LayoutParams(dp(44), dp(44)))
+                    LinearLayout.LayoutParams(touch, touch))
             }
             headerRow = header
             addView(header)
@@ -344,11 +345,11 @@ class OverlayWindowManager(
                     orientation = LinearLayout.HORIZONTAL
                     reviewControl = control(context.getString(R.string.overlay_action_review_previous), 0) {
                         toggleReviewQuestion()
-                    }.apply { minHeight = dp(44) }
+                    }.apply { minHeight = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP) }
                     addView(reviewControl, LinearLayout.LayoutParams(0, -2, 1f))
                     rawQuestionControl = control(context.getString(R.string.overlay_action_raw), 0) {
                         toggleRawQuestion()
-                    }.apply { minHeight = dp(44) }
+                    }.apply { minHeight = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP) }
                     addView(rawQuestionControl, LinearLayout.LayoutParams(0, -2, 1f))
                 })
                 retryTranslationControl = control(context.getString(R.string.bil_action_retry_translation), 0) {
@@ -387,7 +388,7 @@ class OverlayWindowManager(
                 newQuestionBannerAction = control(context.getString(R.string.overlay_action_back_to_latest), 0) {
                     onBannerClicked()
                 }.apply {
-                    minHeight = dp(36)
+                    minHeight = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
                     textSize = 11f
                     setTypeface(typeface, Typeface.BOLD)
                 }
@@ -466,6 +467,8 @@ class OverlayWindowManager(
                 setTextColor(primaryText)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
+                gravity = Gravity.CENTER_VERTICAL
+                minHeight = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
                 setPadding(dp(10), dp(5), dp(10), dp(5))
                 background = roundedBackground(cardColor, borderColor)
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
@@ -514,10 +517,7 @@ class OverlayWindowManager(
                 minHeight = dp(20)
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(4), 0, 0, 0)
-                isClickable = true
-                isFocusable = true
                 isVisible = false
-                setOnClickListener { toggleQuestionExpanded() }
             }
             questionHeader.addView(questionCapHint)
             questionCard.addView(questionHeader)
@@ -567,6 +567,8 @@ class OverlayWindowManager(
             translationNoticeControl = TextView(context).apply {
                 textSize = 11f
                 setTextColor(primaryText)
+                gravity = Gravity.CENTER_VERTICAL
+                minHeight = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
                 setPadding(dp(8), dp(5), dp(8), dp(5))
                 background = roundedBackground(cardColor, borderColor)
                 isClickable = true
@@ -601,9 +603,9 @@ class OverlayWindowManager(
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             }
             answerHeader.addView(answerLabelText)
-            chineseToggleControl = control(chineseToggleLabel(), 44) { toggleChineseVisible() }.apply {
-                minHeight = dp(32)
-                minWidth = dp(44)
+            chineseToggleControl = control(chineseToggleLabel(), 48) { toggleChineseVisible() }.apply {
+                minHeight = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
+                minWidth = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
                 textSize = 11f
                 setTypeface(typeface, Typeface.BOLD)
                 setPadding(dp(6), 0, dp(6), 0)
@@ -615,7 +617,10 @@ class OverlayWindowManager(
                 contentDescription = context.getString(R.string.overlay_action_show_chinese)
                 isVisible = false
             }
-            answerHeader.addView(chineseToggleControl, LinearLayout.LayoutParams(-2, dp(32)))
+            answerHeader.addView(
+                chineseToggleControl,
+                LinearLayout.LayoutParams(-2, dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)),
+            )
             answerCard.addView(answerHeader)
             val scrollView = ScrollView(context).apply {
                 isFillViewport = false
@@ -677,7 +682,8 @@ class OverlayWindowManager(
                     onToggleFullAnswer()
                 }.apply {
                     textSize = 11f
-                    minHeight = dp(40)
+                    minHeight = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
+                    minWidth = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
                     setTypeface(typeface, Typeface.BOLD)
                     setPadding(dp(12), 0, dp(12), 0)
                     contentDescription = context.getString(R.string.overlay_action_expand_full_text)
@@ -708,7 +714,7 @@ class OverlayWindowManager(
                 progress = value.coerceIn(0, maximum)
                 max = maximum
                 contentDescription = label
-                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
+                layoutParams = LinearLayout.LayoutParams(0, dp(OverlayCustomization.MIN_TOUCH_TARGET_DP), 1f)
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                         onChange(progress)
@@ -1337,7 +1343,7 @@ class OverlayWindowManager(
     }
 
     /**
-     * V3 compact adaptation (default 380dp, 240dp narrow and maximized): stable 44dp icon
+     * V3 compact adaptation (default 380dp, 240dp narrow and maximized): stable 48dp icon
      * header, capped question card, no bottom bar/status row/local-mic row. The answer card
      * always reaches the panel bottom so its opener and streaming cursor stay visible.
      */
@@ -1355,7 +1361,7 @@ class OverlayWindowManager(
             panel.setPadding(padL, padT, padR, padB)
         }
         headerRow?.let { row ->
-            val target = dp(44)
+            val target = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
             for (index in 0 until row.childCount) {
                 val child = row.getChildAt(index)
                 if (child.minimumHeight != target) child.minimumHeight = target
@@ -1418,7 +1424,8 @@ class OverlayWindowManager(
             val maxLines = if (compact) 2 else Int.MAX_VALUE
             if (notice.maxLines != maxLines) notice.maxLines = maxLines
             notice.ellipsize = if (compact) TextUtils.TruncateAt.END else null
-            if (notice.minimumHeight != 0) notice.minimumHeight = 0
+            val noticeMinH = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
+            if (notice.minimumHeight != noticeMinH) notice.minimumHeight = noticeMinH
         }
         transcriptControl?.let { tv ->
             val size = if (compact) 10f else 11f
@@ -1429,7 +1436,7 @@ class OverlayWindowManager(
             if (tv.textSize != size) tv.textSize = size
         }
         fullAnswerToggleControl?.let { toggle ->
-            val minH = dp(if (compact) 36 else 40)
+            val minH = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
             if (toggle.minimumHeight != minH) toggle.minimumHeight = minH
             val size = if (compact) 10f else 11f
             if (toggle.textSize != size) toggle.textSize = size
@@ -1478,16 +1485,24 @@ class OverlayWindowManager(
     }
 
     private fun normalizedWidth(value: Int, available: Int) =
-        OverlayCustomization.clampDimension(value, dp(240).coerceAtMost(available), available)
+        OverlayCustomization.clampDimension(
+            value,
+            dp(OverlayCustomization.COMPACT_MIN_WIDTH_DP).coerceAtMost(available),
+            available,
+        )
 
     private fun normalizedHeight(value: Int, available: Int) =
-        OverlayCustomization.clampDimension(value, dp(220).coerceAtMost(available), available)
+        OverlayCustomization.clampDimension(
+            value,
+            dp(OverlayCustomization.COMPACT_MIN_HEIGHT_DP).coerceAtMost(available),
+            available,
+        )
 
     private fun control(label: String, widthDp: Int, onClick: () -> Unit) = TextView(context).apply {
         text = label
         textSize = 12f
         gravity = Gravity.CENTER
-        minHeight = dp(44)
+        minHeight = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
         minWidth = dp(widthDp)
         setPadding(dp(3), 0, dp(3), 0)
         setTextColor(if (isNightMode) 0xFFE2E8F0.toInt() else 0xFF344256.toInt())
@@ -1501,8 +1516,8 @@ class OverlayWindowManager(
         text = glyph
         textSize = 18f
         gravity = Gravity.CENTER
-        minHeight = dp(44)
-        minWidth = dp(44)
+        minHeight = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
+        minWidth = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
         setTypeface(typeface, Typeface.BOLD)
         setTextColor(if (isNightMode) 0xFFE2E8F0.toInt() else 0xFF344256.toInt())
         background = context.getDrawable(android.R.drawable.list_selector_background)

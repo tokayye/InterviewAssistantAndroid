@@ -9,7 +9,8 @@ import java.io.File
 class LiveCompactActionBarTest {
     @Test
     fun livePageTopEyebrowIsMinimalAndDrawerIsHiddenByDefault() {
-        assertEquals(44, LIVE_EYEBROW_HEIGHT_DP)
+        assertEquals(48, LIVE_TOUCH_TARGET_DP)
+        assertEquals(48, LIVE_EYEBROW_HEIGHT_DP)
         assertEquals(56, LIVE_DOCK_HEIGHT_DP)
         assertTrue(LIVE_DOCK_CIRCLE_TOUCH_DP >= 48)
 
@@ -25,6 +26,14 @@ class LiveCompactActionBarTest {
 
         val live = functionBody(scheme, "SchemeBLiveTabContent")
         assertTrue(live.contains("height(LIVE_EYEBROW_HEIGHT_DP.dp)"))
+        assertTrue(live.contains("liveAdaptiveLayoutFor("))
+        assertTrue(live.contains("LIVE_TOUCH_TARGET_DP.dp"))
+        assertTrue(live.contains("BackHandler(enabled = drawerExpanded) { drawerExpanded = false }"))
+        assertTrue(live.contains("liveAnswerIsAtBottom("))
+        assertTrue(live.contains("liveAnswerScrollAction("))
+        assertTrue(screen.contains("BackHandler(enabled = isLivePage) { page = \"prepare\" }"))
+        assertTrue(screen.contains(".safeDrawingPadding()"))
+        assertTrue(screen.contains(".imePadding()"))
         assertTrue(live.contains("SchemeBChevronLeftIcon"))
         assertTrue(live.contains("SchemeBMoreDotsIcon"))
         assertTrue(live.contains("var drawerExpanded by rememberSaveable { mutableStateOf(false) }"))
@@ -121,6 +130,8 @@ class LiveCompactActionBarTest {
 
         // Wiring: answer now / stop generating / pause-resume / manual dialog / stop assist.
         assertTrue(live.contains("if (session.generating) stopAnswer() else interview.triggerImmediateAnswer()"))
+        assertTrue(dock.contains("height(LIVE_TOUCH_TARGET_DP.dp)"))
+        assertTrue(live.contains("liveLayout.dockOuterHorizontalPaddingDp.dp"))
         assertTrue(live.contains("R.string.ui_b_live_primary_answer_now"))
         assertTrue(live.contains("R.string.ui_b_live_primary_stop_generating_short"))
         assertTrue(live.contains("R.string.ui_b_live_action_stop_generating"))
@@ -283,6 +294,64 @@ class LiveCompactActionBarTest {
         val missing = referenced - en.keys
         assertTrue("Missing strings referenced by SchemeBInterviewScreen.kt: $missing", missing.isEmpty())
         assertFalse(Regex("[\\u4e00-\\u9fff]").containsMatchIn(scheme))
+    }
+
+    @Test
+    fun liveAdaptiveLayoutCovers360dpLargeFontsLandscapeAndNonStealingScroll() {
+        listOf(360, 390, 412).forEach { width ->
+            listOf(1.0f, 1.3f, 1.5f).forEach { fontScale ->
+                val layout = liveAdaptiveLayoutFor(width, fontScale)
+                assertTrue(layout.minTouchTargetDp >= 48)
+                assertTrue(layout.eyebrowHeightDp >= 48)
+                assertTrue(layout.dockHeightDp >= 56)
+                assertTrue(layout.dockPrimaryHeightDp >= 48)
+                assertTrue(layout.dockCircleTouchDp >= 48)
+                assertTrue(layout.jumpPillMinHeightDp >= 48)
+                assertTrue("primary too narrow at ${width}dp/${fontScale}x", layout.dockPrimaryWidthDp >= 140)
+                val dockPartition = layout.dockOuterHorizontalPaddingDp * 2 +
+                    layout.dockInnerHorizontalPaddingDp * 2 +
+                    layout.dockSpacingDp * 3 +
+                    layout.dockCircleTouchDp * 3 +
+                    layout.dockPrimaryWidthDp
+                assertEquals("dock hot zones must tile without overlap", width, dockPartition)
+                val statusWidth = width - layout.eyebrowHorizontalPaddingDp * 2 -
+                    layout.eyebrowSpacingDp * 3 - layout.minTouchTargetDp * 3
+                assertTrue("status hot zone too narrow at ${width}dp/${fontScale}x", statusWidth >= 180)
+                val compactExpected = width <= 360 || fontScale >= 1.25f
+                assertEquals(compactExpected, layout.compact)
+                assertEquals(!compactExpected, layout.showOverlayCapsuleLabel)
+                assertEquals(compactExpected, layout.stackCompactActions)
+            }
+        }
+        val landscape = liveAdaptiveLayoutFor(640, 1.5f, 360)
+        assertTrue(landscape.landscapeCompact)
+        assertTrue(landscape.contentTopPaddingDp <= 8)
+        assertTrue(landscape.contentBottomPaddingDp <= 12)
+        val portrait = liveAdaptiveLayoutFor(412, 1.0f, 900)
+        assertFalse(portrait.compact)
+        assertFalse(portrait.landscapeCompact)
+        assertEquals(14, portrait.contentTopPaddingDp)
+        assertEquals(22, portrait.contentHorizontalPaddingDp)
+
+        assertTrue(liveAnswerIsAtBottom(maxValue = 0, value = 0))
+        assertTrue(liveAnswerIsAtBottom(maxValue = 1200, value = 1160))
+        assertFalse(liveAnswerIsAtBottom(maxValue = 1200, value = 1000))
+        assertEquals(
+            LiveAnswerScrollAction.RESET,
+            liveAnswerScrollAction(currentLength = 0, lastObservedLength = 50, autoFollowEnabled = false),
+        )
+        assertEquals(
+            LiveAnswerScrollAction.FOLLOW_LATEST,
+            liveAnswerScrollAction(currentLength = 120, lastObservedLength = 80, autoFollowEnabled = true),
+        )
+        assertEquals(
+            LiveAnswerScrollAction.SHOW_JUMP_PILL,
+            liveAnswerScrollAction(currentLength = 120, lastObservedLength = 80, autoFollowEnabled = false),
+        )
+        assertEquals(
+            LiveAnswerScrollAction.KEEP,
+            liveAnswerScrollAction(currentLength = 80, lastObservedLength = 80, autoFollowEnabled = false),
+        )
     }
 
     @Test

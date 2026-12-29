@@ -20,10 +20,13 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -59,6 +62,45 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
+ * AI-156: pure filter-key mapping shared by the History tab and its offline state tests.
+ */
+internal fun historyKindFilterFor(key: String): InterviewSessionKind? = when (key) {
+    "live" -> InterviewSessionKind.LIVE
+    "mock" -> InterviewSessionKind.MOCK
+    else -> null
+}
+
+internal fun historySearchMatches(
+    sessions: List<InterviewHistorySession>,
+    query: String,
+    kindFilterKey: String,
+): List<HistorySearchMatch> = InterviewHistorySearch.search(
+    sessions = sessions,
+    query = query,
+    kindFilter = historyKindFilterFor(kindFilterKey),
+)
+
+/** Bounded visible-window model for LazyColumn; used by 0/100/500-session benchmark tests. */
+internal data class HistoryLazyWindow(
+    val startIndex: Int,
+    val endIndexExclusive: Int,
+    val renderedCount: Int,
+    val totalCount: Int,
+)
+
+internal fun historyLazyWindow(
+    totalCount: Int,
+    firstVisibleItemIndex: Int,
+    visibleItemCount: Int,
+): HistoryLazyWindow {
+    if (totalCount <= 0) return HistoryLazyWindow(0, 0, 0, 0)
+    val first = firstVisibleItemIndex.coerceIn(0, totalCount - 1)
+    val count = visibleItemCount.coerceAtLeast(1)
+    val end = (first + count).coerceAtMost(totalCount)
+    return HistoryLazyWindow(first, end, end - first, totalCount)
+}
+
+/**
  * Tab 3 ("History") main content inside Scheme B InterviewScreen.
  * Covers HIS-01 (session list across restarts), HIS-02 (quick edit active session metadata),
  * HIS-03/10 (status pills + entry to Privacy & Backup), and HIS-07 (full-text search & filtering).
@@ -83,14 +125,10 @@ internal fun HistoryTabContent(
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = searchExpanded) { searchExpanded = false }
 
-    val kindFilter = when (kindFilterKey) {
-        "live" -> InterviewSessionKind.LIVE
-        "mock" -> InterviewSessionKind.MOCK
-        else -> null
+    val matches = remember(historyState.sessions, query, kindFilterKey) {
+        historySearchMatches(historyState.sessions, query, kindFilterKey)
     }
-    val matches = remember(historyState.sessions, query, kindFilter) {
-        InterviewHistorySearch.search(historyState.sessions, query, kindFilter)
-    }
+    val listState = rememberLazyListState()
 
     if (editingActiveMeta) {
         val active = historyState.activeLiveSession
@@ -126,15 +164,15 @@ internal fun HistoryTabContent(
         )
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
+    val searchTitleDesc = stringResource(R.string.history_search_section_title)
+    val searchSummaryDesc = stringResource(R.string.history_search_section_summary)
+    LazyColumn(
+        modifier = modifier.fillMaxWidth(),
+        state = listState,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // 1. Slim search input
-        val searchTitleDesc = stringResource(R.string.history_search_section_title)
-        val searchSummaryDesc = stringResource(R.string.history_search_section_summary)
+        item(key = "history-search") {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -194,8 +232,10 @@ internal fun HistoryTabContent(
                 }
             }
         }
+        }
 
         // 2. Filter chips: All (N) / Live / Mock
+        item(key = "history-filters") {
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -217,8 +257,10 @@ internal fun HistoryTabContent(
                 onClick = { kindFilterKey = "mock" },
             )
         }
+        }
 
         // Compact entry points for active-session metadata and new live session
+        item(key = "history-actions") {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,
@@ -236,9 +278,11 @@ internal fun HistoryTabContent(
                 onClick = onStartNewLiveSession,
             )
         }
+        }
 
         // 3. Lightweight warnings only when needed
         if (!historyState.recordingEnabled) {
+            item(key = "history-recording-off") {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
@@ -252,12 +296,14 @@ internal fun HistoryTabContent(
                     modifier = Modifier.padding(10.dp),
                 )
             }
+            }
         }
         val needsRecoveryBar = historyState.historyLoadFailed ||
             historyState.restoreRecoveryPending ||
             historyState.hasPendingCleanup ||
             !historyState.lastError.isNullOrBlank()
         if (needsRecoveryBar) {
+            item(key = "history-recovery") {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
@@ -295,10 +341,12 @@ internal fun HistoryTabContent(
                     }
                 }
             }
+            }
         }
 
-        // 4. Clean session card stream
+        // 4. Clean session card stream (lazy with stable keys so 500 sessions stay bounded)
         if (matches.isEmpty()) {
+            item(key = "history-empty") {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -313,8 +361,12 @@ internal fun HistoryTabContent(
                     color = palette.inkSecondary,
                 )
             }
+            }
         } else {
-            matches.forEach { match ->
+            items(
+                items = matches,
+                key = { match -> "history-session:${match.session.id}" },
+            ) { match ->
                 HistorySessionListCard(
                     match = match,
                     isActiveLive = match.session.id == historyState.activeLiveSessionId,
@@ -325,6 +377,7 @@ internal fun HistoryTabContent(
 
         val combinedNotice = historyState.lastError ?: historyState.lastNotice ?: noticeText.takeIf(String::isNotBlank)
         if (!combinedNotice.isNullOrBlank() && !needsRecoveryBar) {
+            item(key = "history-notice") {
             Surface(
                 color = if (historyState.lastError != null) palette.semanticDangerBg else palette.accentIrisSoft,
                 shape = RoundedCornerShape(12.dp),
@@ -341,8 +394,11 @@ internal fun HistoryTabContent(
                     color = if (historyState.lastError != null) palette.semanticDangerInk else palette.inkPrimary,
                 )
             }
+            }
         }
-        Spacer(modifier = Modifier.height(12.dp))
+        item(key = "history-bottom-spacer") {
+            Spacer(modifier = Modifier.height(12.dp))
+        }
     }
 }
 
