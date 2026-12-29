@@ -1,4 +1,4 @@
-package com.interviewassistant.android
+﻿package com.interviewassistant.android
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -230,9 +230,11 @@ internal fun InterviewScreen(
 
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var settingsInitialTabName by rememberSaveable { mutableStateOf(ModelConfigDomainTab.TEXT.name) }
+    var settingsInitialShowSync by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(openProviderSettingsRequest) {
         if (openProviderSettingsRequest) {
             settingsInitialTabName = ModelConfigDomainTab.TEXT.name
+            settingsInitialShowSync = false
             showSettings = true
             clearProviderSettingsRequest()
         }
@@ -261,6 +263,7 @@ internal fun InterviewScreen(
         importJdImages = importJdImages,
         openVisionSettings = {
             settingsInitialTabName = ModelConfigDomainTab.VISION.name
+            settingsInitialShowSync = false
             showSettings = true
         },
     )
@@ -287,6 +290,7 @@ internal fun InterviewScreen(
                     onClick = {
                         startNotices = emptyList()
                         settingsInitialTabName = ModelConfigDomainTab.TEXT.name
+                        settingsInitialShowSync = false
                         showSettings = true
                     },
                 ) {
@@ -314,6 +318,7 @@ internal fun InterviewScreen(
                 if (historyController != null) showHistorySettings = true
             },
             openSetup = openSetup,
+            initialShowConfigSync = settingsInitialShowSync,
         )
         return
     }
@@ -408,6 +413,37 @@ internal fun InterviewScreen(
                     changeLanguage = changeLanguage,
                     openMeetingLink = openMeetingLink,
                     onBack = { prepareSubPage = null },
+                )
+                return
+            }
+            "display" -> {
+                JomiDisplaySettingsPage(onBack = { prepareSubPage = null })
+                return
+            }
+            "help" -> {
+                JomiHelpPage(
+                    onBack = { prepareSubPage = null },
+                    onOpenAbout = { prepareSubPage = "about" },
+                    onOpenPrivacy = {
+                        prepareSubPage = null
+                        if (historyController != null) {
+                            showHistorySettings = true
+                        } else {
+                            settingsInitialTabName = ModelConfigDomainTab.TEXT.name
+                            settingsInitialShowSync = false
+                            showSettings = true
+                        }
+                    },
+                )
+                return
+            }
+            "about" -> {
+                JomiAboutPage(
+                    onBack = { prepareSubPage = "help" },
+                    onCheckUpdates = {
+                        prepareSubPage = null
+                        openUpdates()
+                    },
                 )
                 return
             }
@@ -567,6 +603,7 @@ internal fun InterviewScreen(
                             showHistorySettings = true
                         } else {
                             settingsInitialTabName = ModelConfigDomainTab.TEXT.name
+                            settingsInitialShowSync = false
                             showSettings = true
                         }
                     },
@@ -976,12 +1013,9 @@ internal fun InterviewScreen(
                             HorizontalDivider(color = JomiLiquidTokens.LightLine)
                             JomiGlassRow(
                                 title = stringResource(R.string.jomi_settings_display),
-                                subtitle = asrModeLabel,
+                                subtitle = stringResource(R.string.jomi_display_appearance_title),
                                 icon = { tint -> SchemeBSettingsIcon(tint = tint, size = 17.dp) },
-                                onClick = {
-                                    settingsInitialTabName = ModelConfigDomainTab.TEXT.name
-                                    showSettings = true
-                                },
+                                onClick = { prepareSubPage = "display" },
                             )
                         }
                         Text(
@@ -1001,15 +1035,20 @@ internal fun InterviewScreen(
                                 icon = { tint -> SchemeBLightningIcon(tint = tint, size = 17.dp) },
                                 onClick = {
                                     settingsInitialTabName = ModelConfigDomainTab.TEXT.name
+                                    settingsInitialShowSync = false
                                     showSettings = true
                                 },
                             )
                             HorizontalDivider(color = JomiLiquidTokens.LightLine)
                             JomiGlassRow(
                                 title = stringResource(R.string.jomi_settings_sync),
-                                subtitle = stringResource(R.string.jomi_pair_entry_subtitle),
+                                subtitle = stringResource(R.string.jomi_sync_select_desc),
                                 icon = { tint -> SchemeBComputerIcon(tint = tint, size = 17.dp) },
-                                onClick = openJomiPair,
+                                onClick = {
+                                    settingsInitialTabName = ModelConfigDomainTab.TEXT.name
+                                    settingsInitialShowSync = true
+                                    showSettings = true
+                                },
                             )
                             HorizontalDivider(color = JomiLiquidTokens.LightLine)
                             JomiGlassRow(
@@ -1019,6 +1058,7 @@ internal fun InterviewScreen(
                                 onClick = {
                                     if (historyController != null) showHistorySettings = true else {
                                         settingsInitialTabName = ModelConfigDomainTab.TEXT.name
+                                        settingsInitialShowSync = false
                                         showSettings = true
                                     }
                                 },
@@ -1035,6 +1075,13 @@ internal fun InterviewScreen(
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
+                            JomiGlassRow(
+                                title = stringResource(R.string.jomi_settings_help_title),
+                                subtitle = stringResource(R.string.jomi_help_about_jomi_subtitle),
+                                icon = { tint -> SchemeBShieldIcon(tint = tint, size = 17.dp) },
+                                onClick = { prepareSubPage = "help" },
+                            )
+                            HorizontalDivider(color = JomiLiquidTokens.LightLine)
                             JomiGlassRow(
                                 title = stringResource(R.string.jomi_settings_updates),
                                 subtitle = stringResource(R.string.action_app_updates),
@@ -1076,7 +1123,7 @@ internal fun InterviewScreen(
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            SchemeBCard(
+                            JomiSectionCard(
                                 title = stringResource(R.string.section_history_title),
                                 subtitle = stringResource(R.string.section_history_subtitle),
                             ) {
@@ -1118,6 +1165,7 @@ internal fun InterviewScreen(
                         onBackToPrepare = { page = "prepare" },
                         onOpenSettings = {
                             settingsInitialTabName = ModelConfigDomainTab.TEXT.name
+                            settingsInitialShowSync = false
                             showSettings = true
                         },
                         studyBookController = studyBookController,
@@ -2200,14 +2248,14 @@ internal fun SchemeBLiveTabContent(
                                 minLines = 2,
                                 maxLines = 5,
                             )
-                            SchemeBPrimaryButton(
+                            JomiPrimaryButton(
                                 text = stringResource(R.string.action_submit_question),
                                 enabled = !session.generating,
                                 onClick = { interview.submit(transcript) },
                             )
                             SchemeBResponsiveTwoButtons(
                                 first = { mod ->
-                                    SchemeBSecondaryButton(
+                                    JomiSecondaryButton(
                                         text = stringResource(R.string.action_answer_latest_transcript),
                                         enabled = !session.generating,
                                         onClick = { interview.submit(transcript, latestTranscript = true) },
@@ -2215,7 +2263,7 @@ internal fun SchemeBLiveTabContent(
                                     )
                                 },
                                 second = { mod ->
-                                    SchemeBSecondaryButton(
+                                    JomiSecondaryButton(
                                         text = stringResource(R.string.action_offline_preview_short),
                                         enabled = !session.generating,
                                         irisTint = true,
@@ -2914,7 +2962,7 @@ internal fun SkippedSelfRecoveryCard(
                     )
                     SchemeBResponsiveTwoButtons(
                         first = { mod ->
-                            SchemeBSecondaryButton(
+                            JomiSecondaryButton(
                                 text = stringResource(R.string.voiceprint_skipped_self_confirm),
                                 irisTint = true,
                                 onClick = { onConfirmItem(item.finalIndex) },
@@ -2922,7 +2970,7 @@ internal fun SkippedSelfRecoveryCard(
                             )
                         },
                         second = { mod ->
-                            SchemeBSecondaryButton(
+                            JomiSecondaryButton(
                                 text = stringResource(R.string.voiceprint_skipped_self_dismiss),
                                 onClick = { onDismissItem(item.finalIndex) },
                                 modifier = mod,
@@ -3030,7 +3078,7 @@ internal fun LiveHistorySaveAlertCard(
                     color = palette.semanticDangerInk,
                 )
             }
-            SchemeBSecondaryButton(
+            JomiSecondaryButton(
                 text = actionLabel,
                 onClick = onRetry,
                 modifier = Modifier.fillMaxWidth(),

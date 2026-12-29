@@ -163,6 +163,41 @@ internal fun JomiGlassCard(
     }
 }
 
+/**
+ * Titled liquid-glass section card: 22dp glass surface with a bold heading and optional subtitle.
+ */
+@Composable
+internal fun JomiSectionCard(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String = "",
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val palette = schemeBColors()
+    JomiGlassCard(modifier = modifier) {
+        if (title.isNotBlank() || subtitle.isNotBlank()) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                if (title.isNotBlank()) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.inkPrimary,
+                    )
+                }
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.inkSecondary,
+                    )
+                }
+            }
+        }
+        content()
+    }
+}
+
 @Composable
 internal fun JomiPrimaryButton(
     text: String,
@@ -214,21 +249,36 @@ internal fun JomiSecondaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    irisTint: Boolean = false,
     heightDp: Int = 48,
     leadingIcon: (@Composable (Color) -> Unit)? = null,
 ) {
     val shape = JomiLiquidTokens.ButtonShape
     val palette = schemeBColors()
-    val contentColor = if (enabled) palette.inkPrimary else palette.inkMuted
+    val contentColor = when {
+        !enabled -> palette.inkMuted
+        irisTint -> palette.accentIris
+        else -> palette.inkPrimary
+    }
+    val container = when {
+        !enabled -> palette.surfaceSubtle
+        irisTint -> palette.accentIrisSoft
+        else -> Color.White.copy(alpha = 0.80f)
+    }
+    val rim = when {
+        !enabled -> palette.borderHairline
+        irisTint -> palette.accentIrisBorder
+        else -> Color.White.copy(alpha = 0.94f)
+    }
     Surface(
         modifier = modifier
             .heightIn(min = heightDp.dp)
             .clip(shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         shape = shape,
-        color = if (enabled) Color.White.copy(alpha = 0.80f) else palette.surfaceSubtle,
-        border = BorderStroke(1.dp, if (enabled) Color.White.copy(alpha = 0.94f) else palette.borderHairline),
-        shadowElevation = if (enabled) 2.dp else 0.dp,
+        color = container,
+        border = BorderStroke(1.dp, rim),
+        shadowElevation = if (enabled && !irisTint) 2.dp else 0.dp,
     ) {
         Row(
             modifier = Modifier

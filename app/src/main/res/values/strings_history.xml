@@ -25,6 +25,12 @@
     <string name="history_search_count">%1$d matching session(s)</string>
     <string name="history_search_empty">No matching sessions found for this query.</string>
     <string name="history_empty_list">No saved interview sessions yet. Completed live and mock sessions will appear here when recording is enabled.</string>
+    <string name="history_recent_group">Last 7 days</string>
+    <string name="history_older_group">Earlier</string>
+    <string name="history_manage_retention">Manage storage time</string>
+    <string name="history_metric_duration">Duration</string>
+    <string name="history_metric_questions">Questions</string>
+    <string name="history_metric_favorites">Saved</string>
     <string name="history_match_hits">%1$d hit(s)</string>
     <string name="history_field_metadata">Metadata</string>
     <string name="history_field_question">Question</string>

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -51,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -92,6 +94,7 @@ internal fun SchemeBModelConfigScreen(
     onDismiss: () -> Unit,
     onOpenHistorySettings: () -> Unit = {},
     openSetup: () -> Unit = {},
+    initialShowConfigSync: Boolean = false,
 ) {
     val palette = schemeBColors()
     val context = LocalContext.current
@@ -100,7 +103,7 @@ internal fun SchemeBModelConfigScreen(
     val offlineModel by modelStore.state.collectAsState()
     val session by interview.state.collectAsState()
     var showHub by rememberSaveable(initialTab) { mutableStateOf(initialTab == ModelConfigDomainTab.TEXT) }
-    var showConfigSync by rememberSaveable { mutableStateOf(false) }
+    var showConfigSync by rememberSaveable { mutableStateOf(initialShowConfigSync) }
     var hubGeneralExpanded by rememberSaveable { mutableStateOf(false) }
     var hubAdvancedExpanded by rememberSaveable { mutableStateOf(false) }
 
@@ -285,25 +288,32 @@ internal fun SchemeBModelConfigScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 SchemeBSubPageTopBar(
-                    title = stringResource(R.string.settings_hub_title),
+                    title = stringResource(R.string.jomi_settings_answer_service),
                     backLabel = stringResource(R.string.mock_interview_action_back),
                     onBack = onDismiss,
                     trailing = {
                         Surface(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable { openUpdates() },
-                            shape = RoundedCornerShape(999.dp),
-                            color = palette.surfaceCard,
-                            border = BorderStroke(1.dp, palette.borderHairline),
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button) { openUpdates() },
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color.White.copy(alpha = 0.80f),
+                            border = BorderStroke(1.dp, JomiLiquidTokens.LightRim),
                         ) {
-                            Text(
-                                text = stringResource(R.string.settings_hub_version_pill),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.inkSecondary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_hub_version_pill),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.inkSecondary,
+                                )
+                            }
                         }
                     },
                 )
@@ -314,8 +324,14 @@ internal fun SchemeBModelConfigScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    // Core services group
-                    SchemeBHubSectionLabel(stringResource(R.string.settings_hub_core_section))
+                    Text(
+                        text = stringResource(R.string.jomi_model_page_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.inkSecondary,
+                        modifier = Modifier.padding(horizontal = 2.dp),
+                    )
+                    // Text answer group
+                    SchemeBHubSectionLabel(stringResource(R.string.jomi_model_section_text))
                     SchemeBHubGroup {
                         SchemeBHubRow(
                             title = stringResource(R.string.settings_hub_ai_row_title),
@@ -349,16 +365,32 @@ internal fun SchemeBModelConfigScreen(
                                     SchemeBChevronRightIcon(tint = palette.inkMuted, size = 18.dp)
                                 }
                             },
-                            showDividerAfter = true,
+                            showDividerAfter = false,
                         )
+                    }
+                    // Vision group
+                    SchemeBHubSectionLabel(stringResource(R.string.jomi_model_section_vision))
+                    SchemeBHubGroup {
                         SchemeBHubRow(
-                            title = stringResource(R.string.settings_hub_voice_row_title),
-                            summary = stringResource(
-                                R.string.settings_hub_voice_row_summary,
-                                speechRouteLabel,
-                                stringResource(R.string.settings_hub_voice_capture_ready),
-                                currentLanguageLabel,
-                            ),
+                            title = stringResource(R.string.jomi_model_vision_row_title),
+                            summary = stringResource(R.string.jomi_model_vision_row_summary),
+                            onClick = {
+                                activeTabName = ModelConfigDomainTab.VISION.name
+                                searchQuery = ""
+                                error = ""
+                                savedNotice = ""
+                                hubGeneralExpanded = false
+                                hubAdvancedExpanded = false
+                                showHub = false
+                            },
+                        )
+                    }
+                    // Speech group
+                    SchemeBHubSectionLabel(stringResource(R.string.jomi_model_section_speech))
+                    SchemeBHubGroup {
+                        SchemeBHubRow(
+                            title = stringResource(R.string.jomi_model_speech_method),
+                            summary = speechRouteLabel,
                             onClick = {
                                 activeTabName = ModelConfigDomainTab.ASR.name
                                 searchQuery = ""
@@ -436,7 +468,7 @@ internal fun SchemeBModelConfigScreen(
                                         )
                                     }
                                 }
-                                SchemeBSecondaryButton(
+                                JomiSecondaryButton(
                                     text = stringResource(R.string.settings_hub_setup_action),
                                     irisTint = true,
                                     onClick = {
@@ -698,7 +730,7 @@ internal fun SchemeBModelConfigScreen(
                             color = palette.inkSecondary,
                         )
 
-                        SchemeBCard(title = stringResource(R.string.settings_group_text_ai)) {
+                        JomiSectionCard(title = stringResource(R.string.settings_group_text_ai)) {
                             ModelDropdownCard(
                                 credentials = credentials,
                                 activeProviderName = activeProviderName,
@@ -991,7 +1023,7 @@ internal fun SchemeBModelConfigScreen(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             verticalArrangement = Arrangement.spacedBy(4.dp),
                                         ) {
-                                            SchemeBSecondaryButton(
+                                            JomiSecondaryButton(
                                                 text = if (busy) stringResource(R.string.editor_lan_testing)
                                                 else stringResource(R.string.ui_b_model_lan_check),
                                                 enabled = lanBusyProvider == null &&
@@ -999,7 +1031,7 @@ internal fun SchemeBModelConfigScreen(
                                                 irisTint = true,
                                                 onClick = { runLanCheck(profile, generation = false) },
                                             )
-                                            SchemeBSecondaryButton(
+                                            JomiSecondaryButton(
                                                 text = stringResource(R.string.ui_b_model_lan_generate),
                                                 enabled = lanBusyProvider == null &&
                                                     isExplicitLanEndpointAllowed(profile.baseUrl),
@@ -1225,7 +1257,7 @@ internal fun SchemeBModelConfigScreen(
                             }
                         }
 
-                        SchemeBPrimaryButton(
+                        JomiPrimaryButton(
                             text = stringResource(R.string.ui_b_model_text_save_cta),
                             enabled = !session.generating && session.resumeAiId == null,
                             onClick = { persistConfig(closeAfter = true) },
@@ -1239,7 +1271,7 @@ internal fun SchemeBModelConfigScreen(
                             color = palette.inkSecondary,
                         )
 
-                        SchemeBCard(title = stringResource(R.string.ui_b_model_vision_picker_title)) {
+                        JomiSectionCard(title = stringResource(R.string.ui_b_model_vision_picker_title)) {
                             ModelDropdownCard(
                                 credentials = credentials,
                                 activeProviderName = visionProviderName,
@@ -1397,7 +1429,7 @@ internal fun SchemeBModelConfigScreen(
                             }
                         }
 
-                        SchemeBPrimaryButton(
+                        JomiPrimaryButton(
                             text = stringResource(R.string.ui_b_model_vision_save_cta),
                             enabled = !session.generating && session.resumeAiId == null,
                             onClick = { persistConfig(closeAfter = true) },
@@ -1413,7 +1445,7 @@ internal fun SchemeBModelConfigScreen(
 
                         // LIVE-13 explicit speech route (only local / only online / smart hybrid / dual compare)
                         val routeMode = selectedSpeechRouteMode(credentials)
-                        SchemeBCard(title = stringResource(R.string.speech_route_title)) {
+                        JomiSectionCard(title = stringResource(R.string.speech_route_title)) {
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1487,7 +1519,7 @@ internal fun SchemeBModelConfigScreen(
 
                         // Local Offline ASR card
                         val isLocal = credentials.speechProviderId == LOCAL_ASR_ID
-                        SchemeBCard(
+                        JomiGlassCard(
                             containerColor = if (isLocal) palette.surfaceCard else palette.surfaceSubtle,
                             borderColor = if (isLocal) palette.accentIrisBorder else palette.borderHairline,
                         ) {
@@ -1591,7 +1623,7 @@ internal fun SchemeBModelConfigScreen(
                         val doubaoReady = credentials.doubaoAppId.isNotBlank() &&
                             credentials.doubaoToken.isNotBlank() &&
                             credentials.doubaoResource.isNotBlank()
-                        SchemeBCard(
+                        JomiGlassCard(
                             containerColor = if (isDoubao) palette.surfaceCard else palette.surfaceSubtle,
                             borderColor = if (isDoubao) palette.accentIrisBorder else palette.borderHairline,
                         ) {
@@ -1635,7 +1667,7 @@ internal fun SchemeBModelConfigScreen(
                                 )
                             }
                             if (isDoubao) {
-                                SchemeBSecondaryButton(
+                                JomiSecondaryButton(
                                     text = stringResource(if (doubaoReady) R.string.action_edit_asr_credentials_configured else R.string.action_configure_asr_credentials),
                                     onClick = { editSpeechProvider = true },
                                     irisTint = true,
@@ -1647,7 +1679,7 @@ internal fun SchemeBModelConfigScreen(
                         // DeepSeek Online ASR card
                         val isDeepSeekAsr = credentials.speechProviderId == DEEPSEEK_ASR_ID
                         val deepSeekAsrReady = credentials.deepSeekAsrKey.isNotBlank()
-                        SchemeBCard(
+                        JomiGlassCard(
                             containerColor = if (isDeepSeekAsr) palette.surfaceCard else palette.surfaceSubtle,
                             borderColor = if (isDeepSeekAsr) palette.accentIrisBorder else palette.borderHairline,
                         ) {
@@ -1691,7 +1723,7 @@ internal fun SchemeBModelConfigScreen(
                                 )
                             }
                             if (isDeepSeekAsr) {
-                                SchemeBSecondaryButton(
+                                JomiSecondaryButton(
                                     text = stringResource(if (deepSeekAsrReady) R.string.action_edit_asr_credentials_configured else R.string.action_configure_asr_credentials),
                                     onClick = { editSpeechProvider = true },
                                     irisTint = true,
@@ -1704,7 +1736,7 @@ internal fun SchemeBModelConfigScreen(
                         val isQwenAsr = credentials.speechProviderId == QWEN_ASR_ID
                         val qwenAsrReady = credentials.dashScopeAsrKey.isNotBlank() &&
                             runCatching { normalizeDashScopeRealtimeEndpoint(credentials.dashScopeAsrEndpoint) }.isSuccess
-                        SchemeBCard(
+                        JomiGlassCard(
                             containerColor = if (isQwenAsr) palette.surfaceCard else palette.surfaceSubtle,
                             borderColor = if (isQwenAsr) palette.accentIrisBorder else palette.borderHairline,
                         ) {
@@ -1748,7 +1780,7 @@ internal fun SchemeBModelConfigScreen(
                                 )
                             }
                             if (isQwenAsr) {
-                                SchemeBSecondaryButton(
+                                JomiSecondaryButton(
                                     text = stringResource(if (qwenAsrReady) R.string.action_edit_asr_credentials_configured else R.string.action_configure_asr_credentials),
                                     onClick = { editSpeechProvider = true },
                                     irisTint = true,
@@ -1761,7 +1793,7 @@ internal fun SchemeBModelConfigScreen(
                         val isFunAsr = credentials.speechProviderId == FUN_ASR_ID
                         val funAsrReady = credentials.dashScopeAsrKey.isNotBlank() &&
                             runCatching { normalizeDashScopeFunAsrEndpoint(credentials.dashScopeFunAsrEndpoint) }.isSuccess
-                        SchemeBCard(
+                        JomiGlassCard(
                             containerColor = if (isFunAsr) palette.surfaceCard else palette.surfaceSubtle,
                             borderColor = if (isFunAsr) palette.accentIrisBorder else palette.borderHairline,
                         ) {
@@ -1805,7 +1837,7 @@ internal fun SchemeBModelConfigScreen(
                                 )
                             }
                             if (isFunAsr) {
-                                SchemeBSecondaryButton(
+                                JomiSecondaryButton(
                                     text = stringResource(if (funAsrReady) R.string.action_edit_asr_credentials_configured else R.string.action_configure_asr_credentials),
                                     onClick = { editSpeechProvider = true },
                                     irisTint = true,
@@ -1817,7 +1849,7 @@ internal fun SchemeBModelConfigScreen(
                         // Tencent Cloud standard realtime ASR card
                         val isTencentAsr = credentials.speechProviderId == TENCENT_ASR_ID
                         val tencentAsrReady = tencentAsrConfigurationError(credentials) == null
-                        SchemeBCard(
+                        JomiGlassCard(
                             containerColor = if (isTencentAsr) palette.surfaceCard else palette.surfaceSubtle,
                             borderColor = if (isTencentAsr) palette.accentIrisBorder else palette.borderHairline,
                         ) {
@@ -1861,7 +1893,7 @@ internal fun SchemeBModelConfigScreen(
                                 )
                             }
                             if (isTencentAsr) {
-                                SchemeBSecondaryButton(
+                                JomiSecondaryButton(
                                     text = stringResource(if (tencentAsrReady) R.string.action_edit_asr_credentials_configured else R.string.action_configure_asr_credentials),
                                     onClick = { editSpeechProvider = true },
                                     irisTint = true,
@@ -1871,7 +1903,7 @@ internal fun SchemeBModelConfigScreen(
                         }
 
                         // Bilingual English Question Translation card (ASR-08)
-                        SchemeBCard(
+                        JomiSectionCard(
                             title = stringResource(R.string.asr_bilingual_card_title),
                             subtitle = stringResource(R.string.asr_bilingual_card_subtitle),
                         ) {
@@ -1905,7 +1937,7 @@ internal fun SchemeBModelConfigScreen(
                             meetingCaptureActive = { PlaybackCaptureService.state.value.running },
                         )
 
-                        SchemeBPrimaryButton(
+                        JomiPrimaryButton(
                             text = stringResource(R.string.ui_b_model_asr_save_cta),
                             enabled = !session.generating && session.resumeAiId == null,
                             onClick = { persistConfig(closeAfter = true) },
@@ -2024,7 +2056,7 @@ internal fun SchemeBModelConfigScreen(
                             onCheckedChange = { remoteEnabled = it },
                         )
                     }
-                    SchemeBSecondaryButton(
+                    JomiSecondaryButton(
                         text = stringResource(R.string.action_check_remote_connection),
                         enabled = remoteEnabled && RemoteQuestionLibrary.isValidBaseUrl(remoteBaseUrl),
                         onClick = {
@@ -2045,7 +2077,7 @@ internal fun SchemeBModelConfigScreen(
 
                     HorizontalDivider(color = palette.borderHairline)
 
-                    SchemeBSecondaryButton(
+                    JomiSecondaryButton(
                         text = stringResource(R.string.action_app_updates),
                         onClick = {
                             refreshJob?.cancel()
@@ -2222,14 +2254,12 @@ private fun SchemeBHubSectionLabel(text: String) {
 
 @Composable
 private fun SchemeBHubGroup(content: @Composable ColumnScope.() -> Unit) {
-    val palette = schemeBColors()
-    Surface(
+    JomiGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(15.dp),
-        color = palette.surfaceCard,
-        border = BorderStroke(1.dp, palette.borderHairline),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Column(content = content)
+        content()
     }
 }
 
@@ -2248,24 +2278,37 @@ private fun SchemeBHubRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .heightIn(min = 56.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+                .padding(horizontal = 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(JomiLiquidTokens.LightTint),
+                contentAlignment = Alignment.Center,
+            ) {
+                SchemeBLightningIcon(tint = palette.accentIris, size = 17.dp)
+            }
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp),
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.5.sp),
+                    fontWeight = FontWeight.SemiBold,
                     color = palette.inkPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = summary,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                    style = MaterialTheme.typography.bodySmall,
                     color = palette.inkSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -2275,8 +2318,8 @@ private fun SchemeBHubRow(
         }
         if (showDividerAfter) {
             HorizontalDivider(
-                color = palette.borderHairline,
-                modifier = Modifier.padding(horizontal = 14.dp),
+                color = JomiLiquidTokens.LightLine,
+                modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
     }
@@ -2362,7 +2405,7 @@ private fun ModelDropdownCard(
                     singleLine = true,
                     label = { Text(stringResource(R.string.picker_search_label)) },
                 )
-                SchemeBSecondaryButton(
+                JomiSecondaryButton(
                     text = stringResource(if (refreshing) R.string.action_cancel else R.string.ui_b_model_text_refresh_btn),
                     irisTint = true,
                     enabled = activeConfigured || refreshing,
@@ -2509,7 +2552,7 @@ private fun ModelDropdownCard(
                 }
             }
 
-            SchemeBSecondaryButton(
+            JomiSecondaryButton(
                 text = stringResource(R.string.ui_b_model_text_manual_add),
                 enabled = !refreshing,
                 onClick = onAddCustom,
@@ -2738,14 +2781,14 @@ private fun SchemeBProviderEditorDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            SchemeBSecondaryButton(
+                            JomiSecondaryButton(
                                 text = if (lanTesting) stringResource(R.string.editor_lan_testing)
                                 else stringResource(R.string.editor_lan_check_connection),
                                 enabled = !lanTesting,
                                 irisTint = true,
                                 onClick = { runLanTest(generation = false) },
                             )
-                            SchemeBSecondaryButton(
+                            JomiSecondaryButton(
                                 text = stringResource(R.string.editor_lan_test_generation),
                                 enabled = !lanTesting,
                                 onClick = { runLanTest(generation = true) },

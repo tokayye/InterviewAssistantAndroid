@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,6 +53,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -339,7 +341,7 @@ internal fun ConfigSyncScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.bgCanvas)
+            .jomiLiquidBackground()
             .safeDrawingPadding()
             .imePadding()
             .padding(horizontal = 16.dp),
@@ -358,13 +360,20 @@ internal fun ConfigSyncScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = stringResource(R.string.config_sync_intro),
+                text = stringResource(R.string.jomi_sync_select_title),
+                style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp),
+                fontWeight = FontWeight.Bold,
+                color = palette.inkPrimary,
+                modifier = Modifier.padding(horizontal = 2.dp),
+            )
+            Text(
+                text = stringResource(R.string.jomi_sync_select_desc),
                 style = MaterialTheme.typography.bodyMedium,
                 color = palette.inkSecondary,
                 modifier = Modifier.padding(horizontal = 2.dp),
             )
 
-            SchemeBCard(title = stringResource(R.string.config_sync_sections_title)) {
+            JomiSectionCard(title = stringResource(R.string.config_sync_sections_title)) {
                 SyncSectionRow(
                     title = stringResource(R.string.config_sync_section_llm),
                     summary = llmSummary,
@@ -393,7 +402,22 @@ internal fun ConfigSyncScreen(
                 }
             }
 
-            SchemeBCard(title = stringResource(R.string.config_sync_preview_title)) {
+            JomiGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = palette.semanticWarningBg,
+                borderColor = palette.semanticWarningBorder,
+                shadowElevation = 2.dp,
+                contentPadding = PaddingValues(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.jomi_sync_trust_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.semanticWarning,
+                )
+            }
+
+            JomiSectionCard(title = stringResource(R.string.config_sync_preview_title)) {
                 Text(
                     text = previewBody,
                     style = MaterialTheme.typography.bodySmall,
@@ -401,18 +425,18 @@ internal fun ConfigSyncScreen(
                 )
             }
 
-            SchemeBCard(title = stringResource(R.string.config_sync_lan_title)) {
+            JomiSectionCard(title = stringResource(R.string.config_sync_lan_title)) {
                 Text(
                     text = stringResource(R.string.config_sync_lan_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.inkSecondary,
                 )
-                SchemeBPrimaryButton(
-                    text = stringResource(R.string.config_sync_scan_button),
+                JomiPrimaryButton(
+                    text = stringResource(R.string.jomi_sync_scan_confirm),
                     enabled = sections.anySelected && pushState != SyncPushUiState.Sending,
                     onClick = { showScanner = true },
                 )
-                SchemeBSecondaryButton(
+                JomiSecondaryButton(
                     text = stringResource(R.string.config_sync_paste_button),
                     enabled = sections.anySelected && pushState != SyncPushUiState.Sending,
                     onClick = { showPasteDialog = true },
@@ -453,7 +477,7 @@ internal fun ConfigSyncScreen(
                         )
                         val retryPairing = lastPairing
                         if (retryPairing != null && sections.anySelected) {
-                            SchemeBSecondaryButton(
+                            JomiSecondaryButton(
                                 text = stringResource(R.string.config_sync_lan_retry),
                                 onClick = { pushPairing(retryPairing) },
                                 modifier = Modifier.fillMaxWidth(),
@@ -463,7 +487,7 @@ internal fun ConfigSyncScreen(
                 }
             }
 
-            SchemeBCard(title = stringResource(R.string.config_sync_text_title)) {
+            JomiSectionCard(title = stringResource(R.string.config_sync_text_title)) {
                 Text(
                     text = stringResource(R.string.config_sync_text_note),
                     style = MaterialTheme.typography.bodySmall,
@@ -477,13 +501,13 @@ internal fun ConfigSyncScreen(
                     label = { Text(stringResource(R.string.config_sync_passphrase_label)) },
                     visualTransformation = PasswordVisualTransformation(),
                 )
-                SchemeBSecondaryButton(
+                JomiSecondaryButton(
                     text = stringResource(R.string.config_sync_copy_button),
                     enabled = sections.anySelected,
                     onClick = { copyEncryptedText() },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                SchemeBSecondaryButton(
+                JomiSecondaryButton(
                     text = stringResource(R.string.config_sync_export_button),
                     enabled = sections.anySelected,
                     onClick = { exportEncryptedFile() },
