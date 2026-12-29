@@ -102,6 +102,7 @@ internal fun ScreenshotQaScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .jomiLiquidBackground()
             .safeDrawingPadding()
             .imePadding()
             .verticalScroll(rememberScrollState())
@@ -142,16 +143,17 @@ internal fun ScreenshotQaScreen(
                 color = palette.inkPrimary,
             )
             if (state.visionUnavailableReason != null) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = palette.semanticWarningBg,
-                    border = BorderStroke(1.dp, palette.semanticWarningBorder),
+                JomiGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = palette.semanticWarningBg,
+                    borderColor = palette.semanticWarningBorder,
+                    contentPadding = PaddingValues(10.dp),
+                    shadowElevation = 2.dp,
                 ) {
                     Text(
                         text = stringResource(R.string.screenshot_qa_vision_unavailable_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.semanticWarning,
-                        modifier = Modifier.padding(10.dp),
                     )
                 }
             }
@@ -182,7 +184,7 @@ internal fun ScreenshotQaScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SchemeBSecondaryButton(
+                JomiSecondaryButton(
                     text = stringResource(R.string.screenshot_qa_pick_images),
                     onClick = onPickImages,
                     enabled = state.canEditImages,
@@ -318,8 +320,9 @@ internal fun ScreenshotQaScreen(
         }
 
         if (state.mode == ScreenshotQaMode.LOCAL_OCR) {
-            SchemeBCard(title = stringResource(R.string.screenshot_qa_analyze_title)) {
-                SchemeBPrimaryButton(
+            JomiGlassCard(modifier = Modifier.fillMaxWidth()) {
+                JomiSectionHeader(title = stringResource(R.string.screenshot_qa_analyze_title))
+                JomiPrimaryButton(
                     text = stringResource(R.string.screenshot_qa_local_action),
                     onClick = onLocalOcr,
                     enabled = state.canStartLocalOcr,
@@ -342,7 +345,7 @@ internal fun ScreenshotQaScreen(
                         minLines = 4,
                         maxLines = 10,
                     )
-                    SchemeBPrimaryButton(
+                    JomiPrimaryButton(
                         text = stringResource(R.string.screenshot_qa_analyze_text),
                         onClick = onAnalyzeText,
                         enabled = state.canAnalyzeText,
@@ -350,8 +353,9 @@ internal fun ScreenshotQaScreen(
                 }
             }
         } else {
-            SchemeBCard(title = stringResource(R.string.screenshot_qa_analyze_title)) {
-                SchemeBPrimaryButton(
+            JomiGlassCard(modifier = Modifier.fillMaxWidth()) {
+                JomiSectionHeader(title = stringResource(R.string.screenshot_qa_analyze_title))
+                JomiPrimaryButton(
                     text = stringResource(R.string.screenshot_qa_vision_action),
                     onClick = onVisionAnalyze,
                     enabled = state.canStartVision,
@@ -362,37 +366,33 @@ internal fun ScreenshotQaScreen(
                     color = palette.inkSecondary,
                 )
                 state.visionUnavailableReason?.let { reason ->
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = palette.semanticWarningBg,
-                        border = BorderStroke(1.dp, palette.semanticWarningBorder),
+                    JomiGlassCard(
                         modifier = Modifier.fillMaxWidth(),
+                        containerColor = palette.semanticWarningBg,
+                        borderColor = palette.semanticWarningBorder,
+                        contentPadding = PaddingValues(10.dp),
+                        shadowElevation = 2.dp,
                     ) {
                         Text(
                             text = screenshotQaVisionReasonLabel(reason),
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.semanticWarning,
-                            modifier = Modifier.padding(10.dp),
                         )
                     }
-                    SchemeBSecondaryButton(
+                    JomiSecondaryButton(
                         text = stringResource(R.string.screenshot_qa_use_local_fallback),
                         onClick = { onModeChange(ScreenshotQaMode.LOCAL_OCR) },
                         enabled = state.canEditImages,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
         }
 
         if (state.isBusy) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = palette.surfaceCard,
-                border = BorderStroke(1.dp, palette.borderHairline),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            JomiGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     val status = when (state.phase) {
@@ -414,23 +414,25 @@ internal fun ScreenshotQaScreen(
                         color = palette.inkPrimary,
                     )
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    SchemeBSecondaryButton(
+                    JomiSecondaryButton(
                         text = stringResource(R.string.screenshot_qa_cancel_active),
                         onClick = onCancelActive,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
         }
 
         if (state.error.isNotBlank()) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = palette.semanticDangerBg,
-                border = BorderStroke(1.dp, palette.semanticDangerBorder),
+            JomiGlassCard(
                 modifier = Modifier.fillMaxWidth(),
+                containerColor = palette.semanticDangerBg,
+                borderColor = palette.semanticDangerBorder,
+                contentPadding = PaddingValues(14.dp),
+                shadowElevation = 2.dp,
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
@@ -449,28 +451,34 @@ internal fun ScreenshotQaScreen(
         }
 
         if (state.notice.isNotBlank()) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = palette.accentIrisSoft,
-                border = BorderStroke(1.dp, palette.accentIrisBorder),
+            JomiGlassCard(
                 modifier = Modifier.fillMaxWidth(),
+                containerColor = palette.accentIrisSoft,
+                borderColor = palette.accentIrisBorder,
+                contentPadding = PaddingValues(14.dp),
+                shadowElevation = 2.dp,
             ) {
                 Text(
                     text = state.notice,
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.inkPrimary,
-                    modifier = Modifier.padding(14.dp),
                 )
             }
         }
 
         if (state.answer.isNotBlank()) {
-            SchemeBCard(
-                title = stringResource(R.string.screenshot_qa_answer_title),
-                subtitle = state.providerLabel.takeIf { it.isNotBlank() }?.let {
+            JomiGlassCard(modifier = Modifier.fillMaxWidth()) {
+                JomiSectionHeader(title = stringResource(R.string.screenshot_qa_answer_title))
+                val providerLine = state.providerLabel.takeIf { it.isNotBlank() }?.let {
                     stringResource(R.string.screenshot_qa_answer_provider, it)
-                }.orEmpty(),
-            ) {
+                }.orEmpty()
+                if (providerLine.isNotBlank()) {
+                    Text(
+                        text = providerLine,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.inkSecondary,
+                    )
+                }
                 ScreenshotQaAnswerContent(
                     text = state.answer,
                     onCopyCode = onCopyCode,

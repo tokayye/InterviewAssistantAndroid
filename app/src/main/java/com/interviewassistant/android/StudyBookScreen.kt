@@ -261,6 +261,7 @@ internal fun StudyBookScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .jomiLiquidBackground()
             .safeDrawingPadding()
             .imePadding()
             .verticalScroll(rememberScrollState())
@@ -287,14 +288,14 @@ internal fun StudyBookScreen(
         }
 
         if (state.storageCorrupted) {
-            Surface(
+            JomiGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = palette.semanticDangerBg,
-                border = BorderStroke(1.dp, palette.semanticDangerBorder),
+                containerColor = palette.semanticDangerBg,
+                borderColor = palette.semanticDangerBorder,
+                shadowElevation = 2.dp,
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
@@ -318,7 +319,8 @@ internal fun StudyBookScreen(
             )
         }
 
-        SchemeBCard(title = stringResource(R.string.study_book_stats_title)) {
+        JomiGlassCard(modifier = Modifier.fillMaxWidth()) {
+            JomiSectionHeader(title = stringResource(R.string.study_book_stats_title))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -356,14 +358,13 @@ internal fun StudyBookScreen(
                 )
             } else {
                 recommendations.forEach { recommendation ->
-                    Surface(
+                    JomiGlassCard(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        color = palette.surfaceSubtle,
-                        border = BorderStroke(1.dp, palette.borderHairline),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+                        shadowElevation = 2.dp,
                     ) {
                         Column(
-                            modifier = Modifier.padding(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Row(
@@ -393,7 +394,8 @@ internal fun StudyBookScreen(
             }
         }
 
-        SchemeBCard(title = stringResource(R.string.study_book_selection_title)) {
+        JomiGlassCard(modifier = Modifier.fillMaxWidth()) {
+            JomiSectionHeader(title = stringResource(R.string.study_book_selection_title))
             Text(
                 text = stringResource(R.string.study_book_selection_count, validSelection.size),
                 style = MaterialTheme.typography.labelLarge,
@@ -405,7 +407,7 @@ internal fun StudyBookScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.inkSecondary,
             )
-            SchemeBPrimaryButton(
+            JomiPrimaryButton(
                 text = stringResource(R.string.study_book_selection_start_mock),
                 enabled = validSelection.isNotEmpty() && !state.storageCorrupted,
                 onClick = {
@@ -483,7 +485,7 @@ internal fun StudyBookScreen(
                     color = palette.semanticDangerInk,
                 )
             }
-            SchemeBPrimaryButton(
+            JomiPrimaryButton(
                 text = stringResource(R.string.study_book_manual_add_action),
                 enabled = !state.storageCorrupted,
                 onClick = {
@@ -571,14 +573,15 @@ internal fun StudyBookScreen(
         lastActionQuestion?.let { question ->
             val actionText = lastAction?.let { studyLastActionText(it) }
             if (lastActionHidden) {
-                Surface(
+                JomiGlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = palette.semanticWarningBg,
-                    border = BorderStroke(1.dp, palette.semanticWarningBorder),
+                    containerColor = palette.semanticWarningBg,
+                    borderColor = palette.semanticWarningBorder,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+                    shadowElevation = 2.dp,
                 ) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
@@ -603,11 +606,10 @@ internal fun StudyBookScreen(
                     }
                 }
             } else if (actionText != null) {
-                Surface(
+                JomiGlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = palette.surfaceSubtle,
-                    border = BorderStroke(1.dp, palette.borderHairline),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+                    shadowElevation = 2.dp,
                 ) {
                     Text(
                         text = stringResource(
@@ -615,7 +617,6 @@ internal fun StudyBookScreen(
                             question.question,
                             actionText,
                         ),
-                        modifier = Modifier.padding(12.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.inkSecondary,
                     )
@@ -624,7 +625,8 @@ internal fun StudyBookScreen(
         }
 
         if (state.questions.isEmpty()) {
-            SchemeBCard(title = stringResource(R.string.study_book_empty_title)) {
+            JomiGlassCard(modifier = Modifier.fillMaxWidth()) {
+                JomiSectionHeader(title = stringResource(R.string.study_book_empty_title))
                 Text(
                     text = stringResource(R.string.study_book_empty_body),
                     style = MaterialTheme.typography.bodyMedium,
@@ -632,7 +634,7 @@ internal fun StudyBookScreen(
                 )
             }
         } else if (filtered.isEmpty()) {
-            SchemeBCard {
+            JomiGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = stringResource(R.string.study_book_filter_empty),
                     style = MaterialTheme.typography.bodyMedium,
@@ -645,7 +647,7 @@ internal fun StudyBookScreen(
             val selected = question.id in validSelection
             val questionExpanded = expandedQuestionId == question.id
             var categoryMenuOpen by remember(question.id) { mutableStateOf(false) }
-            SchemeBCard {
+            JomiGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.Top,

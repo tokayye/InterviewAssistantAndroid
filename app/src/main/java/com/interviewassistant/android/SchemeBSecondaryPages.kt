@@ -159,17 +159,16 @@ internal fun SchemeBMaterialsSubPage(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Surface(
+            JomiGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = palette.accentIrisSoft,
-                border = BorderStroke(1.dp, palette.accentIrisBorder),
+                containerColor = palette.accentIrisSoft,
+                borderColor = palette.accentIrisBorder,
+                shadowElevation = 2.dp,
             ) {
                 Text(
                     text = stringResource(R.string.ui_b_materials_local_banner),
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.accentIris,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                 )
             }
 
@@ -199,10 +198,8 @@ internal fun SchemeBMaterialsSubPage(
                 expanded = resumeExpanded,
                 onToggle = { resumeExpanded = !resumeExpanded },
                 trailing = {
-                    Text(
+                    JomiTag(
                         text = stringResource(R.string.ui_b_materials_resume_formats_badge),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.inkMuted,
                     )
                 },
             ) {
@@ -215,14 +212,16 @@ internal fun SchemeBMaterialsSubPage(
                 }
                 session.resumes.forEach { document ->
                     val isSelected = document.id == session.selectedResumeId
-                    Surface(
+                    JomiGlassCard(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (isSelected) palette.accentIrisSoft else palette.surfaceSubtle,
-                        border = BorderStroke(1.dp, if (isSelected) palette.accentIrisBorder else palette.borderHairline),
+                        containerColor = if (isSelected) palette.accentIrisSoft else JomiLiquidTokens.LightGlass,
+                        borderColor = if (isSelected) palette.accentIrisBorder else JomiLiquidTokens.LightRim,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        shadowElevation = 2.dp,
                     ) {
                         Column(
-                            modifier = Modifier.padding(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Row(
@@ -319,7 +318,7 @@ internal fun SchemeBMaterialsSubPage(
                         color = palette.semanticDangerInk,
                     )
                 }
-                SchemeBSecondaryButton(
+                JomiSecondaryButton(
                     text = stringResource(
                         if (session.importingResume) R.string.status_importing_resume
                         else R.string.ui_b_materials_import_resume_cta,
@@ -357,7 +356,7 @@ internal fun SchemeBMaterialsSubPage(
                     maxLines = 8,
                     supportingText = { Text(stringResource(R.string.ui_b_materials_jd_keep_old_hint)) },
                 )
-                SchemeBPrimaryButton(
+                JomiPrimaryButton(
                     text = stringResource(R.string.action_recognize_from_screenshots),
                     enabled = !session.autoAssist && session.jdOcr is JdOcrState.Hidden,
                     onClick = importJdImages,
