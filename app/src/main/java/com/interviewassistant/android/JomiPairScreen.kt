@@ -75,6 +75,7 @@ internal fun JomiPairScreen(
 ) {
     val state by controller.state.collectAsState()
     val palette = schemeBColors()
+    val displaySettings = jomiDisplaySettings()
     val context = LocalContext.current
     var showScanner by rememberSaveable { mutableStateOf(false) }
     var invalidQr by rememberSaveable { mutableStateOf(false) }
@@ -178,12 +179,15 @@ internal fun JomiPairScreen(
         modifier = Modifier
             .fillMaxSize()
             .then(
-                if (state.isActive) Modifier.jomiDarkFocusBackground()
-                else Modifier.jomiLiquidBackground(),
+                when {
+                    state.isActive && displaySettings.darkLive -> Modifier.jomiDarkFocusBackground()
+                    state.isActive -> Modifier.jomiLightLiquidBackground()
+                    else -> Modifier.jomiLiquidBackground()
+                },
             ),
     ) {
         if (!state.isActive) {
-            CompositionLocalProvider(LocalSchemeBColors provides SchemeBLightPalette) {
+            CompositionLocalProvider(LocalSchemeBColors provides palette) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -210,7 +214,8 @@ internal fun JomiPairScreen(
                 }
             }
         } else {
-            CompositionLocalProvider(LocalSchemeBColors provides SchemeBDarkPalette) {
+            val activePalette = if (displaySettings.darkLive) SchemeBDarkPalette else SchemeBLightPalette
+            CompositionLocalProvider(LocalSchemeBColors provides activePalette) {
                 val paper = livePaperColors()
                 Column(
                     modifier = Modifier
@@ -455,6 +460,9 @@ private fun JomiPairSessionContent(
 ) {
     val palette = schemeBColors()
     val paper = livePaperColors()
+    val displaySettings = jomiDisplaySettings()
+    val followNewContent = displaySettings.followScroll
+    val answerFontScale = JomiDisplayPrefs.answerFontScale(displaySettings.font)
     val conversation = state.conversation
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
@@ -464,14 +472,15 @@ private fun JomiPairSessionContent(
     var lastSeenQuestionSequence by rememberSaveable { mutableStateOf(0L) }
     var hasUnseenNewQuestion by rememberSaveable { mutableStateOf(false) }
 
-    // A new question scrolls to the question top only while the user is already at the top.
-    // If the user scrolled down to read old content, keep their position and show "Back to latest".
-    LaunchedEffect(conversation.latestQuestionSequence, conversation.question) {
+    // A new question scrolls to the question top only while the user is already at the top and
+    // "Follow new content" is enabled. Otherwise keep the reading position and show "Back to latest".
+    LaunchedEffect(conversation.latestQuestionSequence, conversation.question, followNewContent) {
         val sequence = conversation.latestQuestionSequence
         if (sequence <= 0L || sequence == lastSeenQuestionSequence) return@LaunchedEffect
         val isFirstQuestion = lastSeenQuestionSequence == 0L
         lastSeenQuestionSequence = sequence
-        if (isFirstQuestion || shouldAutoScrollToNewQuestion(scrollState.value)) {
+        val nearTop = shouldAutoScrollToNewQuestion(scrollState.value)
+        if (pairShouldAutoFollowNewQuestion(followNewContent, isFirstQuestion, nearTop)) {
             scrollState.scrollTo(0)
             hasUnseenNewQuestion = false
         } else {
@@ -542,6 +551,7 @@ private fun JomiPairSessionContent(
                     placeholder = conversation.question.isBlank(),
                     formatted = conversation.question.isNotBlank(),
                     prominent = true,
+                    fontScale = answerFontScale,
                 )
                 val answerBody = when {
                     conversation.answer.isNotBlank() -> conversation.answer
@@ -554,6 +564,7 @@ private fun JomiPairSessionContent(
                     placeholder = conversation.answer.isBlank(),
                     formatted = conversation.answer.isNotBlank(),
                     prominent = true,
+                    fontScale = answerFontScale,
                 )
                 if (questionTranslation.visible) {
                     JomiTranslationCard(
@@ -789,8 +800,10 @@ private fun JomiContentCard(
     stateLabel: String? = null,
     stateTone: SchemeBStatusTone = SchemeBStatusTone.IRIS,
     bodyColor: Color? = null,
+    fontScale: Float? = null,
 ) {
     val palette = schemeBColors()
+    val resolvedFontScale = fontScale ?: JomiDisplayPrefs.answerFontScale(jomiDisplaySettings().font)
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
@@ -825,7 +838,10 @@ private fun JomiContentCard(
                     Text(
                         text = body,
                         style = if (prominent && !placeholder) {
-                            MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp, lineHeight = 29.sp)
+                            MaterialTheme.typography.titleMedium.copy(
+                                fontSize = 19.sp * resolvedFontScale,
+                                lineHeight = 29.sp * resolvedFontScale,
+                            )
                         } else {
                             MaterialTheme.typography.bodyMedium
                         },

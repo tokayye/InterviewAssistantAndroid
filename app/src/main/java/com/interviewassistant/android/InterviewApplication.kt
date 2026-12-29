@@ -11,6 +11,7 @@ class InterviewApplication : Application(), ViewModelStoreOwner {
 
     override fun onCreate() {
         super.onCreate()
+        JomiDisplaySettingsStore.bind(this)
         // Crash/force-stop can bypass ViewModel cleanup; remove only stale app-private temp WAVs.
         runCatching { MockInterviewVoiceAudioFiles.cleanupStale(cacheDir) }
     }

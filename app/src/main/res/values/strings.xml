@@ -1186,6 +1186,7 @@
     <string name="jomi_display_appearance_title">Appearance</string>
     <string name="jomi_display_light">Light</string>
     <string name="jomi_display_dark">Dark</string>
+    <string name="jomi_display_system">System</string>
     <string name="jomi_display_font_title">Answer font size</string>
     <string name="jomi_display_font_standard">Standard</string>
     <string name="jomi_display_font_large">Large</string>

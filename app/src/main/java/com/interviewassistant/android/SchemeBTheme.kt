@@ -188,8 +188,37 @@ internal val LivePaperDark = LivePaperColors(
     successSoft = Color(0xFF102A22),
 )
 
+/**
+ * Light liquid-glass reading palette used when the user turns off the dark live focus
+ * background. High-contrast dark ink keeps live/pair reading legible on the light canvas.
+ */
+internal val LivePaperLightGlass = LivePaperColors(
+    paper = Color(0xFFEBF1F8),
+    surface = Color(0xFFF8FBFF),
+    subtle = Color(0xFFEEF4FB),
+    ink = Color(0xFF0B1220),
+    inkSecondary = Color(0xFF3F5068),
+    inkMuted = Color(0xFF64748B),
+    hairline = Color(0xFFD9E4F2),
+    blue = Color(0xFF0A74FF),
+    blueSoft = Color(0xFFE6F1FF),
+    amber = Color(0xFFB45309),
+    amberSoft = Color(0xFFFFF7E6),
+    danger = Color(0xFFC42B31),
+    dangerSoft = Color(0xFFFFECEC),
+    success = Color(0xFF15803D),
+    neutralDot = Color(0xFF64748B),
+    isDark = false,
+    purple = Color(0xFF0A74FF),
+    purpleSoft = Color(0xFFE6F1FF),
+    successSoft = Color(0xFFE7F8EE),
+)
+
 @Composable
-internal fun livePaperColors(): LivePaperColors = LivePaperDark
+internal fun livePaperColors(): LivePaperColors = livePaperFor(jomiDisplaySettings().darkLive)
+
+internal fun livePaperFor(darkLive: Boolean): LivePaperColors =
+    if (darkLive) LivePaperDark else LivePaperLightGlass
 
 /**
  * Jomi typography scale with a hard minimum floor of 12sp across all styles.
@@ -262,11 +291,16 @@ internal fun schemeBColors(): SchemeBColorPalette = LocalSchemeBColors.current
 
 @Composable
 internal fun SchemeBTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean? = null,
     content: @Composable () -> Unit,
 ) {
-    val palette = if (darkTheme) SchemeBDarkPalette else SchemeBLightPalette
-    val colorScheme = if (darkTheme) {
+    val displaySettings = jomiDisplaySettings()
+    val resolvedDarkTheme = darkTheme ?: JomiDisplayPrefs.resolveDarkTheme(
+        displaySettings.appearance,
+        isSystemInDarkTheme(),
+    )
+    val palette = if (resolvedDarkTheme) SchemeBDarkPalette else SchemeBLightPalette
+    val colorScheme = if (resolvedDarkTheme) {
         darkColorScheme(
             primary = palette.accentIris,
             onPrimary = Color(0xFF06121F),

@@ -585,12 +585,18 @@ internal fun InterviewScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .then(if (isLivePage) Modifier else Modifier.jomiLiquidBackground()),
+            .then(
+                when {
+                    !isLivePage -> Modifier.jomiLiquidBackground()
+                    livePaper.isDark -> Modifier.background(livePaper.paper)
+                    else -> Modifier.jomiLightLiquidBackground()
+                },
+            ),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (isLivePage) Modifier.background(livePaper.paper) else Modifier)
+                .then(if (isLivePage && livePaper.isDark) Modifier.background(livePaper.paper) else Modifier)
                 .safeDrawingPadding()
                 .imePadding()
                 .padding(horizontal = if (isLivePage) 0.dp else 16.dp),
@@ -1219,6 +1225,9 @@ internal fun SchemeBLiveTabContent(
     modifier: Modifier = Modifier,
 ) {
     val paper = livePaperColors()
+    val displaySettings = jomiDisplaySettings()
+    val answerFontScale = JomiDisplayPrefs.answerFontScale(displaySettings.font)
+    val followNewContent = displaySettings.followScroll
     val captureDisconnected = capture.captureDisconnected
     val uiContext = LocalContext.current
     val localMicPermissionLauncher = rememberLauncherForActivityResult(
@@ -1267,9 +1276,15 @@ internal fun SchemeBLiveTabContent(
         }
     }
 
-    LaunchedEffect(session.answer.length, session.activeQuestion) {
+    LaunchedEffect(session.answer.length, session.activeQuestion, followNewContent) {
         val currentLen = session.answer.length
-        when (liveAnswerScrollAction(currentLen, lastObservedLength, autoFollowEnabled)) {
+        when (
+            liveAnswerScrollAction(
+                currentLen,
+                lastObservedLength,
+                liveAutoFollowEffective(autoFollowEnabled, followNewContent),
+            )
+        ) {
             LiveAnswerScrollAction.RESET -> {
                 lastObservedLength = 0
                 hasUnseenUpdate = false
@@ -1709,7 +1724,10 @@ internal fun SchemeBLiveTabContent(
                             }
                             Text(
                                 text = displayedQuestion,
-                                style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp, lineHeight = 31.sp),
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontSize = 21.sp * answerFontScale,
+                                    lineHeight = 31.sp * answerFontScale,
+                                ),
                                 fontWeight = FontWeight.Bold,
                                 color = paper.ink,
                             )
@@ -2309,11 +2327,11 @@ internal fun SchemeBLiveTabContent(
                 }
 
                 // Bottom spacer so floating jump pill never hides last lines
-                Spacer(modifier = Modifier.height(if (!autoFollowEnabled) 64.dp else 8.dp))
+                Spacer(modifier = Modifier.height(if (!autoFollowEnabled || !followNewContent) 64.dp else 8.dp))
             }
 
-            // Floating 48dp "New content · Jump to latest" pill when user scrolled up
-            if (!autoFollowEnabled) {
+            // Floating 48dp "New content · Jump to latest" pill when user scrolled up or follow is off
+            if (!autoFollowEnabled || !followNewContent) {
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -2509,6 +2527,7 @@ internal fun SchemeBLivePaperAnswer(
     modifier: Modifier = Modifier,
 ) {
     val paper = livePaperColors()
+    val answerFontScale = JomiDisplayPrefs.answerFontScale(jomiDisplaySettings().font)
     if (text.contains("```")) {
         SchemeBFormattedAnswer(text = text, modifier = modifier)
         return
@@ -2521,7 +2540,10 @@ internal fun SchemeBLivePaperAnswer(
         if (spec.conclusion.isNotBlank()) {
             Text(
                 text = spec.conclusion,
-                style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.5.sp, lineHeight = 31.sp),
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = 19.5.sp * answerFontScale,
+                    lineHeight = 31.sp * answerFontScale,
+                ),
                 fontWeight = FontWeight.Bold,
                 color = paper.ink,
             )
@@ -2539,7 +2561,10 @@ internal fun SchemeBLivePaperAnswer(
         if (spec.trailingProse.isNotBlank()) {
             Text(
                 text = spec.trailingProse,
-                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = 29.sp),
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 18.sp * answerFontScale,
+                    lineHeight = 29.sp * answerFontScale,
+                ),
                 color = paper.inkSecondary,
             )
         }
@@ -2552,6 +2577,7 @@ private fun SchemeBLivePaperBullet(
     modifier: Modifier = Modifier,
 ) {
     val paper = livePaperColors()
+    val answerFontScale = JomiDisplayPrefs.answerFontScale(jomiDisplaySettings().font)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -2567,7 +2593,10 @@ private fun SchemeBLivePaperBullet(
         )
         Text(
             text = text,
-            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = 29.sp),
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontSize = 18.sp * answerFontScale,
+                lineHeight = 29.sp * answerFontScale,
+            ),
             color = paper.ink,
             modifier = Modifier.weight(1f),
         )

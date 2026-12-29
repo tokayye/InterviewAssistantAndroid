@@ -10,6 +10,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -90,7 +91,7 @@ internal object JomiLiquidTokens {
     val ButtonShape = RoundedCornerShape(14.dp)
 }
 
-internal fun Modifier.jomiLiquidBackground(): Modifier = background(
+internal fun Modifier.jomiLightLiquidBackground(): Modifier = background(
     Brush.linearGradient(
         colors = listOf(
             JomiLiquidTokens.LightBgTop,
@@ -101,6 +102,29 @@ internal fun Modifier.jomiLiquidBackground(): Modifier = background(
         end = Offset(900f, 1700f),
     ),
 )
+
+internal fun Modifier.jomiDarkLiquidBackground(): Modifier = background(
+    Brush.linearGradient(
+        colors = listOf(
+            Color(0xFF0A1628),
+            JomiLiquidTokens.DarkBg,
+            JomiLiquidTokens.DarkBgAlt,
+            Color(0xFF04070E),
+        ),
+        start = Offset(0f, 0f),
+        end = Offset(900f, 1700f),
+    ),
+)
+
+/** Appearance-aware liquid-glass canvas: light ice-blue or deep navy according to prefs. */
+@Composable
+internal fun Modifier.jomiLiquidBackground(): Modifier {
+    val dark = JomiDisplayPrefs.resolveDarkTheme(
+        jomiDisplaySettings().appearance,
+        isSystemInDarkTheme(),
+    )
+    return if (dark) jomiDarkLiquidBackground() else jomiLightLiquidBackground()
+}
 
 internal fun Modifier.jomiDarkFocusBackground(): Modifier = background(
     Brush.linearGradient(
@@ -125,13 +149,29 @@ internal fun JomiGlassCard(
     onClick: (() -> Unit)? = null,
     shape: RoundedCornerShape = JomiLiquidTokens.LightCardShape,
     contentPadding: PaddingValues = PaddingValues(16.dp),
-    containerColor: Color = JomiLiquidTokens.LightGlass,
-    topHighlight: Color = Color.White.copy(alpha = 0.94f),
-    borderColor: Color = JomiLiquidTokens.LightRim,
+    containerColor: Color = Color.Unspecified,
+    topHighlight: Color = Color.Unspecified,
+    borderColor: Color = Color.Unspecified,
     shadowElevation: Dp = 5.dp,
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(12.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val palette = schemeBColors()
+    val resolvedContainer = if (containerColor == Color.Unspecified) {
+        if (palette.isDark) JomiLiquidTokens.DarkGlass else JomiLiquidTokens.LightGlass
+    } else {
+        containerColor
+    }
+    val resolvedHighlight = if (topHighlight == Color.Unspecified) {
+        if (palette.isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.94f)
+    } else {
+        topHighlight
+    }
+    val resolvedBorder = if (borderColor == Color.Unspecified) {
+        if (palette.isDark) JomiLiquidTokens.DarkRim else JomiLiquidTokens.LightRim
+    } else {
+        borderColor
+    }
     val clickModifier = if (onClick != null) {
         Modifier.clickable(role = Role.Button, onClick = onClick)
     } else {
@@ -144,7 +184,7 @@ internal fun JomiGlassCard(
             .then(clickModifier),
         shape = shape,
         color = Color.Transparent,
-        border = BorderStroke(1.dp, borderColor),
+        border = BorderStroke(1.dp, resolvedBorder),
         shadowElevation = shadowElevation,
     ) {
         Column(
@@ -152,7 +192,7 @@ internal fun JomiGlassCard(
                 .fillMaxWidth()
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(topHighlight, containerColor),
+                        colors = listOf(resolvedHighlight, resolvedContainer),
                     ),
                     shape,
                 )
@@ -263,11 +303,13 @@ internal fun JomiSecondaryButton(
     val container = when {
         !enabled -> palette.surfaceSubtle
         irisTint -> palette.accentIrisSoft
+        palette.isDark -> JomiLiquidTokens.DarkGlass
         else -> Color.White.copy(alpha = 0.80f)
     }
     val rim = when {
         !enabled -> palette.borderHairline
         irisTint -> palette.accentIrisBorder
+        palette.isDark -> JomiLiquidTokens.DarkRim
         else -> Color.White.copy(alpha = 0.94f)
     }
     Surface(
@@ -309,10 +351,21 @@ internal fun JomiTag(
     containerColor: Color = JomiLiquidTokens.LightTint,
     contentColor: Color = JomiLiquidTokens.LightAccent,
 ) {
+    val dark = schemeBColors().isDark
+    val resolvedContainer = if (dark && containerColor == JomiLiquidTokens.LightTint) {
+        JomiLiquidTokens.DarkTint
+    } else {
+        containerColor
+    }
+    val resolvedContent = if (dark && contentColor == JomiLiquidTokens.LightAccent) {
+        JomiLiquidTokens.DarkAccentAlt
+    } else {
+        contentColor
+    }
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(containerColor)
+            .background(resolvedContainer)
             .padding(horizontal = 10.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -320,7 +373,7 @@ internal fun JomiTag(
             text = text,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
-            color = contentColor,
+            color = resolvedContent,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -420,8 +473,8 @@ internal fun JomiTopBar(
         ) {
             Surface(
                 shape = CircleShape,
-                color = Color.White.copy(alpha = 0.78f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.94f)),
+                color = if (palette.isDark) JomiLiquidTokens.DarkGlass else Color.White.copy(alpha = 0.78f),
+                border = BorderStroke(1.dp, if (palette.isDark) JomiLiquidTokens.DarkRim else Color.White.copy(alpha = 0.94f)),
                 shadowElevation = 2.dp,
                 modifier = Modifier.size(40.dp),
             ) {
@@ -465,9 +518,12 @@ internal fun JomiBottomNav(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
-            .background(Color.White.copy(alpha = 0.86f)),
+            .background(
+                if (palette.isDark) JomiLiquidTokens.DarkGlassSolid.copy(alpha = 0.92f)
+                else Color.White.copy(alpha = 0.86f),
+            ),
     ) {
-        HorizontalDivider(color = JomiLiquidTokens.LightLine, thickness = 1.dp)
+        HorizontalDivider(color = if (palette.isDark) JomiLiquidTokens.DarkLine else JomiLiquidTokens.LightLine, thickness = 1.dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -497,7 +553,13 @@ internal fun JomiBottomNav(
                             .width(46.dp)
                             .height(28.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (isSelected) JomiLiquidTokens.LightTint else Color.Transparent),
+                            .background(
+                                if (isSelected) {
+                                    if (palette.isDark) JomiLiquidTokens.DarkTint else JomiLiquidTokens.LightTint
+                                } else {
+                                    Color.Transparent
+                                },
+                            ),
                         contentAlignment = Alignment.Center,
                     ) {
                         tab.icon(contentColor, 19.dp)
@@ -542,7 +604,7 @@ internal fun JomiGlassRow(
             modifier = Modifier
                 .size(34.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(JomiLiquidTokens.LightTint),
+                .background(if (palette.isDark) JomiLiquidTokens.DarkTint else JomiLiquidTokens.LightTint),
             contentAlignment = Alignment.Center,
         ) {
             if (done) {
@@ -578,7 +640,7 @@ internal fun JomiGlassRow(
         if (trailingText != null) {
             JomiTag(
                 text = trailingText,
-                containerColor = JomiLiquidTokens.LightTint,
+                containerColor = if (palette.isDark) JomiLiquidTokens.DarkTint else JomiLiquidTokens.LightTint,
                 contentColor = palette.accentIris,
             )
         }
@@ -601,11 +663,15 @@ internal fun JomiStatusCapsule(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(999.dp)
+    val palette = schemeBColors()
+    val capsuleContainer = if (palette.isDark) JomiLiquidTokens.DarkGlass else Color.White.copy(alpha = 0.86f)
+    val capsuleBorder = if (palette.isDark) JomiLiquidTokens.DarkRim else JomiLiquidTokens.LightRim
+    val capsuleInk = if (palette.isDark) JomiLiquidTokens.DarkInk else palette.inkPrimary
     val base = modifier
         .heightIn(min = 36.dp)
         .clip(shape)
-        .background(JomiLiquidTokens.DarkGlass, shape)
-        .border(1.dp, JomiLiquidTokens.DarkRim, shape)
+        .background(capsuleContainer, shape)
+        .border(1.dp, capsuleBorder, shape)
         .then(
             if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier,
         )
@@ -623,7 +689,7 @@ internal fun JomiStatusCapsule(
             text = text,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
-            color = JomiLiquidTokens.DarkInk,
+            color = capsuleInk,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -800,7 +866,7 @@ internal fun JomiToolTile(
             modifier = Modifier
                 .size(34.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(JomiLiquidTokens.LightTint),
+                .background(if (palette.isDark) JomiLiquidTokens.DarkTint else JomiLiquidTokens.LightTint),
             contentAlignment = Alignment.Center,
         ) {
             icon?.invoke(palette.accentIris)

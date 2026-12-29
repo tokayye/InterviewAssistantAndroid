@@ -164,6 +164,23 @@ internal fun liveAnswerScrollAction(
     else -> LiveAnswerScrollAction.KEEP
 }
 
+/**
+ * Auto-follow only when both the user is at the bottom and the persisted "Follow new content"
+ * display preference is enabled. Turning the preference off preserves the reading position.
+ */
+internal fun liveAutoFollowEffective(userAtBottom: Boolean, followScroll: Boolean): Boolean =
+    userAtBottom && followScroll
+
+/**
+ * Pair reading page auto-follow: a new question scrolls to the top only while the persisted
+ * "Follow new content" preference is enabled and the user is already near the top.
+ */
+internal fun pairShouldAutoFollowNewQuestion(
+    followScroll: Boolean,
+    isFirstQuestion: Boolean,
+    nearTop: Boolean,
+): Boolean = followScroll && (isFirstQuestion || nearTop)
+
 internal enum class LiveEyebrowStatus {
     LISTENING,
     NO_PEER_SIGNAL,
@@ -860,10 +877,15 @@ internal fun SchemeBFormattedAnswer(
     modifier: Modifier = Modifier,
 ) {
     val palette = schemeBColors()
+    val answerFontScale = JomiDisplayPrefs.answerFontScale(jomiDisplaySettings().font)
+    val answerTextStyle = MaterialTheme.typography.bodyLarge.copy(
+        fontSize = 15.sp * answerFontScale,
+        lineHeight = 22.sp * answerFontScale,
+    )
     if (text.isBlank()) {
         Text(
             text = placeholder,
-            style = MaterialTheme.typography.bodyLarge,
+            style = answerTextStyle,
             color = palette.inkMuted,
             modifier = modifier,
         )
@@ -885,7 +907,7 @@ internal fun SchemeBFormattedAnswer(
                     ) {
                         Text(
                             text = segment.content,
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = answerTextStyle,
                             fontWeight = FontWeight.Medium,
                             color = palette.inkPrimary,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -895,7 +917,7 @@ internal fun SchemeBFormattedAnswer(
                 is AnswerSegment.Prose -> {
                     Text(
                         text = segment.content,
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = answerTextStyle,
                         color = palette.inkPrimary,
                     )
                 }

@@ -2,6 +2,7 @@ package com.interviewassistant.android
 
 import android.Manifest
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.media.MediaPlayer
 import android.os.Build
@@ -1548,15 +1549,49 @@ internal object JomiDisplayPrefs {
     const val KEY_FOLLOW_SCROLL = "follow_scroll"
     const val APPEARANCE_LIGHT = "light"
     const val APPEARANCE_DARK = "dark"
+    const val APPEARANCE_SYSTEM = "system"
     const val FONT_STANDARD = "standard"
     const val FONT_LARGE = "large"
     const val FONT_XLARGE = "xlarge"
 
-    fun previewFontSp(font: String): Float = when (font) {
+    val KEYS: Set<String> = setOf(KEY_APPEARANCE, KEY_FONT, KEY_DARK_LIVE, KEY_FOLLOW_SCROLL)
+
+    fun normalizeAppearance(value: String?): String = when (value) {
+        APPEARANCE_DARK -> APPEARANCE_DARK
+        APPEARANCE_SYSTEM -> APPEARANCE_SYSTEM
+        else -> APPEARANCE_LIGHT
+    }
+
+    fun normalizeFont(value: String?): String = when (value) {
+        FONT_LARGE -> FONT_LARGE
+        FONT_XLARGE -> FONT_XLARGE
+        else -> FONT_STANDARD
+    }
+
+    /** Resolves the persisted appearance preference into an effective dark/light theme. */
+    fun resolveDarkTheme(appearance: String, systemDark: Boolean): Boolean = when (normalizeAppearance(appearance)) {
+        APPEARANCE_DARK -> true
+        APPEARANCE_LIGHT -> false
+        else -> systemDark
+    }
+
+    fun previewFontSp(font: String): Float = when (normalizeFont(font)) {
         FONT_LARGE -> 21f
         FONT_XLARGE -> 24f
         else -> 18f
     }
+
+    /** Multiplier applied to live/pair question and reference answer typography. */
+    fun answerFontScale(font: String): Float = previewFontSp(font) / 18f
+
+    fun answerFontSp(baseSp: Float, font: String): Float = baseSp * answerFontScale(font)
+
+    fun read(prefs: SharedPreferences): JomiDisplaySettings = JomiDisplaySettings(
+        appearance = normalizeAppearance(prefs.getString(KEY_APPEARANCE, APPEARANCE_LIGHT)),
+        font = normalizeFont(prefs.getString(KEY_FONT, FONT_STANDARD)),
+        darkLive = prefs.getBoolean(KEY_DARK_LIVE, true),
+        followScroll = prefs.getBoolean(KEY_FOLLOW_SCROLL, true),
+    )
 }
 
 @Composable
@@ -1573,8 +1608,11 @@ private fun JomiOptionPill(
             .clip(RoundedCornerShape(14.dp))
             .clickable(role = Role.Tab, onClick = onClick),
         shape = RoundedCornerShape(14.dp),
-        color = if (selected) palette.accentIrisSoft else Color.White.copy(alpha = 0.78f),
-        border = BorderStroke(1.dp, if (selected) palette.accentIris else JomiLiquidTokens.LightRim),
+        color = if (selected) palette.accentIrisSoft else if (palette.isDark) JomiLiquidTokens.DarkGlass else Color.White.copy(alpha = 0.78f),
+        border = BorderStroke(
+            1.dp,
+            if (selected) palette.accentIris else if (palette.isDark) JomiLiquidTokens.DarkRim else JomiLiquidTokens.LightRim,
+        ),
         shadowElevation = if (selected) 0.dp else 2.dp,
     ) {
         Box(
@@ -1603,39 +1641,24 @@ internal fun JomiDisplaySettingsPage(onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val palette = schemeBColors()
     val context = LocalContext.current
-    val prefs = remember(context) {
-        context.getSharedPreferences(JomiDisplayPrefs.PREFS_NAME, Context.MODE_PRIVATE)
-    }
-    var appearance by rememberSaveable {
-        mutableStateOf(
-            prefs.getString(JomiDisplayPrefs.KEY_APPEARANCE, JomiDisplayPrefs.APPEARANCE_LIGHT)
-                ?: JomiDisplayPrefs.APPEARANCE_LIGHT,
-        )
-    }
-    var font by rememberSaveable {
-        mutableStateOf(
-            prefs.getString(JomiDisplayPrefs.KEY_FONT, JomiDisplayPrefs.FONT_STANDARD)
-                ?: JomiDisplayPrefs.FONT_STANDARD,
-        )
-    }
-    var darkLive by rememberSaveable { mutableStateOf(prefs.getBoolean(JomiDisplayPrefs.KEY_DARK_LIVE, true)) }
-    var followScroll by rememberSaveable { mutableStateOf(prefs.getBoolean(JomiDisplayPrefs.KEY_FOLLOW_SCROLL, true)) }
+    LaunchedEffect(context) { JomiDisplaySettingsStore.bind(context) }
+    val displaySettings by JomiDisplaySettingsStore.state.collectAsState()
+    val appearance = displaySettings.appearance
+    val font = displaySettings.font
+    val darkLive = displaySettings.darkLive
+    val followScroll = displaySettings.followScroll
 
     fun persistAppearance(value: String) {
-        appearance = value
-        prefs.edit().putString(JomiDisplayPrefs.KEY_APPEARANCE, value).apply()
+        JomiDisplaySettingsStore.setAppearance(value)
     }
     fun persistFont(value: String) {
-        font = value
-        prefs.edit().putString(JomiDisplayPrefs.KEY_FONT, value).apply()
+        JomiDisplaySettingsStore.setFont(value)
     }
     fun persistDarkLive(value: Boolean) {
-        darkLive = value
-        prefs.edit().putBoolean(JomiDisplayPrefs.KEY_DARK_LIVE, value).apply()
+        JomiDisplaySettingsStore.setDarkLive(value)
     }
     fun persistFollowScroll(value: Boolean) {
-        followScroll = value
-        prefs.edit().putBoolean(JomiDisplayPrefs.KEY_FOLLOW_SCROLL, value).apply()
+        JomiDisplaySettingsStore.setFollowScroll(value)
     }
 
     Column(
@@ -1667,11 +1690,11 @@ internal fun JomiDisplaySettingsPage(onBack: () -> Unit) {
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 JomiOptionPill(
                     label = stringResource(R.string.jomi_display_light),
-                    selected = appearance != JomiDisplayPrefs.APPEARANCE_DARK,
+                    selected = appearance == JomiDisplayPrefs.APPEARANCE_LIGHT,
                     onClick = { persistAppearance(JomiDisplayPrefs.APPEARANCE_LIGHT) },
                     modifier = Modifier.weight(1f),
                 )
@@ -1679,6 +1702,12 @@ internal fun JomiDisplaySettingsPage(onBack: () -> Unit) {
                     label = stringResource(R.string.jomi_display_dark),
                     selected = appearance == JomiDisplayPrefs.APPEARANCE_DARK,
                     onClick = { persistAppearance(JomiDisplayPrefs.APPEARANCE_DARK) },
+                    modifier = Modifier.weight(1f),
+                )
+                JomiOptionPill(
+                    label = stringResource(R.string.jomi_display_system),
+                    selected = appearance == JomiDisplayPrefs.APPEARANCE_SYSTEM,
+                    onClick = { persistAppearance(JomiDisplayPrefs.APPEARANCE_SYSTEM) },
                     modifier = Modifier.weight(1f),
                 )
             }

@@ -1186,6 +1186,7 @@
     <string name="jomi_display_appearance_title">界面外观</string>
     <string name="jomi_display_light">浅色</string>
     <string name="jomi_display_dark">深色</string>
+    <string name="jomi_display_system">跟随系统</string>
     <string name="jomi_display_font_title">回答字号</string>
     <string name="jomi_display_font_standard">标准</string>
     <string name="jomi_display_font_large">大</string>
