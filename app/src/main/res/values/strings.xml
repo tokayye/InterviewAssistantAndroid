@@ -1198,6 +1198,9 @@
     <string name="jomi_pair_step_one">1  Open Jomi on your computer</string>
     <string name="jomi_pair_step_two">2  Scan the QR code on the computer</string>
     <string name="jomi_pair_help_link">Can\'t connect?</string>
+    <string name="jomi_pair_help_title">Can\'t connect?</string>
+    <string name="jomi_pair_help_body">1. Keep the phone and computer on the same Wi-Fi / local network (private IPv4, port 10001).\n2. Make sure Jomi is open on the computer and refresh the pairing QR code, then scan the latest code.\n3. Allow Jomi through the computer firewall (TCP port 10001), and check that AP isolation or guest Wi-Fi is not blocking local devices.\n4. If the camera shows nothing, grant Camera permission for Jomi in system settings and try again.</string>
+    <string name="jomi_pair_help_dismiss">Got it</string>
     <string name="jomi_pair_scan_hint_title">Aim at the QR code on your computer</string>
     <string name="jomi_pair_scan_tip">Keep the code inside the frame. The connection stays on your local network.</string>
 </resources>

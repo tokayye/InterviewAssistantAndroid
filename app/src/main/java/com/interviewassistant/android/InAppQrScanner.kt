@@ -80,6 +80,8 @@ internal fun InAppQrScannerOverlay(
     onClose: () -> Unit,
     fallbackLabel: String? = null,
     onFallback: (() -> Unit)? = null,
+    hintTitle: String? = null,
+    tip: String? = null,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -205,7 +207,7 @@ internal fun InAppQrScannerOverlay(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
-                    text = title,
+                    text = hintTitle ?: title,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFFF4F9FF),
@@ -217,6 +219,23 @@ internal fun InAppQrScannerOverlay(
                     color = Color(0xFFB9CBE0),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
+                if (tip != null) {
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0x99121D30))
+                            .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            text = tip,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFB9CBE0),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
+                }
             }
         } else {
             Column(
@@ -231,6 +250,22 @@ internal fun InAppQrScannerOverlay(
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color(0xFFF4F9FF),
                 )
+                if (tip != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0x99121D30))
+                            .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            text = tip,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFB9CBE0),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
+                }
                 if (fallbackLabel != null && onFallback != null) {
                     SchemeBSecondaryButton(
                         text = fallbackLabel,

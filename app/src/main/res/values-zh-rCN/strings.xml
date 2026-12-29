@@ -1198,6 +1198,9 @@
     <string name="jomi_pair_step_one">1  打开电脑版 Jomi</string>
     <string name="jomi_pair_step_two">2  扫电脑上的二维码</string>
     <string name="jomi_pair_help_link">连接不上怎么办？</string>
+    <string name="jomi_pair_help_title">连接不上怎么办？</string>
+    <string name="jomi_pair_help_body">1. 确认手机和电脑连接同一 Wi-Fi / 局域网（私有 IPv4，端口 10001）。\n2. 确认电脑版 Jomi 已打开，并在电脑端重新刷新配对二维码后扫描最新二维码。\n3. 在电脑防火墙中放行 Jomi（TCP 10001 端口），并检查路由器是否开启了 AP 隔离或访客网络隔离。\n4. 若相机画面为空，请在系统设置中为 Jomi 开启相机权限后重试。</string>
+    <string name="jomi_pair_help_dismiss">知道了</string>
     <string name="jomi_pair_scan_hint_title">对准电脑上的二维码</string>
     <string name="jomi_pair_scan_tip">将二维码放入取景框，连接仅在本机局域网内完成。</string>
 </resources>

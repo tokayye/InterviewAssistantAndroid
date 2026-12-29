@@ -127,6 +127,58 @@ class JomiLiquidGlassContractTest {
     }
 
     @Test
+    fun pairHelpLinkIsClickableAndOpensBilingualTroubleshootingDialog() {
+        val pair = source("JomiPairScreen.kt")
+        val landing = functionBody(pair, "JomiPairLanding")
+        assertTrue(pair.contains("R.string.jomi_pair_help_link"))
+        assertTrue(landing.contains("clickable(role = Role.Button, onClick = onHelp)"))
+        assertTrue(landing.contains("heightIn(min = 48.dp)"))
+        assertTrue(pair.contains("R.string.jomi_pair_help_title"))
+        assertTrue(pair.contains("R.string.jomi_pair_help_body"))
+        assertTrue(pair.contains("R.string.jomi_pair_help_dismiss"))
+        assertTrue(pair.contains("showHelp = true"))
+        assertTrue(pair.contains("AlertDialog("))
+
+        val en = stringMap("values")
+        val zh = stringMap("values-zh-rCN")
+        assertEquals(en.keys, zh.keys)
+        val enBody = en.getValue("jomi_pair_help_body")
+        val zhBody = zh.getValue("jomi_pair_help_body")
+        listOf("Wi-Fi", "QR code", "firewall", "10001", "Camera permission").forEach { term ->
+            assertTrue("English help body missing $term", enBody.contains(term))
+        }
+        listOf("Wi-Fi", "二维码", "防火墙", "10001", "相机权限").forEach { term ->
+            assertTrue("Chinese help body missing $term", zhBody.contains(term))
+        }
+        assertEquals("连接不上怎么办？", zh["jomi_pair_help_title"])
+        assertEquals("知道了", zh["jomi_pair_help_dismiss"])
+    }
+
+    @Test
+    fun qrScannerShowsPairScanHintTitleAndTip() {
+        val scanner = source("InAppQrScanner.kt")
+        assertTrue(scanner.contains("hintTitle: String? = null"))
+        assertTrue(scanner.contains("tip: String? = null"))
+        assertTrue(scanner.contains("hintTitle ?: title"))
+        assertTrue(scanner.contains("text = tip"))
+        assertTrue(scanner.contains("R.string.config_sync_camera_close"))
+
+        val pair = source("JomiPairScreen.kt")
+        assertTrue(pair.contains("R.string.jomi_pair_scan_hint_title"))
+        assertTrue(pair.contains("R.string.jomi_pair_scan_tip"))
+        assertTrue(pair.contains("hintTitle = stringResource(R.string.jomi_pair_scan_hint_title)"))
+        assertTrue(pair.contains("tip = stringResource(R.string.jomi_pair_scan_tip)"))
+
+        val en = stringMap("values")
+        val zh = stringMap("values-zh-rCN")
+        assertEquals(en.keys, zh.keys)
+        assertEquals("Aim at the QR code on your computer", en["jomi_pair_scan_hint_title"])
+        assertEquals("对准电脑上的二维码", zh["jomi_pair_scan_hint_title"])
+        assertTrue(en.getValue("jomi_pair_scan_tip").contains("frame"))
+        assertTrue(zh.getValue("jomi_pair_scan_tip").contains("取景框"))
+    }
+
+    @Test
     fun overlayWindowUsesDarkLiquidGlassSurfaceAndGradientPrimary() {
         val overlay = source("OverlayWindowManager.kt")
         assertTrue(overlay.contains("0x00060B14"))

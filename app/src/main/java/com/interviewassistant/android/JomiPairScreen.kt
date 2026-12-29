@@ -79,6 +79,7 @@ internal fun JomiPairScreen(
     var showScanner by rememberSaveable { mutableStateOf(false) }
     var invalidQr by rememberSaveable { mutableStateOf(false) }
     var showEndDialog by rememberSaveable { mutableStateOf(false) }
+    var showHelp by rememberSaveable { mutableStateOf(false) }
 
     val leavePage: () -> Unit = {
         if (state.isActive) controller.disconnect()
@@ -88,6 +89,7 @@ internal fun JomiPairScreen(
     BackHandler {
         when {
             showScanner -> showScanner = false
+            showHelp -> showHelp = false
             showEndDialog -> showEndDialog = false
             else -> leavePage()
         }
@@ -97,6 +99,8 @@ internal fun JomiPairScreen(
         InAppQrScannerOverlay(
             title = stringResource(R.string.jomi_pair_scan_title),
             hint = stringResource(R.string.jomi_pair_scan_hint),
+            hintTitle = stringResource(R.string.jomi_pair_scan_hint_title),
+            tip = stringResource(R.string.jomi_pair_scan_tip),
             permissionMessage = stringResource(R.string.jomi_pair_camera_permission),
             unavailableMessage = stringResource(R.string.jomi_pair_camera_unavailable),
             onDetected = { raw ->
@@ -115,6 +119,32 @@ internal fun JomiPairScreen(
             onClose = { showScanner = false },
         )
         return
+    }
+
+    if (showHelp) {
+        AlertDialog(
+            onDismissRequest = { showHelp = false },
+            title = { Text(stringResource(R.string.jomi_pair_help_title)) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.jomi_pair_help_body),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    onClick = { showHelp = false },
+                ) {
+                    Text(stringResource(R.string.jomi_pair_help_dismiss), color = palette.accentIris)
+                }
+            },
+        )
     }
 
     if (showEndDialog) {
@@ -174,6 +204,7 @@ internal fun JomiPairScreen(
                             invalidQr = false
                             showScanner = true
                         },
+                        onHelp = { showHelp = true },
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -286,6 +317,7 @@ private fun JomiPairLanding(
     state: JomiPairUiState,
     invalidQr: Boolean,
     onScan: () -> Unit,
+    onHelp: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = schemeBColors()
@@ -321,13 +353,22 @@ private fun JomiPairLanding(
             HorizontalDivider(color = JomiLiquidTokens.LightLine)
             JomiLandingStep(number = "2", text = stringResource(R.string.jomi_pair_step_two))
         }
-        Text(
-            text = stringResource(R.string.jomi_pair_help_link),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = palette.accentIris,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(role = Role.Button, onClick = onHelp)
+                .padding(horizontal = 4.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Text(
+                text = stringResource(R.string.jomi_pair_help_link),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.accentIris,
+            )
+        }
         val notice = when (state.statusNotice) {
             JomiStatusNotice.PAIRING_EXPIRED -> stringResource(R.string.jomi_pair_auth_expired_detail)
             JomiStatusNotice.DISCONNECTED -> stringResource(R.string.jomi_pair_disconnected)
