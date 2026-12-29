@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,27 +27,34 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 
 /**
  * Native phone-side Jomi pairing screen: scan the desktop QR, poll the incremental state
- * protocol, render question/answer/translations natively, send commands and manage reconnect.
- * The pairing token and packet contents are kept in memory only and never persisted or logged.
+ * protocol, render question/answer first and translations only when present, send commands
+ * and manage reconnect. The pairing token and packet contents are kept in memory only and
+ * never persisted or logged.
  */
 @Composable
 internal fun JomiPairScreen(
@@ -187,16 +195,35 @@ private fun JomiPairLanding(
             null -> null
         }
         if (notice != null) {
+            val noticeBg = when (state.statusNotice) {
+                JomiStatusNotice.SESSION_ENDED -> palette.semanticSuccessBg
+                JomiStatusNotice.SESSION_ENDED_OFFLINE -> palette.semanticWarningBg
+                JomiStatusNotice.PAIRING_EXPIRED -> palette.semanticDangerBg
+                else -> palette.surfaceSubtle
+            }
+            val noticeBorder = when (state.statusNotice) {
+                JomiStatusNotice.SESSION_ENDED -> palette.semanticSuccessBorder
+                JomiStatusNotice.SESSION_ENDED_OFFLINE -> palette.semanticWarningBorder
+                JomiStatusNotice.PAIRING_EXPIRED -> palette.semanticDangerBorder
+                else -> palette.borderHairline
+            }
+            val noticeInk = when (state.statusNotice) {
+                JomiStatusNotice.SESSION_ENDED -> palette.semanticSuccess
+                JomiStatusNotice.SESSION_ENDED_OFFLINE -> palette.semanticWarning
+                JomiStatusNotice.PAIRING_EXPIRED -> palette.semanticDangerInk
+                else -> palette.inkPrimary
+            }
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
-                color = palette.surfaceSubtle,
-                border = BorderStroke(1.dp, palette.borderHairline),
+                color = noticeBg,
+                border = BorderStroke(1.dp, noticeBorder),
             ) {
                 Text(
                     text = notice,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = palette.inkPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                    color = noticeInk,
                     modifier = Modifier.padding(14.dp),
                 )
             }
@@ -240,6 +267,40 @@ private fun JomiPairSessionContent(
 ) {
     val palette = schemeBColors()
     val conversation = state.conversation
+    val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+    val stackControls = jomiStacksControlsFor(configuration.screenWidthDp, density.fontScale)
+    val scrollState = rememberScrollState()
+    val coroutineScope = rememberCoroutineScope()
+    var lastSeenQuestionSequence by rememberSaveable { mutableStateOf(0L) }
+    var hasUnseenNewQuestion by rememberSaveable { mutableStateOf(false) }
+
+    // A new question scrolls to the question top only while the user is already at the top.
+    // If the user scrolled down to read old content, keep their position and show "Back to latest".
+    LaunchedEffect(conversation.latestQuestionSequence, conversation.question) {
+        val sequence = conversation.latestQuestionSequence
+        if (sequence <= 0L || sequence == lastSeenQuestionSequence) return@LaunchedEffect
+        val isFirstQuestion = lastSeenQuestionSequence == 0L
+        lastSeenQuestionSequence = sequence
+        if (isFirstQuestion || shouldAutoScrollToNewQuestion(scrollState.value)) {
+            scrollState.scrollTo(0)
+            hasUnseenNewQuestion = false
+        } else {
+            hasUnseenNewQuestion = true
+        }
+    }
+    LaunchedEffect(scrollState.value) {
+        if (shouldAutoScrollToNewQuestion(scrollState.value)) {
+            hasUnseenNewQuestion = false
+        }
+    }
+
+    val questionTranslation = jomiQuestionTranslationDisplay(conversation)
+    val answerTranslation = jomiAnswerTranslationDisplay(conversation)
+    val answerUnavailable = jomiAnswerUnavailableReason(state)
+    val audioUnavailable = jomiAudioUnavailableReason(state)
+    val showJumpToLatest = shouldShowJumpToLatest(hasUnseenNewQuestion, scrollState.value)
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -295,65 +356,135 @@ private fun JomiPairSessionContent(
             )
         }
 
-        Column(
+        Box(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .fillMaxWidth(),
         ) {
-            if (conversation.notice.isNotBlank()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scrollState),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 JomiContentCard(
-                    label = stringResource(R.string.jomi_pair_notice_label),
-                    body = conversation.notice,
+                    label = stringResource(R.string.jomi_pair_question_label),
+                    body = if (conversation.question.isNotBlank()) {
+                        conversation.question
+                    } else {
+                        stringResource(R.string.jomi_pair_waiting_question)
+                    },
+                    placeholder = conversation.question.isBlank(),
+                    formatted = conversation.question.isNotBlank(),
                 )
-            }
-            if (conversation.preview.isNotBlank()) {
-                JomiContentCard(
-                    label = stringResource(R.string.jomi_pair_preview_label),
-                    body = conversation.preview,
-                )
-            }
-            JomiContentCard(
-                label = stringResource(R.string.jomi_pair_question_label),
-                body = if (conversation.question.isNotBlank()) {
-                    conversation.question
-                } else {
-                    stringResource(R.string.jomi_pair_waiting_question)
-                },
-                placeholder = conversation.question.isBlank(),
-            )
-            JomiContentCard(
-                label = stringResource(R.string.jomi_pair_question_translation_label),
-                body = conversation.questionTranslation.ifBlank {
-                    stringResource(R.string.jomi_pair_waiting_translation)
-                },
-                placeholder = conversation.questionTranslation.isBlank(),
-            )
-            JomiContentCard(
-                label = stringResource(R.string.jomi_pair_answer_label),
-                body = when {
+                val answerBody = when {
                     conversation.answer.isNotBlank() -> conversation.answer
                     conversation.isThinking -> stringResource(R.string.jomi_pair_thinking_answer)
                     else -> stringResource(R.string.jomi_pair_waiting_answer)
-                },
-                placeholder = conversation.answer.isBlank(),
-            )
-            JomiContentCard(
-                label = stringResource(R.string.jomi_pair_answer_translation_label),
-                body = conversation.answerTranslation.ifBlank {
-                    stringResource(R.string.jomi_pair_waiting_answer_translation)
-                },
-                placeholder = conversation.answerTranslation.isBlank(),
-            )
-            if (state.commandError != null) {
-                Text(
-                    text = stringResource(R.string.jomi_pair_command_failed),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.semanticDangerInk,
+                }
+                JomiContentCard(
+                    label = stringResource(R.string.jomi_pair_answer_label),
+                    body = answerBody,
+                    placeholder = conversation.answer.isBlank(),
+                    formatted = conversation.answer.isNotBlank(),
                 )
+                if (questionTranslation.visible) {
+                    JomiTranslationCard(
+                        label = stringResource(R.string.jomi_pair_question_translation_label),
+                        display = questionTranslation,
+                    )
+                }
+                if (answerTranslation.visible) {
+                    JomiTranslationCard(
+                        label = stringResource(R.string.jomi_pair_answer_translation_label),
+                        display = answerTranslation,
+                    )
+                }
+                if (conversation.notice.isNotBlank()) {
+                    JomiContentCard(
+                        label = stringResource(R.string.jomi_pair_notice_label),
+                        body = conversation.notice,
+                    )
+                }
+                if (conversation.preview.isNotBlank()) {
+                    JomiContentCard(
+                        label = stringResource(R.string.jomi_pair_preview_label),
+                        body = conversation.preview,
+                    )
+                }
+                Spacer(modifier = Modifier.height(2.dp))
             }
-            Spacer(modifier = Modifier.height(2.dp))
+            if (showJumpToLatest) {
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 8.dp)
+                        .heightIn(min = 44.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable(role = Role.Button) {
+                            hasUnseenNewQuestion = false
+                            coroutineScope.launch { scrollState.animateScrollTo(0) }
+                        },
+                    shape = RoundedCornerShape(999.dp),
+                    color = palette.accentIris,
+                    shadowElevation = 4.dp,
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.jomi_pair_jump_to_latest),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                        )
+                    }
+                }
+            }
+        }
+
+        val commandErrorText = when (state.commandError) {
+            JomiCommandError.NETWORK -> stringResource(R.string.jomi_pair_error_network)
+            JomiCommandError.HTTP -> stringResource(R.string.jomi_pair_error_http)
+            JomiCommandError.INVALID_RESPONSE -> stringResource(R.string.jomi_pair_error_invalid_response)
+            JomiCommandError.GENERIC -> stringResource(R.string.jomi_pair_command_failed)
+            null -> null
+        }
+        if (commandErrorText != null) {
+            Text(
+                text = commandErrorText,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.semanticDangerInk,
+            )
+        }
+        val unavailableReasonText = when (answerUnavailable) {
+            JomiRemoteUnavailableReason.CONNECTING -> stringResource(R.string.jomi_pair_status_connecting)
+            JomiRemoteUnavailableReason.RECONNECTING -> stringResource(R.string.jomi_pair_status_reconnecting)
+            JomiRemoteUnavailableReason.NOT_CONNECTED -> stringResource(R.string.jomi_pair_not_connected)
+            JomiRemoteUnavailableReason.SUBMITTING -> stringResource(R.string.jomi_pair_answer_submitting)
+            JomiRemoteUnavailableReason.GENERATING -> stringResource(R.string.jomi_pair_generating)
+            JomiRemoteUnavailableReason.COMMAND_IN_FLIGHT -> stringResource(R.string.jomi_pair_command_busy)
+            JomiRemoteUnavailableReason.NO_QUESTION -> stringResource(R.string.jomi_pair_waiting_question)
+            JomiRemoteUnavailableReason.SUBMITTED -> stringResource(R.string.jomi_pair_answer_submitted)
+            null -> null
+        }
+        if (unavailableReasonText != null) {
+            Text(
+                text = unavailableReasonText,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = when (answerUnavailable) {
+                    JomiRemoteUnavailableReason.CONNECTING,
+                    JomiRemoteUnavailableReason.RECONNECTING -> palette.semanticWarning
+                    JomiRemoteUnavailableReason.SUBMITTING,
+                    JomiRemoteUnavailableReason.GENERATING,
+                    JomiRemoteUnavailableReason.COMMAND_IN_FLIGHT -> palette.accentIris
+                    JomiRemoteUnavailableReason.SUBMITTED -> palette.semanticSuccess
+                    else -> palette.inkSecondary
+                },
+            )
         }
 
         val answerLabel = when {
@@ -381,7 +512,8 @@ private fun JomiPairSessionContent(
                 text = answerLabel,
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp),
                 fontWeight = FontWeight.Bold,
-                maxLines = 1,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -392,51 +524,88 @@ private fun JomiPairSessionContent(
             fontWeight = FontWeight.Bold,
             color = palette.inkMuted,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            val audioEnabled = state.connection == JomiConnectionState.CONNECTED && state.commandInFlight == null
-            JomiAudioOption(
-                label = stringResource(R.string.jomi_pair_audio_microphone),
-                selected = conversation.audioMode == "microphone",
-                enabled = audioEnabled,
-                onClick = { onSelectAudioMode("microphone") },
-                modifier = Modifier.weight(1f),
-            )
-            JomiAudioOption(
-                label = stringResource(R.string.jomi_pair_audio_system),
-                selected = conversation.audioMode == "system",
-                enabled = audioEnabled,
-                onClick = { onSelectAudioMode("system") },
-                modifier = Modifier.weight(1f),
-            )
-            JomiAudioOption(
-                label = stringResource(R.string.jomi_pair_audio_mute),
-                selected = conversation.audioMode == "mute",
-                enabled = audioEnabled,
-                onClick = { onSelectAudioMode("mute") },
-                modifier = Modifier.weight(1f),
-            )
+        val audioEnabled = audioUnavailable == null
+        val audioOptions = listOf(
+            "microphone" to stringResource(R.string.jomi_pair_audio_microphone),
+            "system" to stringResource(R.string.jomi_pair_audio_system),
+            "mute" to stringResource(R.string.jomi_pair_audio_mute),
+        )
+        if (stackControls) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                audioOptions.forEach { (mode, label) ->
+                    JomiAudioOption(
+                        label = label,
+                        selected = conversation.audioMode == mode,
+                        enabled = audioEnabled,
+                        onClick = { onSelectAudioMode(mode) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                audioOptions.forEach { (mode, label) ->
+                    JomiAudioOption(
+                        label = label,
+                        selected = conversation.audioMode == mode,
+                        enabled = audioEnabled,
+                        onClick = { onSelectAudioMode(mode) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SchemeBSecondaryButton(
-                text = stringResource(R.string.jomi_pair_disconnect),
-                onClick = onDisconnect,
-                modifier = Modifier.weight(1f),
-            )
-            SchemeBDangerButton(
-                text = stringResource(R.string.jomi_pair_confirm_end),
-                onClick = onRequestEnd,
-                enabled = state.commandInFlight != JomiPairController.COMMAND_SESSION_EXIT,
-                modifier = Modifier.weight(1f),
-            )
+        val endInFlight = state.commandInFlight == JomiPairController.COMMAND_SESSION_EXIT
+        if (stackControls) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SchemeBSecondaryButton(
+                    text = stringResource(R.string.jomi_pair_disconnect),
+                    onClick = onDisconnect,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                SchemeBDangerButton(
+                    text = stringResource(R.string.jomi_pair_end_session),
+                    onClick = onRequestEnd,
+                    enabled = !endInFlight,
+                    filled = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SchemeBSecondaryButton(
+                    text = stringResource(R.string.jomi_pair_disconnect),
+                    onClick = onDisconnect,
+                    modifier = Modifier.weight(1f),
+                )
+                SchemeBDangerButton(
+                    text = stringResource(R.string.jomi_pair_end_session),
+                    onClick = onRequestEnd,
+                    enabled = !endInFlight,
+                    filled = true,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
+        Text(
+            text = stringResource(R.string.jomi_pair_action_distinction),
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.inkMuted,
+        )
         Spacer(modifier = Modifier.height(2.dp))
     }
 }
@@ -445,11 +614,16 @@ private fun JomiPairSessionContent(
 private fun JomiContentCard(
     label: String,
     body: String,
+    modifier: Modifier = Modifier,
     placeholder: Boolean = false,
+    formatted: Boolean = false,
+    stateLabel: String? = null,
+    stateTone: SchemeBStatusTone = SchemeBStatusTone.IRIS,
+    bodyColor: Color? = null,
 ) {
     val palette = schemeBColors()
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = palette.surfaceCard,
         border = BorderStroke(1.dp, palette.borderHairline),
@@ -458,18 +632,77 @@ private fun JomiContentCard(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = palette.accentIris,
-            )
-            Text(
-                text = body,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (placeholder) palette.inkMuted else palette.inkPrimary,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.accentIris,
+                    modifier = Modifier.weight(1f),
+                )
+                if (stateLabel != null) {
+                    SchemeBStatusPill(label = stateLabel, tone = stateTone)
+                }
+            }
+            if (formatted && !placeholder) {
+                SchemeBFormattedAnswer(text = body)
+            } else {
+                Text(
+                    text = body,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = bodyColor ?: if (placeholder) palette.inkMuted else palette.inkPrimary,
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun JomiTranslationCard(
+    label: String,
+    display: JomiTranslationDisplay,
+    modifier: Modifier = Modifier,
+) {
+    val palette = schemeBColors()
+    when (display.status) {
+        JomiTranslationStatus.READY -> JomiContentCard(
+            label = label,
+            body = display.text,
+            formatted = true,
+            modifier = modifier,
+        )
+        JomiTranslationStatus.LOADING -> JomiContentCard(
+            label = label,
+            body = stringResource(R.string.jomi_pair_translation_loading_hint),
+            placeholder = true,
+            stateLabel = stringResource(R.string.jomi_pair_translation_loading),
+            stateTone = SchemeBStatusTone.IRIS,
+            bodyColor = palette.inkSecondary,
+            modifier = modifier,
+        )
+        JomiTranslationStatus.FAILED -> JomiContentCard(
+            label = label,
+            body = stringResource(R.string.jomi_pair_translation_failed_hint),
+            placeholder = true,
+            stateLabel = stringResource(R.string.jomi_pair_translation_failed),
+            stateTone = SchemeBStatusTone.DANGER,
+            bodyColor = palette.semanticDangerInk,
+            modifier = modifier,
+        )
+        JomiTranslationStatus.DISABLED -> JomiContentCard(
+            label = label,
+            body = stringResource(R.string.jomi_pair_translation_disabled_hint),
+            placeholder = true,
+            stateLabel = stringResource(R.string.jomi_pair_translation_disabled),
+            stateTone = SchemeBStatusTone.MUTED_DASHED,
+            bodyColor = palette.inkMuted,
+            modifier = modifier,
+        )
+        JomiTranslationStatus.NONE -> Unit
     }
 }
 
@@ -517,8 +750,9 @@ private fun JomiAudioOption(
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                 color = foreground,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
         }
     }

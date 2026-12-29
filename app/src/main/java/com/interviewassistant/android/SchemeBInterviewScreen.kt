@@ -233,6 +233,7 @@ internal fun InterviewScreen(
 
     var page by rememberSaveable { mutableStateOf("prepare") }
     var prepareSubPage by rememberSaveable { mutableStateOf<String?>(null) }
+    var prepToolsExpanded by rememberSaveable { mutableStateOf(false) }
     var selectedHistorySessionId by rememberSaveable { mutableStateOf<String?>(null) }
     var showHistorySettings by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(page) {
@@ -660,7 +661,50 @@ internal fun InterviewScreen(
                             }
                         }
 
-                        // 2. Three configuration chips (direct access to detail subpages)
+                        // 2. Primary actions first: local Start interview vs dual-phone Connect to computer
+                        SchemeBPrepPrimaryAction(
+                            title = stringResource(
+                                when {
+                                    session.autoAssist -> R.string.action_view_live_assist
+                                    assistStarting -> R.string.action_starting_assist
+                                    else -> R.string.prep_primary_start_title
+                                },
+                            ),
+                            subtitle = stringResource(R.string.prep_primary_start_subtitle),
+                            badge = stringResource(R.string.prep_primary_start_badge),
+                            icon = { tint -> SchemeBPlayIcon(tint = tint, size = 18.dp) },
+                            containerColor = if (assistStarting) palette.ctaGraphite.copy(alpha = 0.65f) else palette.ctaGraphite,
+                            contentColor = palette.onCta,
+                            subtitleColor = palette.onCta.copy(alpha = 0.82f),
+                            badgeColor = Color.White.copy(alpha = 0.18f),
+                            badgeContentColor = Color.White,
+                            borderColor = palette.ctaGraphite,
+                            enabled = !assistStarting,
+                            onClick = { if (session.autoAssist) page = "live" else beginAssist() },
+                        )
+                        SchemeBPrepPrimaryAction(
+                            title = stringResource(R.string.jomi_pair_entry_title),
+                            subtitle = stringResource(R.string.jomi_pair_entry_subtitle),
+                            badge = stringResource(R.string.prep_primary_connect_badge),
+                            icon = { tint -> SchemeBComputerIcon(tint = tint, size = 18.dp) },
+                            containerColor = palette.accentIrisSoft,
+                            contentColor = palette.accentIris,
+                            subtitleColor = palette.inkSecondary,
+                            badgeColor = palette.accentIris,
+                            badgeContentColor = Color.White,
+                            borderColor = palette.accentIrisBorder,
+                            enabled = true,
+                            onClick = openJomiPair,
+                        )
+                        if (!readyForAssist) {
+                            Text(
+                                text = stringResource(R.string.prep_primary_setup_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.inkSecondary,
+                            )
+                        }
+
+                        // 3. Three configuration chips (direct access to detail subpages)
                         Text(
                             text = stringResource(R.string.prep_config_section_title),
                             style = MaterialTheme.typography.labelMedium,
@@ -694,75 +738,82 @@ internal fun InterviewScreen(
                             )
                         }
 
-                        // 3. 2x2 colorful tool grid
-                        Text(
-                            text = stringResource(R.string.prep_tools_section_title),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.inkMuted,
-                        )
+                        // 4. Offline preview stays one tap away without duplicating the start CTA
                         Row(
                             modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            SchemeBPrepToolTile(
-                                title = stringResource(R.string.mock_interview_title),
-                                subtitle = stringResource(R.string.prep_tool_mock_subtitle),
-                                iconBg = palette.accentIrisSoft,
-                                iconTint = palette.accentIris,
-                                icon = { tint -> SchemeBMicIcon(tint = tint, size = 17.dp) },
-                                onClick = openMockInterview,
+                            Text(
+                                text = stringResource(R.string.prep_preview_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.inkMuted,
                                 modifier = Modifier.weight(1f),
                             )
-                            val purple = livePaper.purple
-                            val purpleSoft = livePaper.purpleSoft
-                            SchemeBPrepToolTile(
-                                title = stringResource(R.string.screenshot_qa_entry_title),
-                                subtitle = stringResource(R.string.prep_tool_screenshot_subtitle),
-                                iconBg = purpleSoft,
-                                iconTint = purple,
-                                icon = { tint -> SchemeBImageIcon(tint = tint, size = 17.dp) },
-                                onClick = openScreenshotQa,
-                                modifier = Modifier.weight(1f),
+                            SchemeBSecondaryButton(
+                                text = stringResource(R.string.prep_dock_trial),
+                                onClick = {
+                                    interview.preview()
+                                    page = "live"
+                                },
                             )
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+
+                        // 5. Secondary tools collapse by default but keep every entry intact
+                        SchemeBCollapsibleCard(
+                            title = stringResource(R.string.prep_tools_section_title),
+                            subtitle = stringResource(R.string.prep_tools_section_subtitle),
+                            expanded = prepToolsExpanded,
+                            onToggle = { prepToolsExpanded = !prepToolsExpanded },
                         ) {
-                            SchemeBPrepToolTile(
-                                title = stringResource(R.string.job_analysis_entry_title),
-                                subtitle = stringResource(R.string.prep_tool_job_subtitle),
-                                iconBg = livePaper.successSoft,
-                                iconTint = palette.semanticSuccess,
-                                icon = { tint -> SchemeBDocumentIcon(tint = tint, size = 17.dp) },
-                                onClick = openJobAnalysis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            SchemeBPrepToolTile(
-                                title = stringResource(R.string.study_book_entry_title),
-                                subtitle = stringResource(R.string.prep_tool_study_subtitle),
-                                iconBg = palette.semanticDangerBg,
-                                iconTint = palette.semanticDanger,
-                                icon = { tint -> SchemeBBookmarkIcon(tint = tint, size = 17.dp) },
-                                onClick = openStudyBook,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            SchemeBPrepToolTile(
-                                title = stringResource(R.string.jomi_pair_entry_title),
-                                subtitle = stringResource(R.string.jomi_pair_entry_subtitle),
-                                iconBg = palette.accentIrisSoftAlt,
-                                iconTint = palette.accentIris,
-                                icon = { tint -> SchemeBComputerIcon(tint = tint, size = 17.dp) },
-                                onClick = openJomiPair,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Spacer(modifier = Modifier.weight(1f))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                SchemeBPrepToolTile(
+                                    title = stringResource(R.string.mock_interview_title),
+                                    subtitle = stringResource(R.string.prep_tool_mock_subtitle),
+                                    iconBg = palette.accentIrisSoft,
+                                    iconTint = palette.accentIris,
+                                    icon = { tint -> SchemeBMicIcon(tint = tint, size = 17.dp) },
+                                    onClick = openMockInterview,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                val purple = livePaper.purple
+                                val purpleSoft = livePaper.purpleSoft
+                                SchemeBPrepToolTile(
+                                    title = stringResource(R.string.screenshot_qa_entry_title),
+                                    subtitle = stringResource(R.string.prep_tool_screenshot_subtitle),
+                                    iconBg = purpleSoft,
+                                    iconTint = purple,
+                                    icon = { tint -> SchemeBImageIcon(tint = tint, size = 17.dp) },
+                                    onClick = openScreenshotQa,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                SchemeBPrepToolTile(
+                                    title = stringResource(R.string.job_analysis_entry_title),
+                                    subtitle = stringResource(R.string.prep_tool_job_subtitle),
+                                    iconBg = livePaper.successSoft,
+                                    iconTint = palette.semanticSuccess,
+                                    icon = { tint -> SchemeBDocumentIcon(tint = tint, size = 17.dp) },
+                                    onClick = openJobAnalysis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                SchemeBPrepToolTile(
+                                    title = stringResource(R.string.study_book_entry_title),
+                                    subtitle = stringResource(R.string.prep_tool_study_subtitle),
+                                    iconBg = palette.semanticDangerBg,
+                                    iconTint = palette.semanticDanger,
+                                    icon = { tint -> SchemeBBookmarkIcon(tint = tint, size = 17.dp) },
+                                    onClick = openStudyBook,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
                         }
 
                         if (assistStartError.isNotBlank()) {
@@ -777,81 +828,6 @@ internal fun InterviewScreen(
                             NoticeSurface(runtimeMessage(session.notice))
                         }
                         Spacer(modifier = Modifier.height(4.dp))
-                    }
-
-                    // 4. Fixed bottom floating single-hand island (54dp)
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp, bottom = 4.dp)
-                            .height(54.dp),
-                        shape = RoundedCornerShape(27.dp),
-                        color = palette.surfaceCard,
-                        border = BorderStroke(1.dp, palette.borderHairline.copy(alpha = 0.6f)),
-                        shadowElevation = 10.dp,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .clip(RoundedCornerShape(22.dp))
-                                    .background(
-                                        if (assistStarting) palette.accentIris.copy(alpha = 0.65f)
-                                        else palette.accentIris,
-                                    )
-                                    .clickable(enabled = !assistStarting) {
-                                        if (session.autoAssist) page = "live" else beginAssist()
-                                    }
-                                    .semantics { role = Role.Button },
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center,
-                            ) {
-                                SchemeBPlayIcon(tint = Color.White, size = 15.dp)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(
-                                        when {
-                                            session.autoAssist -> R.string.action_view_live_assist
-                                            assistStarting -> R.string.action_starting_assist
-                                            else -> R.string.action_start_assist
-                                        },
-                                    ),
-                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .height(44.dp)
-                                    .clip(RoundedCornerShape(22.dp))
-                                    .background(palette.surfaceSubtle)
-                                    .clickable {
-                                        interview.preview()
-                                        page = "live"
-                                    }
-                                    .padding(horizontal = 14.dp)
-                                    .semantics { role = Role.Button },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.prep_dock_trial),
-                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.inkSecondary,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
                     }
                 }
             }
@@ -924,6 +900,85 @@ internal fun InterviewScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SchemeBPrepPrimaryAction(
+    title: String,
+    subtitle: String,
+    badge: String,
+    icon: @Composable (Color) -> Unit,
+    containerColor: Color,
+    contentColor: Color,
+    subtitleColor: Color,
+    badgeColor: Color,
+    badgeContentColor: Color,
+    borderColor: Color,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(18.dp)
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 76.dp)
+            .clip(shape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        shape = shape,
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(contentColor.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                icon(contentColor)
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = contentColor,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = badgeColor,
+                    ) {
+                        Text(
+                            text = badge,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = badgeContentColor,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = subtitleColor,
+                )
             }
         }
     }

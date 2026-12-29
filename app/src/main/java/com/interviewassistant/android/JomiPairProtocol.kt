@@ -150,6 +150,25 @@ internal fun isValidJomiPairing(pairing: JomiPairing): Boolean =
 
 internal fun isAllowedJomiCommand(command: String): Boolean = command in JOMI_ALLOWED_COMMANDS
 
+internal enum class JomiTranslationStatus {
+    NONE,
+    LOADING,
+    READY,
+    FAILED,
+    DISABLED,
+}
+
+private fun parseJomiTranslationStatus(raw: String?): JomiTranslationStatus? =
+    when (raw?.trim()?.lowercase()) {
+        null, "" -> null
+        "none", "idle" -> JomiTranslationStatus.NONE
+        "loading", "pending", "translating" -> JomiTranslationStatus.LOADING
+        "ready", "done" -> JomiTranslationStatus.READY
+        "failed", "error" -> JomiTranslationStatus.FAILED
+        "disabled", "closed", "off" -> JomiTranslationStatus.DISABLED
+        else -> null
+    }
+
 internal data class JomiPacket(
     val sequence: Long,
     val kind: String,
@@ -158,10 +177,17 @@ internal data class JomiPacket(
     val questionTranslation: String = "",
     val isThinking: Boolean? = null,
     val audioMode: String? = null,
+    val questionTranslationState: String? = null,
+    val answerTranslationState: String? = null,
+    val translationState: String? = null,
+    val translationEnabled: Boolean? = null,
 ) {
     override fun toString(): String =
         "JomiPacket(sequence=$sequence, kind=$kind, text=[REDACTED], question=[REDACTED], " +
-            "questionTranslation=[REDACTED], isThinking=$isThinking, audioMode=$audioMode)"
+            "questionTranslation=[REDACTED], isThinking=$isThinking, audioMode=$audioMode, " +
+            "questionTranslationState=$questionTranslationState, " +
+            "answerTranslationState=$answerTranslationState, translationState=$translationState, " +
+            "translationEnabled=$translationEnabled)"
 }
 
 internal data class JomiStateSnapshot(
@@ -194,6 +220,10 @@ internal fun parseJomiStateSnapshot(body: String): JomiStateSnapshot? {
                 questionTranslation = readOptionalString(obj, "questionTranslation"),
                 isThinking = isThinking,
                 audioMode = audioMode.takeIf { it.isNotEmpty() },
+                questionTranslationState = readOptionalString(obj, "questionTranslationState").takeIf { it.isNotEmpty() },
+                answerTranslationState = readOptionalString(obj, "answerTranslationState").takeIf { it.isNotEmpty() },
+                translationState = readOptionalString(obj, "translationState").takeIf { it.isNotEmpty() },
+                translationEnabled = readOptionalBoolean(obj, "translationEnabled"),
             )
         }
         val hostBoardOpen = readOptionalBoolean(root, "hostBoardOpen") ?: false
@@ -220,8 +250,10 @@ internal data class JomiConversationState(
     val preview: String = "",
     val question: String = "",
     val questionTranslation: String = "",
+    val questionTranslationStatus: JomiTranslationStatus = JomiTranslationStatus.NONE,
     val answer: String = "",
     val answerTranslation: String = "",
+    val answerTranslationStatus: JomiTranslationStatus = JomiTranslationStatus.NONE,
     val audioMode: String = "",
     val isThinking: Boolean = false,
     val notice: String = "",
@@ -230,9 +262,25 @@ internal data class JomiConversationState(
 ) {
     override fun toString(): String =
         "JomiConversationState(hostBoardOpen=$hostBoardOpen, preview=[REDACTED], question=[REDACTED], " +
-            "questionTranslation=[REDACTED], answer=[REDACTED], answerTranslation=[REDACTED], " +
+            "questionTranslation=[REDACTED], questionTranslationStatus=$questionTranslationStatus, " +
+            "answer=[REDACTED], answerTranslation=[REDACTED], answerTranslationStatus=$answerTranslationStatus, " +
             "audioMode=$audioMode, isThinking=$isThinking, notice=[REDACTED], " +
             "lastSequence=$lastSequence, latestQuestionSequence=$latestQuestionSequence)"
+}
+
+private fun resolveJomiTranslationStatus(
+    explicit: String?,
+    text: String,
+    translationEnabled: Boolean?,
+    defaultWhenEnabled: JomiTranslationStatus = JomiTranslationStatus.LOADING,
+): JomiTranslationStatus {
+    if (text.isNotBlank()) return JomiTranslationStatus.READY
+    parseJomiTranslationStatus(explicit)?.let { return it }
+    return when (translationEnabled) {
+        false -> JomiTranslationStatus.DISABLED
+        true -> defaultWhenEnabled
+        null -> JomiTranslationStatus.NONE
+    }
 }
 
 /**
@@ -252,25 +300,150 @@ internal fun reduceJomiConversation(
         next = when (packet.kind) {
             "question" -> {
                 val question = packet.text.ifBlank { packet.question }
+                val questionTranslationStatus = resolveJomiTranslationStatus(
+                    explicit = packet.questionTranslationState ?: packet.translationState,
+                    text = packet.questionTranslation,
+                    translationEnabled = packet.translationEnabled,
+                )
                 next.copy(
                     question = question,
                     questionTranslation = packet.questionTranslation,
+                    questionTranslationStatus = if (question.isBlank()) {
+                        JomiTranslationStatus.NONE
+                    } else {
+                        questionTranslationStatus
+                    },
                     answer = "",
                     answerTranslation = "",
+                    answerTranslationStatus = JomiTranslationStatus.NONE,
                     latestQuestionSequence = packet.sequence,
                 )
             }
-            "answer" -> next.copy(answer = packet.text)
-            "translation" -> next.copy(
-                questionTranslation = packet.questionTranslation.ifBlank { packet.text },
-            )
-            "answerTranslation" -> next.copy(answerTranslation = packet.text)
+            "answer" -> {
+                val answer = packet.text
+                val answerTranslationStatus = resolveJomiTranslationStatus(
+                    explicit = packet.answerTranslationState ?: packet.translationState,
+                    text = next.answerTranslation,
+                    translationEnabled = packet.translationEnabled,
+                    defaultWhenEnabled = JomiTranslationStatus.LOADING,
+                )
+                next.copy(
+                    answer = answer,
+                    answerTranslationStatus = if (answer.isBlank()) {
+                        JomiTranslationStatus.NONE
+                    } else {
+                        answerTranslationStatus
+                    },
+                )
+            }
+            "translation" -> {
+                val text = packet.questionTranslation.ifBlank { packet.text }
+                val status = resolveJomiTranslationStatus(
+                    explicit = packet.questionTranslationState ?: packet.translationState,
+                    text = text,
+                    translationEnabled = packet.translationEnabled,
+                    defaultWhenEnabled = JomiTranslationStatus.LOADING,
+                )
+                next.copy(
+                    questionTranslation = text,
+                    questionTranslationStatus = if (next.question.isBlank() && text.isBlank()) {
+                        JomiTranslationStatus.NONE
+                    } else {
+                        status
+                    },
+                )
+            }
+            "answerTranslation" -> {
+                val text = packet.text
+                val status = resolveJomiTranslationStatus(
+                    explicit = packet.answerTranslationState ?: packet.translationState,
+                    text = text,
+                    translationEnabled = packet.translationEnabled,
+                    defaultWhenEnabled = JomiTranslationStatus.LOADING,
+                )
+                next.copy(
+                    answerTranslation = text,
+                    answerTranslationStatus = if (next.answer.isBlank() && text.isBlank()) {
+                        JomiTranslationStatus.NONE
+                    } else {
+                        status
+                    },
+                )
+            }
             "preview" -> next.copy(
                 preview = packet.text,
                 latestQuestionSequence = packet.sequence,
             )
             "notice" -> next.copy(notice = packet.text)
-            "state" -> next
+            "state" -> {
+                var updated = next
+                val questionExplicit = packet.questionTranslationState ?: packet.translationState
+                if (questionExplicit != null) {
+                    parseJomiTranslationStatus(questionExplicit)?.let { status ->
+                        updated = updated.copy(
+                            questionTranslationStatus = if (updated.questionTranslation.isNotBlank()) {
+                                JomiTranslationStatus.READY
+                            } else if (updated.question.isBlank()) {
+                                JomiTranslationStatus.NONE
+                            } else {
+                                status
+                            },
+                        )
+                    }
+                }
+                val answerExplicit = packet.answerTranslationState ?: packet.translationState
+                if (answerExplicit != null) {
+                    parseJomiTranslationStatus(answerExplicit)?.let { status ->
+                        updated = updated.copy(
+                            answerTranslationStatus = if (updated.answerTranslation.isNotBlank()) {
+                                JomiTranslationStatus.READY
+                            } else if (updated.answer.isBlank()) {
+                                JomiTranslationStatus.NONE
+                            } else {
+                                status
+                            },
+                        )
+                    }
+                }
+                if (packet.translationEnabled == false) {
+                    updated = updated.copy(
+                        questionTranslationStatus = if (updated.questionTranslation.isNotBlank()) {
+                            JomiTranslationStatus.READY
+                        } else if (updated.question.isBlank()) {
+                            JomiTranslationStatus.NONE
+                        } else {
+                            JomiTranslationStatus.DISABLED
+                        },
+                        answerTranslationStatus = if (updated.answerTranslation.isNotBlank()) {
+                            JomiTranslationStatus.READY
+                        } else if (updated.answer.isBlank()) {
+                            JomiTranslationStatus.NONE
+                        } else {
+                            JomiTranslationStatus.DISABLED
+                        },
+                    )
+                } else if (packet.translationEnabled == true) {
+                    if (updated.questionTranslationStatus == JomiTranslationStatus.DISABLED) {
+                        updated = updated.copy(
+                            questionTranslationStatus = if (updated.question.isBlank()) {
+                                JomiTranslationStatus.NONE
+                            } else {
+                                JomiTranslationStatus.LOADING
+                            },
+                        )
+                    }
+                    if (updated.answerTranslationStatus == JomiTranslationStatus.DISABLED) {
+                        updated = updated.copy(
+                            answerTranslationStatus = if (updated.answer.isBlank()) {
+                                JomiTranslationStatus.NONE
+                            } else {
+                                JomiTranslationStatus.LOADING
+                            },
+                        )
+                    }
+                }
+                updated
+            }
             else -> next
         }
         state = next
