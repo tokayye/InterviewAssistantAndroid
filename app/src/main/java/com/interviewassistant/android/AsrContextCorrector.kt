@@ -37,7 +37,7 @@ internal data class AsrCorrectionResult(
  * - Strictly gates homophones and ambiguous Chinese/English confusions by technical cues and context.
  */
 internal object AsrContextCorrector {
-    private val sentenceDelimiters = charArrayOf('。', '.', '!', '?', '！', '？', ';', '；', '\n')
+    private val sentenceDelimiters = charArrayOf('。', '.', '!', '?', '！', '？', ';', '；', '\n', '\r')
 
     private val sentenceTechnicalCue = Regex(
         "(?i)(?<![A-Za-z0-9_])(" +
@@ -95,8 +95,8 @@ internal object AsrContextCorrector {
      */
     private val springGatewayCue = Regex(
         "(?i)(?<![A-Za-z0-9_])(" +
-            "gateway|gateways|spring|spring\\s+cloud|spring\\s+boot|microservices?|nginx|zuul|routing|route|proxy|" +
-            "load\\s+balanc\\w*|backend|architecture|framework|design|discuss|explain|difference|compare|interview|works?|vs|" +
+            "gateway|gateways|spring\\s+cloud|spring\\s+boot|spring\\s+security|microservices?|nginx|zuul|routing|route|proxy|" +
+            "load\\s+balanc\\w*|backend|architecture|framework|auth|authentication|authorization|" +
             "网关|微服务|路由|转发|代理|负载均衡|架构|框架|后端|服务|接口|认证|鉴权|授权|结合|接入|集成|对接|" +
             "怎么|如何|什么|为什么|区别|原理|面试|聊一聊|聊聊|讲一讲|讲讲|说说|介绍" +
             ")(?![A-Za-z0-9_])",
@@ -105,14 +105,16 @@ internal object AsrContextCorrector {
     private val springGetawayNegativeCue = Regex(
         "(?i)(?<![A-Za-z0-9_])(?:" +
             "vacation|vacations|trip|trips|beach|beaches|hotel|hotels|holiday|holidays|weekend|weekends|" +
-            "travel|travels|traveling|travelling|planned|plan|plans" +
-            ")(?![A-Za-z0-9_])|旅游|度假|春游|周末|假期|酒店|旅行|行程|出游|景点",
+            "travel|travels|traveling|travelling|planned|plan|plans|" +
+            "package|packages|deal|deals|offer|offers|resort|resorts|spa|spas|itinerary|itineraries|booking|bookings|sale|sales" +
+            ")(?![A-Za-z0-9_])|旅游|度假|春游|周末|假期|酒店|旅行|行程|出游|景点|套餐|特惠",
     )
 
     /**
      * AI-170 hotword polish: "OAuth 2.0" is occasionally transcribed as "Also Too" in mixed
      * zh/en integration questions. Strictly same-sentence gated on integration/auth/framework
-     * cues so ordinary English such as "He is also too busy" / "It is also too slow" is untouched.
+     * cues, with a per-match local guard so ordinary English such as "is also too busy/slow/
+     * confusing" is skipped without vetoing another genuine "Also Too" in the same sentence.
      */
     private val alsoTooCue = Regex(
         "(?i)(?<![A-Za-z0-9_])(" +
@@ -123,12 +125,24 @@ internal object AsrContextCorrector {
             ")(?![A-Za-z0-9_])",
     )
 
-    private val alsoTooOrdinaryEnglishNegativeCue = Regex(
-        "(?i)(?<![A-Za-z0-9_])also[ \\t]+too[ \\t]+(?:" +
-            "busy|slow|fast|hard|easy|much|many|late|early|small|big|large|long|short|" +
-            "expensive|cheap|old|new|young|hot|cold|heavy|light|weak|strong|low|high|" +
-            "noisy|quiet|complex|complicated|simple|difficult|far|close|often|rarely" +
-            ")(?![A-Za-z0-9_])",
+    /** Copula/auxiliary/adverb immediately before a single "also too" match (e.g. "is also too ..."). */
+    private val alsoTooCopulaOrAdverbBefore = Regex(
+        "(?i)(?<![A-Za-z0-9_])(?:" +
+            "is|was|are|were|be|been|being|am|seems?|feels?|becomes?|gets?|looks?|sounds?|" +
+            "has|have|had|do|does|did|can|could|will|would|should|may|might|must|" +
+            "very|really|quite|so|still|just|always|never" +
+            ")[ \\t]*$",
+    )
+
+    private val alsoTooFollowingWord = Regex("^[ \\t]+([A-Za-z][A-Za-z'-]*)(?![A-Za-z0-9_])")
+
+    private val alsoTooFollowingFunctionWord = setOf(
+        "with", "in", "on", "for", "to", "of", "by", "from", "into", "onto", "via", "using", "use",
+        "and", "or", "as", "at", "when", "if", "while", "that", "which", "who", "what", "how", "why", "where",
+        "the", "a", "an", "this", "these", "those", "is", "are", "was", "were", "be", "been", "being",
+        "can", "could", "will", "would", "should", "may", "might", "must", "do", "does", "did",
+        "has", "have", "had", "not", "no", "yes", "then", "than", "but", "also", "too", "very",
+        "really", "just", "still", "always", "never", "again", "here", "there", "now", "please",
     )
 
     private val pointerContextNegativeCue = Regex(
@@ -180,6 +194,7 @@ internal object AsrContextCorrector {
         val negativeSentenceCue: Regex? = null,
         val allowWithoutContextIfTechCueInSentence: Boolean = false,
         val skipEnglishDeterminerGuard: Boolean = false,
+        val skipOrdinaryEnglishAlsoToo: Boolean = false,
     )
 
     private val mixedRules: List<MixedRule> = listOf(
@@ -501,8 +516,8 @@ internal object AsrContextCorrector {
             domainHintPattern = alsoTooCue,
             reason = AsrCorrectionReason.CONTEXT_DISAMBIGUATION,
             requireSameSentenceCue = alsoTooCue,
-            negativeSentenceCue = alsoTooOrdinaryEnglishNegativeCue,
             skipEnglishDeterminerGuard = true,
+            skipOrdinaryEnglishAlsoToo = true,
         ),
         MixedRule(
             pattern = boundaryRegex("rest[ -]+full?"),
@@ -855,6 +870,10 @@ internal object AsrContextCorrector {
                 continue
             }
 
+            if (rule.skipOrdinaryEnglishAlsoToo && isOrdinaryEnglishAlsoToo(text, start, end)) {
+                continue
+            }
+
             // Guard English-only prose preceded by ordinary determiners (e.g. "a post circle", "the sequel")
             if (!rule.skipEnglishDeterminerGuard && hasDeterminerBeforeInPureEnglish(sentence, localStart)) {
                 continue
@@ -983,6 +1002,16 @@ internal object AsrContextCorrector {
             )
         }
         return rules
+    }
+
+    private fun isOrdinaryEnglishAlsoToo(text: String, start: Int, end: Int): Boolean {
+        val before = text.substring(0, start)
+        if (alsoTooCopulaOrAdverbBefore.containsMatchIn(before)) return true
+        val after = text.substring(end)
+        val nextWord = alsoTooFollowingWord.find(after)?.groupValues?.get(1) ?: return false
+        if (nextWord.lowercase(Locale.US) in alsoTooFollowingFunctionWord) return false
+        if (alsoTooCue.containsMatchIn(nextWord)) return false
+        return true
     }
 
     private fun findSentenceBounds(text: String, start: Int, end: Int): Pair<Int, Int> {

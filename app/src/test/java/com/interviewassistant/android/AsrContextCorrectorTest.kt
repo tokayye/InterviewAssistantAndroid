@@ -254,6 +254,8 @@ class AsrContextCorrectorTest {
             "How does Spring Getaway route requests in Spring Cloud?" to "How does Spring Gateway route requests in Spring Cloud?",
             "How to integrate Also Too with Spring?" to "How to integrate OAuth 2.0 with Spring?",
             "请说明 Also Too 鉴权流程" to "请说明 OAuth 2.0 鉴权流程",
+            "The login form is also too slow, so integrate Also Too with Spring." to
+                "The login form is also too slow, so integrate OAuth 2.0 with Spring.",
         )
         positives.forEach { (raw, expected) ->
             val result = AsrContextCorrector.correct(
@@ -287,17 +289,22 @@ class AsrContextCorrectorTest {
         }
 
         val negatives = listOf(
-            // Travel/holiday prose must never rewrite Spring Getaway.
+            // Travel/holiday/package prose must never rewrite Spring Getaway.
             "We planned a spring getaway to the beach",
             "Our weekend trip was a relaxing spring getaway near the hotel",
             "聊一聊 Spring Getaway 旅游度假行程",
+            "Can you explain what comes with our spring getaway package?",
+            "This spring getaway deal and spa offer looks great",
             // Ordinary English "also too <adjective>" must never rewrite.
             "He is also too busy to attend",
             "It is also too slow",
             "Spring is also too slow",
-            // Line breaks inside either phrase must never be matched or borrow next-line cues.
+            "The login form is also too confusing for new users.",
+            // Line breaks (LF and standalone CR) inside/after either phrase must never match or borrow next-line cues.
             "Spring\nGetaway 怎么和 Also\nToo 结合",
             "聊一聊 Spring\nGetaway",
+            "Also Too\rHow do we integrate Spring?",
+            "Spring Getaway\rHow do we route requests in Spring Cloud?",
             // Isolated English prose without a technical cue stays untouched.
             "We had a spring getaway last month",
             "He is also too busy to attend",
