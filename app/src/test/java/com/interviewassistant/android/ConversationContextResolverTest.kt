@@ -142,7 +142,9 @@ class ConversationContextResolverTest {
             assertTrue(resolved.promptContext.contains(root.originalQuestion))
         }
         assertEquals(7, sim.history.size)
-        assertTrue(sim.tracker.current("s1")!!.sourceTurnIds.size <= 16)
+        val tracked = sim.tracker.current("s1")!!
+        assertEquals(7, tracked.sourceTurnIds.size)
+        assertTrue(tracked.sourceTurnIds.containsAll((0 until 7).map { "turn-$it" }))
     }
 
     // ---------- 03. “为什么”关联上一轮具体方案 ----------
@@ -1380,6 +1382,148 @@ class ConversationContextResolverTest {
         assertEquals(parentA, fresh.topicRoot)
         assertFalse(fresh.confirmedConstraints.any { it.contains("CMS") })
         assertFalse(fresh.promptContext.contains("CMS"))
+    }
+
+    // ---------- 34. Same-topic >=18 turns keeps all summary provenance; revoking turn 2 drops it ----------
+    @Test
+    fun scenario34_eighteenTurnTopicKeepsEarlyNonRootSourceAndRevocationDropsSummary() = runBlocking {
+        val controller = LocalKnowledgeController(
+            storage = InMemoryKnowledgeStorage(),
+            remoteImporter = KnowledgeRemoteImporter(
+                object : KnowledgeHttpClient {
+                    override suspend fun get(url: String, maxBytes: Int, accept: String?): KnowledgeHttpResult =
+                        error("unexpected network call: $url")
+                },
+            ),
+            semanticEncoder = HashedKnowledgeSemanticEncoder(),
+            now = { 1_700_000_000_000L },
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+        val lib = controller.createLibrary("AI-170 18 轮来源追踪撤权").getOrThrow()
+        assertTrue(controller.setLibrarySelectedForSession(lib.id, true).isSuccess)
+        val secret = "RevokedLegacyCache170"
+        controller.importLocalFile(
+            lib.id,
+            "legacy-cache.txt",
+            "$secret 缓存穿透方案说明。".toByteArray(),
+        ) as KnowledgeImportOutcome.Success
+        val injection = KnowledgeAnswerInjectionResolver.retrieve(controller, "缓存穿透方案")
+        assertTrue(injection.context.contains(secret))
+
+        val rootQuestion = "Redis 缓存穿透怎么解决？"
+        val pairs = listOf(
+            rootQuestion to "可以用布隆过滤器，也可以缓存空对象。",
+            "布隆过滤器有什么缺点？" to "采用 $secret 方案时误判率较高。",
+            "那怎么减少误判率？" to "可以增大位数组并增加哈希函数。",
+            "还有别的方法吗？" to "可以结合缓存空对象。",
+            "缓存空对象会不会有内存问题？" to "可以设置较短过期时间。",
+            "那这个过期时间怎么设置？" to "一般设置较短过期时间并加随机抖动。",
+            "如果并发很高呢？" to "可以增加限流和本地缓存。",
+            "布隆过滤器容量怎么估算？" to "按数据量和误判率估算位数组大小。",
+            "那误判率怎么控制？" to "通过调整哈希函数数量控制误判率。",
+            "缓存空对象和布隆过滤器可以一起用吗？" to "可以组合使用以覆盖不同场景。",
+            "那热点数据过期怎么办？" to "可以采用互斥重建和逻辑过期。",
+            "如果缓存和数据库不一致呢？" to "先更新数据库再删除缓存。",
+            "那删除缓存失败怎么办？" to "可以通过消息队列重试删除。",
+            "还有更稳妥的方案吗？" to "可以订阅 binlog 异步删除缓存。",
+            "那这个方案的成本高吗？" to "需要评估消息队列和运维成本。",
+            "如果布隆过滤器宕机了呢？" to "可以降级到缓存空对象并限流。",
+            "那怎么监控缓存穿透？" to "统计未命中率和空值缓存数量。",
+            "最后还有什么需要注意的？" to "注意预热和容量规划。",
+        )
+        assertEquals(18, pairs.size)
+
+        val history = mutableListOf<InterviewTurn>()
+        val tracker = ConversationTopicTracker()
+        pairs.forEachIndexed { index, (question, answer) ->
+            val id = "t$index"
+            val authorizedBefore = LocalKnowledgeHistoryGuard.authorizedHistory(history, controller)
+            val resolved = ConversationContextResolver.resolve(
+                ConversationContextInput(
+                    sessionId = "s1",
+                    currentQuestion = question,
+                    authorizedHistory = authorizedBefore,
+                    previousTopicState = tracker.current("s1"),
+                ),
+            )
+            if (index == 0) {
+                assertEquals(QuestionRelation.NEW_TOPIC, resolved.relation)
+            } else {
+                assertTrue("turn $index must stay in the same topic: $question", resolved.isFollowUp)
+                assertEquals("root lost at turn $index", rootQuestion, resolved.topicRoot)
+            }
+            history += InterviewTurn(
+                question = question,
+                answer = answer,
+                id = id,
+                localKnowledgeSources = if (index == 1) injection.sources else emptyList(),
+            )
+            tracker.recordCompleted("s1", resolved, id)
+        }
+
+        val stateBefore = tracker.current("s1")!!
+        assertEquals(18, stateBefore.sourceTurnIds.size)
+        assertTrue(stateBefore.sourceTurnIds.containsAll((0 until 18).map { "t$it" }))
+        assertTrue("turn 2 (non-root) must remain tracked", "t1" in stateBefore.sourceTurnIds)
+        assertTrue(
+            "revoked turn content must still be part of the accumulated summary before revocation",
+            stateBefore.discussedApproaches.any { it.contains(secret) },
+        )
+        val provenanceBefore = LocalKnowledgeHistoryGuard.derivedProvenanceFor(
+            history,
+            controller,
+            stateBefore.sourceTurnIds,
+        )
+        assertTrue(provenanceBefore.sources.containsAll(injection.sources))
+
+        val authorizedBefore = LocalKnowledgeHistoryGuard.authorizedHistory(history, controller)
+        assertEquals(18, authorizedBefore.size)
+        val before = ConversationContextResolver.resolve(
+            ConversationContextInput(
+                sessionId = "s1",
+                currentQuestion = "那这个方案还有什么风险？",
+                authorizedHistory = authorizedBefore,
+                previousTopicState = stateBefore,
+            ),
+        )
+        assertTrue(before.promptContext.contains(secret))
+        assertTrue(before.retrievalQuery.contains(secret))
+
+        // Revoke the library backing the second (non-root) turn, which is far outside the 16-turn cap.
+        assertTrue(controller.setLibrarySelectedForSession(lib.id, false).isSuccess)
+        val authorizedAfter = LocalKnowledgeHistoryGuard.authorizedHistory(history, controller)
+        assertEquals(17, authorizedAfter.size)
+        assertFalse(authorizedAfter.any { it.id == "t1" })
+        assertFalse(stateBefore.isUsableFor("s1", authorizedAfter))
+        assertTrue(
+            LocalKnowledgeHistoryGuard.derivedProvenanceFor(history, controller, stateBefore.sourceTurnIds).sources.isEmpty(),
+        )
+
+        val resent = ConversationContextResolver.resolve(
+            ConversationContextInput(
+                sessionId = "s1",
+                currentQuestion = "那这个方案还有什么风险？",
+                authorizedHistory = authorizedAfter,
+                previousTopicState = stateBefore,
+            ),
+        )
+        assertFalse(resent.promptContext.contains(secret))
+        assertFalse(resent.retrievalQuery.contains(secret))
+        assertFalse(resent.topicState.discussedApproaches.any { it.contains(secret) })
+        assertFalse("t1" in resent.authorizationTurnIds)
+        assertFalse(
+            LocalKnowledgeHistoryGuard.derivedProvenanceFor(history, controller, resent.authorizationTurnIds)
+                .sources.isNotEmpty(),
+        )
+        val fullPrompt = interviewPrompt(
+            "Synthetic résumé",
+            "Synthetic JD",
+            "zh-CN",
+            authorizedAfter,
+            conversationContext = resent.promptContext,
+            excludeAnswerTurnIds = setOfNotNull(resent.selectedTurnId),
+        )
+        assertFalse(fullPrompt.contains(secret))
     }
 
     private class RecordingTransport(

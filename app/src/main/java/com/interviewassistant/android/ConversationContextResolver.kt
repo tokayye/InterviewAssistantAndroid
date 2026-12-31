@@ -145,11 +145,13 @@ internal class ConversationTopicTracker {
             val base = resolved.topicState
             val next = base.copy(
                 sessionId = sessionId,
+                // Keep every turn that contributed to the accumulated topic summary. Truncating this
+                // list would silently drop early non-root provenance, letting revoked knowledge keep
+                // leaking through derived entities/approaches/constraints/focus.
                 sourceTurnIds = (base.sourceTurnIds + listOfNotNull(base.rootTurnId, completedTurnId))
-                    .distinct()
-                    .takeLast(MAX_TOPIC_SOURCE_TURNS),
+                    .distinct(),
                 lastTurnId = completedTurnId ?: base.lastTurnId,
-                referencedTurnIds = base.referencedTurnIds.takeLast(MAX_TOPIC_SOURCE_TURNS),
+                referencedTurnIds = base.referencedTurnIds.distinct(),
             )
             state = next
         }
@@ -163,10 +165,6 @@ internal class ConversationTopicTracker {
         synchronized(lock) {
             if (sessionId == null || state?.sessionId == sessionId) state = null
         }
-    }
-
-    companion object {
-        private const val MAX_TOPIC_SOURCE_TURNS = 16
     }
 }
 
@@ -2055,7 +2053,9 @@ internal object ConversationContextResolver {
         previousState?.sourceTurnIds.orEmpty().forEach { result += it }
         previousState?.rootTurnId?.takeIf { it.isNotBlank() }?.let { result += it }
         extra.filter { it.isNotBlank() }.forEach { result += it }
-        return result.toList().takeLast(16)
+        // Never truncate: every turn whose content contributed to the carried-over summary stays
+        // tracked so revoking any of them invalidates the topic state.
+        return result.toList()
     }
 
     private fun recentWindowIds(history: List<InterviewTurn>): Set<String> =
@@ -2070,6 +2070,7 @@ internal object ConversationContextResolver {
         history.takeLast(INTERVIEW_PROMPT_RENDERED_TURNS).forEach { ids += it.id }
         referencedTurnIds.forEach { ids += it }
         topicState.sourceTurnIds.forEach { ids += it }
+        topicState.referencedTurnIds.forEach { ids += it }
         topicState.rootTurnId?.let { ids += it }
         ids.remove("")
         return ids
