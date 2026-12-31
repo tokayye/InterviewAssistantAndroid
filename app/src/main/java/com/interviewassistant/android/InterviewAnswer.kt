@@ -221,6 +221,7 @@ internal fun interviewPrompt(
     answerDuration: AnswerDuration = AnswerDuration.SECONDS_60,
     customPrompt: String = "",
     conversationContext: String = "",
+    excludeAnswerTurnIds: Set<String> = emptySet(),
 ): String {
     val isChineseOutput = language == "zh-CN"
     val semanticGuardRule = if (!semanticNonQuestionGuard) "" else
@@ -241,14 +242,15 @@ internal fun interviewPrompt(
                 turn.candidateAnswerSource != CandidateAnswerSource.NONE
             ) stripLocalKnowledgeReferenceBlocks(turn.candidateActualAnswer).take(600) else ""
             val idAttr = turn.id.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(64)
+            val answerAlreadyInContext = turn.id.isNotBlank() && turn.id in excludeAnswerTurnIds
             buildString {
                 append("<turn id=\"").append(idAttr.ifBlank { "turn" }).append("\" role=\"interviewer_question\">\n")
                 append("Question: ").append(safeQuestion).append("\n</turn>")
-                if (safeCandidateActual.isNotBlank()) {
+                if (safeCandidateActual.isNotBlank() && !answerAlreadyInContext) {
                     append("\n<turn id=\"").append(idAttr.ifBlank { "turn" }).append("\" role=\"candidate_actual_answer\">\n")
                     append("Candidate actual answer (confirmed by the candidate): ").append(safeCandidateActual).append("\n</turn>")
                 }
-                if (safeAnswer.isNotBlank()) {
+                if (safeAnswer.isNotBlank() && !answerAlreadyInContext) {
                     append("\n<turn id=\"").append(idAttr.ifBlank { "turn" }).append("\" role=\"ai_suggested_answer\">\n")
                     append("AI suggested reference answer (NOT the candidate's actual words): ").append(safeAnswer).append("\n</turn>")
                 }
@@ -293,6 +295,7 @@ internal fun interviewPrompt(
         You are the candidate in a job interview. $outputLanguage for the entire answer.$chineseLanguageGuardRule$formatRule$spokenStyleRule$preserveTermsRule$answerStyleRule$semanticGuardRule
         The short answer must be oral, direct and speakable first: usually 2-3 short sentences, core answer first, and never omit any part of a multi-question prompt. The full answer must still be complete: core answer first, brief explanation, one concrete example, and exactly three short bullet points starting each on a new line with "- ". Each point should be one natural sentence the candidate can say aloud.
         If the question is genuinely ambiguous, give one short clarifying sentence first instead of listing guesses or multiple alternative answers.
+        For an explicit coding exercise, keep the short answer as 2-3 spoken sentences on the approach, and use the sections Approach, Steps, Code, and Complexity in the full answer, with runnable code in a fenced block.
         Context priority: current interviewer question first, then <conversation_context> (resolved question/topic root/current focus/confirmed constraints/candidate actual answer), then role-labelled previous turns, then authorized résumé/JD/project/technical-stack material.
         Multi-turn conversation rules:
         1. The interviewer's current original question is the core of this answer.

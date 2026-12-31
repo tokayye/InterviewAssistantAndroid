@@ -506,6 +506,10 @@ internal class TranscriptQuestionDispatcher(
     private val recordByFinalIndex = LinkedHashMap<Long, Long>()
 
     fun currentDispatchedQuestion(): QueuedQuestion? = lastDispatchedQuestion
+    /** Invalidates the stale dispatch binding after stop/cancel so a later manual request cannot inherit it. */
+    fun clearDispatchedQuestion() {
+        lastDispatchedQuestion = null
+    }
     fun hasOralSession(): Boolean = oralSession != null
     fun oralSession(): SpokenQuestionSession? = oralSession
 
@@ -989,6 +993,8 @@ internal class TranscriptQuestionDispatcher(
         if (dedupKey == null || lastDispatchedDedupKey == dedupKey) {
             lastDispatchedDedupKey = null
         }
+        // The failed request's parent binding must never leak into a later manual retry/new question.
+        lastDispatchedQuestion = null
         lastHeld = null
         // A failed manual request restores its pending fragment and duplicate window so the user can
         // retry explicitly; automatic failures only release the last submitted trigger duplicate.
@@ -1013,6 +1019,8 @@ internal class TranscriptQuestionDispatcher(
         if (dedupKey == null || lastDispatchedDedupKey == dedupKey) {
             lastDispatchedDedupKey = null
         }
+        // Stopping A invalidates A's parent binding; the next dispatch will bind its own question.
+        lastDispatchedQuestion = null
         triggerCoordinator.onAnswerFailed(restoreManual = true)
     }
 

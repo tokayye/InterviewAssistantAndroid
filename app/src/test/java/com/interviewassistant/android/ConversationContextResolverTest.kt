@@ -942,6 +942,403 @@ class ConversationContextResolverTest {
         }
     }
 
+    // ---------- 26. Independent concept short question starts NEW_TOPIC ----------
+    @Test
+    fun scenario26_independentConceptQuestionStartsNewTopic() {
+        val sim = LiveSim()
+        sim.ask("Redis 缓存穿透怎么解决？", "使用布隆过滤器和空对象缓存。")
+        sim.ask("那布隆过滤器有什么缺点？", "存在误判率且不支持删除。")
+        val q = sim.ask("什么是内存屏障？", "内存屏障用于禁止指令重排序。")
+        assertEquals(QuestionRelation.NEW_TOPIC, q.relation)
+        assertFalse(q.isFollowUp)
+        assertEquals("什么是内存屏障？", q.topicRoot)
+        assertEquals("什么是内存屏障？", q.retrievalQuery)
+        assertEquals("什么是内存屏障？", q.remoteRetrievalQuery)
+        assertTrue(q.authorizationTurnIds.isEmpty())
+        assertFalse(q.promptContext.contains("布隆过滤器"))
+        assertFalse(q.promptContext.contains("Redis"))
+        assertFalse(q.retrievalQuery.contains("布隆过滤器"))
+
+        // Production NEW_TOPIC path renders empty history into the final prompt.
+        val renderedHistory = if (q.relation == QuestionRelation.NEW_TOPIC) emptyList() else sim.history.dropLast(1)
+        val prompt = interviewPrompt(
+            "Synthetic résumé",
+            "Synthetic JD",
+            "zh-CN",
+            renderedHistory,
+            conversationContext = q.promptContext,
+            excludeAnswerTurnIds = setOfNotNull(q.selectedTurnId),
+        )
+        assertTrue(prompt.contains("什么是内存屏障"))
+        assertTrue(prompt.contains("<relation>NEW_TOPIC</relation>"))
+        assertFalse(prompt.contains("布隆过滤器"))
+        assertFalse(prompt.contains("存在误判率"))
+    }
+
+    // ---------- 27. Ordinal list extraction scoped to relevant topic; follow-up is not a definition ----------
+    @Test
+    fun scenario27_ordinalListExtractionScopedAndIgnoresFollowUpQuestion() {
+        val sim = LiveSim()
+        sim.ask("Redis 持久化有哪些方式？", "第一种是 RDB，第二种是 AOF。")
+        sim.ask("第一种有什么缺点？", "RDB 会丢失最后一次快照后的数据。")
+        val second = sim.ask("第二种有什么优点？", "AOF 通过追加写日志记录每条写命令。")
+        assertEquals("AOF", second.resolvedEntity)
+        assertTrue(second.resolvedQuestion.contains("AOF"))
+        assertTrue(second.retrievalQuery.contains("AOF"))
+        assertTrue(second.promptContext.contains("AOF"))
+
+        // An unrelated older topic's list must not shadow the active topic.
+        val oldSim = LiveSim()
+        oldSim.ask("缓存方案有哪些？", "第一种是 Redis，第二种是 Caffeine。")
+        val jvm = oldSim.ask("介绍一下 JVM 垃圾回收机制。", "分代回收，新生代使用复制算法。")
+        assertEquals(QuestionRelation.NEW_TOPIC, jvm.relation)
+        val scoped = oldSim.ask("第一种有什么缺点？", "不知道。")
+        assertNull("old unrelated topic list must not resolve ordinal", scoped.resolvedEntity)
+        assertTrue(scoped.ambiguous)
+        assertFalse(scoped.resolvedQuestion.contains("Redis"))
+        assertFalse(scoped.retrievalQuery.contains("Redis"))
+    }
+
+    // ---------- 28. Cross-topic back-reference resets previous topic constraints/entities ----------
+    @Test
+    fun scenario28_crossTopicBackReferenceResetsPreviousTopicState() {
+        val sim = LiveSim()
+        sim.ask("Redis 持久化有哪些方式？", "第一种是 RDB，第二种是 AOF。")
+        val jvm = sim.ask("介绍一下 JVM 垃圾回收机制。", "分代回收，新生代使用复制算法。")
+        assertEquals(QuestionRelation.NEW_TOPIC, jvm.relation)
+        val constrained = sim.ask("JVM 垃圾回收机制中不用考虑 CMS 吗？", "CMS 已在新版本中移除。")
+        assertEquals(QuestionRelation.CORRECTION, constrained.relation)
+        assertTrue(constrained.confirmedConstraints.any { it.contains("CMS") })
+        assertTrue(constrained.topicRoot?.contains("JVM") == true)
+
+        val back = sim.ask("回到刚才 Redis 持久化的问题，第一种有什么缺点？", "RDB 会丢失最后一次快照后的数据。")
+        assertEquals(QuestionRelation.CROSS_TURN_FOLLOW_UP, back.relation)
+        assertTrue(back.topicRoot?.contains("Redis 持久化") == true)
+        assertFalse(back.topicRoot?.contains("JVM") == true)
+        assertFalse(back.confirmedConstraints.any { it.contains("CMS") })
+        assertFalse(back.keyEntities.any { it.contains("CMS") })
+        assertFalse(back.promptContext.contains("CMS"))
+        assertTrue(back.referencedTurnIds.contains("turn-0"))
+    }
+
+    // ---------- 29. Consecutive follow-ups keep root and concrete focus; cross-turn negation persists ----------
+    @Test
+    fun scenario29_consecutiveFollowUpsPreserveRootFocusAndCrossTurnNegation() {
+        val sim = LiveSim()
+        val root = sim.ask("你们项目中怎么解决高并发问题？", "通过 Redis 缓存、限流、异步处理等方式。")
+        val q1 = sim.ask("缓存和数据库一致性怎么保证？", "先更新数据库再删除缓存。")
+        val q2 = sim.ask("那如果删除缓存失败了呢？", "可以引入消息队列重试。")
+        assertTrue(q2.currentFocus?.contains("删除缓存") == true)
+        val q3 = sim.ask("有没有更好的方案？", "可以订阅 binlog 异步删除缓存。")
+        assertEquals(root.originalQuestion, q3.topicRoot)
+        assertEquals(q2.currentFocus, q3.currentFocus)
+        assertTrue(q3.currentFocus?.contains("删除缓存") == true)
+        assertTrue(q3.retrievalQuery.contains("删除缓存"))
+        assertTrue(q3.promptContext.contains("删除缓存"))
+        assertTrue(q3.resolvedQuestion.contains(root.originalQuestion))
+
+        // Cross-turn negation: excluding Redis on a correction remains active on the next follow-up.
+        val sim2 = LiveSim()
+        sim2.ask("高并发怎么解决？", "通过 Redis 缓存、限流、异步处理。")
+        val correction = sim2.ask("先不考虑 Redis 缓存，还有别的方案吗？", "可以做本地缓存与请求合并。")
+        assertEquals(QuestionRelation.CORRECTION, correction.relation)
+        val next = sim2.ask("那本地缓存怎么选？", "按热点数据大小选择。")
+        assertTrue(next.isFollowUp)
+        assertTrue(next.confirmedConstraints.any { it.contains("Redis") })
+        assertTrue(next.promptContext.contains("<confirmed_constraints>"))
+        assertTrue(next.promptContext.contains("先不考虑 Redis 缓存"))
+        assertFalse(next.keyEntities.any { it.contains("Redis") })
+    }
+
+    // ---------- 30. Final prompt renders selected out-of-window answer exactly once ----------
+    @Test
+    fun scenario30_finalPromptRendersSelectedAnswerOnceAndExcludesNewTopicHistory() {
+        val secretActual = "ACTUAL_UNIQUE_MARKER_170 我们项目用 Caffeine。"
+        val secretAi = "AI_UNIQUE_MARKER_170 建议使用 Redis。"
+        val history = mutableListOf(
+            turn(
+                id = "t0",
+                question = "Caffeine 过期策略怎么配置？",
+                answer = secretAi,
+                actual = secretActual,
+                source = CandidateAnswerSource.MANUAL_SUPPLEMENT,
+            ),
+        )
+        (1..5).forEach { i -> history += turn("f$i", "普通问题 $i", "普通回答 $i") }
+        val resolved = resolve("回到刚才 Caffeine 过期策略的问题，它怎么配置？", history)
+        assertEquals(QuestionRelation.CROSS_TURN_FOLLOW_UP, resolved.relation)
+        assertEquals("t0", resolved.selectedTurnId)
+        // Inline candidate/AI answer tags must point to relevant_previous_turns, not duplicate content.
+        val candidateTag = Regex("<candidate_actual_answer>(.*?)</candidate_actual_answer>").find(resolved.promptContext)?.groupValues?.get(1).orEmpty()
+        val aiTag = Regex("<ai_suggested_answer>(.*?)</ai_suggested_answer>").find(resolved.promptContext)?.groupValues?.get(1).orEmpty()
+        assertFalse(candidateTag.contains("ACTUAL_UNIQUE_MARKER_170"))
+        assertFalse(aiTag.contains("AI_UNIQUE_MARKER_170"))
+        assertTrue(candidateTag.contains("relevant_previous_turns"))
+        assertTrue(aiTag.contains("relevant_previous_turns"))
+
+        val prompt = interviewPrompt(
+            "Synthetic résumé",
+            "Synthetic JD",
+            "zh-CN",
+            history,
+            conversationContext = resolved.promptContext,
+            excludeAnswerTurnIds = setOfNotNull(resolved.selectedTurnId),
+        )
+        assertEquals(1, Regex("ACTUAL_UNIQUE_MARKER_170").findAll(prompt).count())
+        assertEquals(1, Regex("AI_UNIQUE_MARKER_170").findAll(prompt).count())
+
+        // NEW_TOPIC final prompt must not inject unrelated old turns.
+        val oldSecret = "OLD_TOPIC_SECRET_170"
+        val oldHistory = listOf(turn("t0", "Redis 缓存穿透怎么解决？", "$oldSecret 使用布隆过滤器。"))
+        val newTopic = resolve("什么是内存屏障？", oldHistory)
+        assertEquals(QuestionRelation.NEW_TOPIC, newTopic.relation)
+        val rendered = if (newTopic.relation == QuestionRelation.NEW_TOPIC) emptyList() else oldHistory
+        val newPrompt = interviewPrompt(
+            "Synthetic résumé",
+            "Synthetic JD",
+            "zh-CN",
+            rendered,
+            conversationContext = newTopic.promptContext,
+            excludeAnswerTurnIds = setOfNotNull(newTopic.selectedTurnId),
+        )
+        assertFalse(newPrompt.contains(oldSecret))
+        assertFalse(newPrompt.contains("布隆过滤器"))
+        assertTrue(newPrompt.contains("什么是内存屏障"))
+    }
+
+    // ---------- 31. Out-of-window ambiguous candidate provenance + complete + revoke + resend ----------
+    @Test
+    fun scenario31_outOfWindowAmbiguityTracksProvenanceAndRevocationDropsIt() = runBlocking {
+        val controller = LocalKnowledgeController(
+            storage = InMemoryKnowledgeStorage(),
+            remoteImporter = KnowledgeRemoteImporter(
+                object : KnowledgeHttpClient {
+                    override suspend fun get(url: String, maxBytes: Int, accept: String?): KnowledgeHttpResult =
+                        error("unexpected network call: $url")
+                },
+            ),
+            semanticEncoder = HashedKnowledgeSemanticEncoder(),
+            now = { 1_700_000_000_000L },
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+        val lib = controller.createLibrary("AI-170 越窗歧义撤权").getOrThrow()
+        assertTrue(controller.setLibrarySelectedForSession(lib.id, true).isSuccess)
+        val secret = "SECRET_AMBIG_OUT_OF_WINDOW_170"
+        controller.importLocalFile(
+            lib.id,
+            "cache.txt",
+            "$secret Caffeine 与 Redis 本地缓存方案。".toByteArray(),
+        ) as KnowledgeImportOutcome.Success
+        val injection = KnowledgeAnswerInjectionResolver.retrieve(controller, "本地缓存方案")
+        assertTrue(injection.context.contains(secret))
+
+        val t0 = turn(
+            id = "t0",
+            question = "本地缓存方案有哪些？",
+            answer = "$secret 方案有 Redis、Caffeine、Memcached。",
+        ).copy(localKnowledgeSources = injection.sources)
+        val fillers = (1..5).map { i -> turn("f$i", "普通问题 $i", "普通回答 $i") }
+        val history = mutableListOf<InterviewTurn>()
+        history += t0
+        history += fillers
+
+        val authorizedBefore = LocalKnowledgeHistoryGuard.authorizedHistory(history, controller)
+        assertEquals(6, authorizedBefore.size)
+        val rootResolved = resolve("本地缓存方案有哪些？", listOf(t0), state = null)
+        val tracker = ConversationTopicTracker()
+        tracker.recordCompleted("s1", rootResolved, "t0")
+        // Keep t0 as a tracked source while advancing the topic's last completed turn to f5.
+        val withLast = rootResolved.copy(topicState = tracker.current("s1")!!)
+        tracker.recordCompleted("s1", withLast, "f5")
+        val stateBefore = tracker.current("s1")!!
+        assertTrue(stateBefore.sourceTurnIds.contains("t0"))
+        assertEquals("f5", stateBefore.lastTurnId)
+
+        // t0 is outside the rendered last-4 window but is an ambiguous candidate via topic state.
+        val ambiguous = ConversationContextResolver.resolve(
+            ConversationContextInput(
+                sessionId = "s1",
+                currentQuestion = "刚才的结论是什么？",
+                authorizedHistory = authorizedBefore,
+                previousTopicState = stateBefore,
+            ),
+        )
+        assertTrue(ambiguous.ambiguous)
+        assertTrue("out-of-window candidate turn must be provenance-tracked", "t0" in ambiguous.authorizationTurnIds)
+        assertTrue(ambiguous.referencedTurnIds.contains("t0"))
+        assertTrue(ambiguous.topicState.sourceTurnIds.contains("t0"))
+        assertTrue(ambiguous.promptContext.contains("本地缓存方案有哪些"))
+        val provenanceBefore = LocalKnowledgeHistoryGuard.derivedProvenanceFor(
+            authorizedBefore,
+            controller,
+            ambiguous.authorizationTurnIds,
+        )
+        assertTrue(provenanceBefore.sources.containsAll(injection.sources))
+
+        // Complete the ambiguous turn, then revoke the local knowledge library.
+        val ambiguousTurn = turn("t6", "刚才的结论是什么？", "Redis 与 Caffeine 各有取舍。")
+        history += ambiguousTurn
+        tracker.recordCompleted("s1", ambiguous, "t6")
+        val completedState = tracker.current("s1")!!
+        assertTrue(completedState.sourceTurnIds.contains("t0"))
+
+        assertTrue(controller.setLibrarySelectedForSession(lib.id, false).isSuccess)
+        val authorizedAfter = LocalKnowledgeHistoryGuard.authorizedHistory(history, controller)
+        assertFalse(authorizedAfter.any { it.id == "t0" })
+        assertFalse(completedState.isUsableFor("s1", authorizedAfter))
+        assertTrue(LocalKnowledgeHistoryGuard.derivedProvenanceFor(history, controller, completedState.sourceTurnIds).sources.isEmpty())
+
+        // Resend with the stale completed state must not leak the revoked out-of-window candidate.
+        val resent = ConversationContextResolver.resolve(
+            ConversationContextInput(
+                sessionId = "s1",
+                currentQuestion = "刚才的结论是什么？",
+                authorizedHistory = authorizedAfter,
+                previousTopicState = completedState,
+            ),
+        )
+        assertFalse(resent.promptContext.contains(secret))
+        assertFalse(resent.retrievalQuery.contains(secret))
+        assertFalse(resent.promptContext.contains("本地缓存方案有哪些"))
+        assertFalse("t0" in resent.authorizationTurnIds)
+        assertTrue(
+            LocalKnowledgeHistoryGuard.derivedProvenanceFor(history, controller, resent.authorizationTurnIds).sources.isEmpty(),
+        )
+    }
+
+    // ---------- 32. Coding question final prompt keeps baseline output contract ----------
+    @Test
+    fun scenario32_codingQuestionFinalPromptKeepsOutputContract() {
+        val history = listOf(turn("t0", "Redis 持久化有哪些方式？", "RDB 与 AOF。"))
+        val resolved = resolve("请手写一个支持过期时间的 LRU 缓存。", history)
+        val prompt = interviewPrompt(
+            "Synthetic résumé",
+            "Synthetic JD",
+            "zh-CN",
+            history,
+            conversationContext = resolved.promptContext,
+            excludeAnswerTurnIds = setOfNotNull(resolved.selectedTurnId),
+        )
+        assertTrue(prompt.contains("请手写一个支持过期时间的 LRU 缓存"))
+        assertTrue(
+            prompt.contains(
+                "For an explicit coding exercise, keep the short answer as 2-3 spoken sentences on the approach, " +
+                    "and use the sections Approach, Steps, Code, and Complexity in the full answer, with runnable code in a fenced block.",
+            ),
+        )
+    }
+
+    // ---------- 33. Queued parent context validation, dedup, and fresh root behavior ----------
+    @Test
+    fun scenario33_inheritedQueueContextBindingValidationDedupAndFreshRoot() {
+        val parentA = "你们项目中怎么解决高并发问题？"
+        val parentB = "缓存和数据库一致性怎么保证？"
+        val current = "那如果删除缓存失败了呢？"
+        val meta = InheritedQueueContextMeta(
+            questionId = 42L,
+            sessionId = "s1",
+            revision = 2,
+            text = "$parentA -> $parentB",
+        )
+        val resolved = ConversationContextResolver.resolve(
+            ConversationContextInput(
+                sessionId = "s1",
+                currentQuestion = current,
+                authorizedHistory = emptyList(),
+                inheritedQueueContextMeta = meta,
+                currentQuestionId = 42L,
+                currentQuestionRevision = 2,
+            ),
+        )
+        assertTrue(resolved.isFollowUp)
+        assertEquals(parentA, resolved.topicRoot)
+        assertTrue(resolved.promptContext.contains(parentA))
+        assertTrue(resolved.promptContext.contains(parentB))
+        assertTrue(resolved.retrievalQuery.contains("删除缓存"))
+        assertFalse(resolved.remoteRetrievalQuery.contains("删除缓存失败了呢？ ->"))
+
+        // Wrong binding metadata must be ignored (stale session/id/revision).
+        listOf(
+            meta.copy(sessionId = "other-session"),
+            meta.copy(questionId = 7L),
+            meta.copy(revision = 1),
+        ).forEach { stale ->
+            val ignored = ConversationContextResolver.resolve(
+                ConversationContextInput(
+                    sessionId = "s1",
+                    currentQuestion = current,
+                    authorizedHistory = emptyList(),
+                    inheritedQueueContextMeta = stale,
+                    currentQuestionId = 42L,
+                    currentQuestionRevision = 2,
+                ),
+            )
+            assertEquals(QuestionRelation.UNCERTAIN, ignored.relation)
+            assertTrue(ignored.ambiguous)
+            assertFalse(ignored.promptContext.contains(parentA))
+            assertFalse(ignored.promptContext.contains(parentB))
+        }
+
+        // Parent already present in authorized history is deduplicated, not injected twice.
+        val existing = listOf(
+            turn("h1", parentB, "先更新数据库再删除缓存。"),
+        )
+        val deduped = ConversationContextResolver.resolve(
+            ConversationContextInput(
+                sessionId = "s1",
+                currentQuestion = current,
+                authorizedHistory = existing,
+                inheritedQueueContextMeta = meta,
+                currentQuestionId = 42L,
+                currentQuestionRevision = 2,
+            ),
+        )
+        assertTrue(deduped.isFollowUp)
+        assertEquals(parentA, deduped.topicRoot)
+        assertTrue(deduped.authorizationTurnIds.contains("h1"))
+        assertTrue(deduped.promptContext.contains(parentA))
+        // parentB is already in authorized history, so it is not duplicated as a synthetic queue parent.
+        assertFalse(deduped.promptContext.contains("Interviewer queued question: $parentB"))
+        val dedupedPrompt = interviewPrompt(
+            "Synthetic résumé",
+            "Synthetic JD",
+            "zh-CN",
+            existing,
+            conversationContext = deduped.promptContext,
+            excludeAnswerTurnIds = setOfNotNull(deduped.selectedTurnId),
+        )
+        assertEquals(1, Regex(Regex.escape(parentB)).findAll(dedupedPrompt).count())
+        assertEquals(1, Regex(Regex.escape("Interviewer queued question: $parentA")).findAll(dedupedPrompt).count())
+        val previousTurnsSection = dedupedPrompt.substringAfter("<previous_turns>").substringBefore("</previous_turns>")
+        assertTrue(previousTurnsSection.contains(parentB))
+        assertFalse(previousTurnsSection.contains(parentA))
+
+        // Fresh queued root (different from active topic) resets old topic constraints/entities.
+        val oldState = resolve(
+            "什么是 JVM 垃圾回收机制？假设不允许使用 CMS。",
+            listOf(turn("t0", "Redis 持久化有哪些方式？", "RDB 与 AOF。")),
+        ).topicState
+        val fresh = ConversationContextResolver.resolve(
+            ConversationContextInput(
+                sessionId = "s1",
+                currentQuestion = "它有什么缺点？",
+                authorizedHistory = listOf(turn("t0", "Redis 持久化有哪些方式？", "RDB 与 AOF。")),
+                previousTopicState = oldState,
+                inheritedQueueContextMeta = InheritedQueueContextMeta(
+                    questionId = 43L,
+                    sessionId = "s1",
+                    revision = 1,
+                    text = parentA,
+                ),
+                currentQuestionId = 43L,
+                currentQuestionRevision = 1,
+            ),
+        )
+        assertEquals(parentA, fresh.topicRoot)
+        assertFalse(fresh.confirmedConstraints.any { it.contains("CMS") })
+        assertFalse(fresh.promptContext.contains("CMS"))
+    }
+
     private class RecordingTransport(
         private val responder: (Int, Request) -> Response,
     ) {

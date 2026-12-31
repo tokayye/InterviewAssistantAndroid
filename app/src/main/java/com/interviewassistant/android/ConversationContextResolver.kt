@@ -63,16 +63,33 @@ internal data class ConversationTopicState(
     }
 }
 
+internal data class InheritedQueueContextMeta(
+    val questionId: Long? = null,
+    val sessionId: String = "",
+    val revision: Int = 0,
+    val text: String = "",
+)
+
+/** Structured ambiguous candidate bound to the history turn that produced it (for provenance). */
+internal data class AmbiguousCandidate(
+    val turnId: String?,
+    val label: String,
+)
+
 internal data class ConversationContextInput(
     val sessionId: String,
     val currentQuestion: String,
     val authorizedHistory: List<InterviewTurn>,
     val previousTopicState: ConversationTopicState? = null,
     val inheritedQueueContext: String = "",
+    val inheritedQueueContextMeta: InheritedQueueContextMeta? = null,
     val language: String = "zh-CN",
     /** Confirmed interviewer question whose answer is still streaming (not in history yet). */
     val pendingQuestionId: String? = null,
     val pendingQuestion: String? = null,
+    /** Stable id/revision of the current queued question (binds [inheritedQueueContextMeta]). */
+    val currentQuestionId: Long? = null,
+    val currentQuestionRevision: Int = 0,
 )
 
 internal data class ResolvedQuestionContext(
@@ -83,6 +100,7 @@ internal data class ResolvedQuestionContext(
     val topicRoot: String?,
     val currentFocus: String?,
     val referencedTurnIds: List<String>,
+    /** Local retrieval query (may include authorized candidate/history context; never sent remote). */
     val retrievalQuery: String,
     val promptContext: String,
     /** Rule-score confidence (not a calibrated model probability). */
@@ -101,6 +119,12 @@ internal data class ResolvedQuestionContext(
     val confirmedConstraints: List<String> = emptyList(),
     val resolvedEntity: String? = null,
     val keyEntities: List<String> = emptyList(),
+    /** Destination-isolated local retrieval query (alias of [retrievalQuery]). */
+    val localRetrievalQuery: String = retrievalQuery,
+    /** Destination-isolated remote query: current interviewer question (+ authorized question root only). */
+    val remoteRetrievalQuery: String = originalQuestion,
+    /** Turn whose answer was selected as the primary referent (already rendered inline or in relevant_previous_turns). */
+    val selectedTurnId: String? = null,
 )
 
 /**
@@ -290,6 +314,14 @@ internal object ConversationContextResolver {
     private val zhOrdinalMap = mapOf(
         "一" to 0, "1" to 0, "二" to 1, "2" to 1, "两" to 1, "三" to 2, "3" to 2, "四" to 3, "4" to 3, "五" to 4, "5" to 4,
     )
+    private val conceptQuestionZh = Regex("^(?:那|那么|请|你)?\\s*(?:什么是|什么叫|啥是|如何理解|怎么理解|解释一下|解释下|说一下|讲讲)\\s*(.+?)[？?。!！]?$")
+    private val conceptQuestionZhSuffix = Regex("^(.+?)(?:是什么|是什么意思|指的是什么|怎么理解|如何理解)[？?。!！]?$")
+    private val conceptQuestionEn = Regex("^(?:what is|what are|what does .+? mean|define|explain)\\s+(.+?)[?]?$", RegexOption.IGNORE_CASE)
+    private val spokenBackgroundBlock = Regex(
+        "<\\s*spoken_background\\s*>.*?(?:<\\s*/\\s*spoken_background\\s*>|$)",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+    )
+    private val spokenBackgroundTag = Regex("<\\s*/?\\s*spoken_background\\s*>", RegexOption.IGNORE_CASE)
 
     private data class QuestionSignals(
         val clean: String,
@@ -319,6 +351,7 @@ internal object ConversationContextResolver {
             return emptyResolution(input, "")
         }
         val signals = analyze(clean)
+        val queueParents = parseInheritedQueueQuestions(input, clean)
         val authorized = input.authorizedHistory.filter { it.question.isNotBlank() || it.answer.isNotBlank() }
         val pending = input.pendingQuestion?.let { pendingQuestion ->
             val pendingClean = cleanQuestion(pendingQuestion)
@@ -329,7 +362,16 @@ internal object ConversationContextResolver {
                 id = input.pendingQuestionId?.takeIf { it.isNotBlank() } ?: "pending-question",
             )
         }
-        val history = if (pending != null) authorized + pending else authorized
+        // A legitimate queued parent question is a confirmed interviewer question whose answer may
+        // never have completed (e.g. user stopped A, then queued follow-up B was dispatched). It is
+        // consumed as a synthetic turn with an empty id so it never enters previous_turns twice and
+        // never fabricates a candidate/AI answer. Deduplicated against real history and pending.
+        val queueTurns = queueParents.mapNotNull { parent ->
+            val alreadyPresent = authorized.any { cleanQuestion(it.question).equals(parent, ignoreCase = true) } ||
+                pending?.let { cleanQuestion(it.question).equals(parent, ignoreCase = true) } == true
+            if (alreadyPresent) null else InterviewTurn(question = parent, answer = "", id = "")
+        }
+        val history = authorized + queueTurns + listOfNotNull(pending)
         val previousState = input.previousTopicState?.takeIf { it.isUsableFor(input.sessionId, authorized) }
         val lastTurn = history.lastOrNull()
         val recentContextText = buildRecentContextText(history, previousState, lastTurn, maxTurns = 4)
@@ -344,7 +386,7 @@ internal object ConversationContextResolver {
 
         // 2. Correction/negation must override earlier assumptions even when history is absent.
         if (signals.correction) {
-            return resolveCorrection(input, clean, signals, history, previousState, lastTurn)
+            return resolveCorrection(input, clean, signals, history, previousState, lastTurn, queueParents)
         }
 
         // 3. No authorized history at all: never fabricate prior context, but a complete
@@ -358,15 +400,21 @@ internal object ConversationContextResolver {
 
         // 4. Explicit back-reference to an earlier turn (possibly several topics ago).
         if (signals.backReference) {
-            return resolveBackReference(input, clean, signals, history, previousState, lastTurn)
+            return resolveBackReference(input, clean, signals, history, previousState, lastTurn, queueParents)
         }
 
         // 5. Ordinal / former-latter references must resolve to the enumerated option list.
         if (signals.ordinalIndex != null) {
-            return resolveOrdinalReference(input, clean, signals, history, previousState, lastTurn)
+            return resolveOrdinalReference(input, clean, signals, history, previousState, lastTurn, queueParents)
         }
 
-        // 6. Clarification of the just-discussed object.
+        // 6. An independent concept/definition question with its own subject ("什么是内存屏障？")
+        // starts a new topic even when a generic term overlaps the active topic.
+        if (isIndependentConceptQuestion(clean, signals, previousState, lastTurn, queueParents)) {
+            return newTopicResolution(input, clean, signals, confidence = 0.82f)
+        }
+
+        // 6b. Clarification of the just-discussed object.
         if (signals.clarification) {
             return resolveFollowUp(
                 input = input,
@@ -378,6 +426,7 @@ internal object ConversationContextResolver {
                 relation = QuestionRelation.CLARIFICATION,
                 resolvedEntity = null,
                 confidence = 0.84f,
+                queueParents = queueParents,
             )
         }
 
@@ -399,7 +448,9 @@ internal object ConversationContextResolver {
             // Bare pronoun ("它/这个/that/it") against multiple candidate options is ambiguous.
             val ambiguity = detectPronounAmbiguity(signals, history, previousState)
             if (ambiguity != null) {
-                return resolveAmbiguousReference(input, clean, signals, history, previousState, ambiguity, lastTurn)
+                val sourceTurn = history.lastOrNull()
+                val candidates = ambiguity.map { AmbiguousCandidate(sourceTurn?.id, it) }
+                return resolveAmbiguousReference(input, clean, signals, history, previousState, candidates, lastTurn, queueParents)
             }
             return resolveFollowUp(
                 input = input,
@@ -411,6 +462,7 @@ internal object ConversationContextResolver {
                 relation = QuestionRelation.DIRECT_FOLLOW_UP,
                 resolvedEntity = null,
                 confidence = if (signals.demonstrative || signals.conditional) 0.86f else 0.78f,
+                queueParents = queueParents,
             )
         }
         return newTopicResolution(input, clean, signals, confidence = 0.8f)
@@ -616,6 +668,7 @@ internal object ConversationContextResolver {
         history: List<InterviewTurn>,
         previousState: ConversationTopicState?,
         lastTurn: InterviewTurn?,
+        queueParents: List<String> = emptyList(),
     ): ResolvedQuestionContext {
         val constraints = LinkedHashSet<String>()
         val excluded = LinkedHashSet<String>()
@@ -747,6 +800,7 @@ internal object ConversationContextResolver {
             note = "The interviewer explicitly corrected or constrained earlier assumptions. The latest correction overrides prior premises; do not keep using negated approaches as if still valid.",
             ambiguousCandidates = emptyList(),
             noHistory = false,
+            selectedTurnId = target.id,
         )
         val query = buildRetrievalQuery(
             relation = QuestionRelation.CORRECTION,
@@ -778,6 +832,9 @@ internal object ConversationContextResolver {
             confirmedConstraints = constraintsList,
             resolvedEntity = replacementFocus,
             keyEntities = entities,
+            localRetrievalQuery = query,
+            remoteRetrievalQuery = buildRemoteRetrievalQuery(clean, safeRemoteTopicRoot(root, history, clean), QuestionRelation.CORRECTION),
+            selectedTurnId = target.id.takeIf { it.isNotBlank() },
         )
     }
 
@@ -788,6 +845,7 @@ internal object ConversationContextResolver {
         history: List<InterviewTurn>,
         previousState: ConversationTopicState?,
         lastTurn: InterviewTurn?,
+        queueParents: List<String> = emptyList(),
     ): ResolvedQuestionContext {
         val currentTerms = signals.contentTerms
         val candidates = history.mapIndexedNotNull { index, turn ->
@@ -806,12 +864,14 @@ internal object ConversationContextResolver {
                 return resolveFollowUp(
                     input, clean, signals, history, previousState, lastTurn,
                     relation = QuestionRelation.DIRECT_FOLLOW_UP, resolvedEntity = null, confidence = 0.6f,
+                    queueParents = queueParents,
                 )
             }
             return resolveAmbiguousReference(
                 input, clean, signals, history, previousState,
-                history.takeLast(3).map { cleanQuestion(it.question) }.filter { it.isNotBlank() },
+                ambiguousCandidatesFor(history, previousState),
                 lastTurn,
+                queueParents,
             )
         }
         // Prefer the most recent turn among equally matching candidates; if multiple *distinct*
@@ -827,8 +887,9 @@ internal object ConversationContextResolver {
         if (chosen == null) {
             return resolveAmbiguousReference(
                 input, clean, signals, history, previousState,
-                topTurns.map { cleanQuestion(it.question) }.filter { it.isNotBlank() },
+                topTurns.map { AmbiguousCandidate(it.id, cleanQuestion(it.question)) }.filter { it.label.isNotBlank() },
                 lastTurn,
+                queueParents,
             )
         }
         val relation = if (chosen.id == lastTurn?.id) QuestionRelation.DIRECT_FOLLOW_UP else QuestionRelation.CROSS_TURN_FOLLOW_UP
@@ -842,7 +903,27 @@ internal object ConversationContextResolver {
             relation = relation,
             resolvedEntity = null,
             confidence = if (relation == QuestionRelation.CROSS_TURN_FOLLOW_UP) 0.86f else 0.8f,
+            queueParents = queueParents,
         )
+    }
+
+    /**
+     * Candidate turns for an ambiguous reference. Includes recent turns plus any turns recorded in
+     * the active topic state, even when they fell outside the rendered history window, so their
+     * provenance is tracked for authorization/revocation checks.
+     */
+    private fun ambiguousCandidatesFor(
+        history: List<InterviewTurn>,
+        previousState: ConversationTopicState?,
+    ): List<AmbiguousCandidate> {
+        val recent = history.takeLast(3).map { AmbiguousCandidate(it.id, cleanQuestion(it.question)) }
+        val stateIds = previousState?.let { state ->
+            (state.sourceTurnIds + state.referencedTurnIds + listOfNotNull(state.rootTurnId, state.lastTurnId))
+                .filter { it.isNotBlank() }
+                .toSet()
+        }.orEmpty()
+        val olderRelevant = history.filter { it.id in stateIds }.map { AmbiguousCandidate(it.id, cleanQuestion(it.question)) }
+        return (recent + olderRelevant).filter { it.label.isNotBlank() }.distinctBy { it.turnId to it.label }
     }
 
     private fun resolveOrdinalReference(
@@ -852,12 +933,22 @@ internal object ConversationContextResolver {
         history: List<InterviewTurn>,
         previousState: ConversationTopicState?,
         lastTurn: InterviewTurn?,
+        queueParents: List<String> = emptyList(),
     ): ResolvedQuestionContext {
         val index = signals.ordinalIndex ?: return resolveUncertainNoHistory(input, clean, signals)
-        // Search newest to oldest for the turn that actually enumerated candidate options.
+        // Search newest to oldest for the turn that actually enumerated candidate options, but
+        // only within the relevant active topic so unrelated older topics cannot shadow it and an
+        // ordinal follow-up question ("第一种有什么缺点？") is never extracted as a definition.
+        val relevantIds = previousState?.let { state ->
+            (state.sourceTurnIds + state.referencedTurnIds + listOfNotNull(state.rootTurnId, state.lastTurnId))
+                .filter { it.isNotBlank() }
+                .toSet()
+        }.orEmpty()
+        val scopedHistory = if (relevantIds.isEmpty()) history else history.filter { it.id in relevantIds || it.id.isBlank() }
         var targetTurn: InterviewTurn? = null
         var options: List<String> = emptyList()
-        for (turn in history.asReversed()) {
+        for (turn in scopedHistory.asReversed()) {
+            if (isOrdinalFollowUpQuestion(cleanQuestion(turn.question))) continue
             val extracted = extractOrderedOptions(cleanQuestion(turn.question), turn.answer)
             if (extracted.size > index) {
                 targetTurn = turn
@@ -870,10 +961,20 @@ internal object ConversationContextResolver {
             targetTurn = lastTurn
         }
         if (targetTurn == null || options.size <= index) {
+            val listTurnCandidates = scopedHistory.asReversed()
+                .filterNot { isOrdinalFollowUpQuestion(cleanQuestion(it.question)) }
+                .filter { turn -> extractOrderedOptions(cleanQuestion(turn.question), turn.answer).size >= 2 }
+                .map { AmbiguousCandidate(it.id, cleanQuestion(it.question)) }
+                .filter { it.label.isNotBlank() }
+            val candidates = (listTurnCandidates + ambiguousCandidatesFor(history, previousState))
+                .filter { it.label.isNotBlank() }
+                .distinctBy { it.turnId to it.label }
+                .take(5)
             return resolveAmbiguousReference(
                 input, clean, signals, history, previousState,
-                history.takeLast(3).map { cleanQuestion(it.question) }.filter { it.isNotBlank() },
+                candidates,
                 lastTurn,
+                queueParents,
             )
         }
         val entity = options[index]
@@ -888,7 +989,16 @@ internal object ConversationContextResolver {
             relation = relation,
             resolvedEntity = entity,
             confidence = if (relation == QuestionRelation.CROSS_TURN_FOLLOW_UP) 0.88f else 0.84f,
+            queueParents = queueParents,
         )
+    }
+
+    private fun isOrdinalFollowUpQuestion(question: String): Boolean {
+        val hasOrdinalRef = Regex("第[一二两三四五1-5](?:种|个|项|条|套)|前者|后者|\\b(?:first|second|third|former|latter)\\s+(?:one|option|approach|method|way)?\\b", RegexOption.IGNORE_CASE)
+            .containsMatchIn(question)
+        if (!hasOrdinalRef) return false
+        return !Regex("(哪些|哪几种|哪两种|几种|方案|方式|方法|区别|对比|比较|difference|compare|options?|alternatives?|approaches?|methods?)", RegexOption.IGNORE_CASE)
+            .containsMatchIn(question)
     }
 
     private fun detectPronounAmbiguity(
@@ -920,15 +1030,19 @@ internal object ConversationContextResolver {
         signals: QuestionSignals,
         history: List<InterviewTurn>,
         previousState: ConversationTopicState?,
-        candidates: List<String>,
+        candidates: List<AmbiguousCandidate>,
         lastTurn: InterviewTurn?,
+        queueParents: List<String> = emptyList(),
     ): ResolvedQuestionContext {
         val root = previousState?.rootQuestion?.takeIf { it.isNotBlank() }
             ?: lastTurn?.let { cleanQuestion(it.question) }.orEmpty()
         val focus = previousState?.currentFocus?.takeIf { it.isNotBlank() }
             ?: lastTurn?.let { cleanQuestion(it.question) }.orEmpty()
-        val referencedIds = history.takeLast(3).map { it.id }.filter { it.isNotBlank() }
-        val candidateList = candidates.map { sanitizeContextValue(it, 160) }.filter { it.isNotBlank() }.distinct().take(5)
+        val candidateLabels = candidates.map { sanitizeContextValue(it.label, 160) }.filter { it.isNotBlank() }.distinct().take(5)
+        val candidateTurnIds = candidates.mapNotNull { it.turnId?.takeIf(String::isNotBlank) }.distinct()
+        val referencedIds = (history.takeLast(3).map { it.id }.filter { it.isNotBlank() } + candidateTurnIds)
+            .distinct()
+        val candidateTurns = history.filter { it.id in candidateTurnIds }.takeLast(5)
         val resolvedQuestion = clean
         val note = "The referent is ambiguous across multiple candidate contexts. Do not guess a single object; keep the original question, use the candidate contexts, and give a brief conditional answer or a short clarification if it remains unclear."
         val context = renderPromptContext(
@@ -941,16 +1055,17 @@ internal object ConversationContextResolver {
             candidateActual = lastTurn?.let { reliableCandidateActualAnswer(it) }.orEmpty(),
             aiSuggested = lastTurn?.answer.orEmpty(),
             resolvedQuestion = resolvedQuestion,
-            relevantTurns = history.takeLast(3).filter { it.id in referencedIds },
+            relevantTurns = if (candidateTurns.isNotEmpty()) candidateTurns else history.takeLast(3),
             recentWindowIds = recentWindowIds(history),
             allHistory = history,
             entities = previousState?.keyEntities.orEmpty(),
             approaches = previousState?.discussedApproaches.orEmpty(),
             note = note,
-            ambiguousCandidates = candidateList,
+            ambiguousCandidates = candidateLabels,
             noHistory = history.isEmpty(),
+            selectedTurnId = lastTurn?.id?.takeIf { it.isNotBlank() },
         )
-        val entities = mergeEntities(previousState?.keyEntities.orEmpty(), extractNamedEntities(clean), candidateList.flatMap { extractNamedEntities(it) })
+        val entities = mergeEntities(previousState?.keyEntities.orEmpty(), extractNamedEntities(clean), candidateLabels.flatMap { extractNamedEntities(it) })
         val topicState = ConversationTopicState(
             sessionId = input.sessionId,
             rootQuestion = root.ifBlank { clean },
@@ -959,10 +1074,14 @@ internal object ConversationContextResolver {
             discussedApproaches = previousState?.discussedApproaches.orEmpty(),
             confirmedConstraints = previousState?.confirmedConstraints.orEmpty(),
             referencedTurnIds = referencedIds,
-            sourceTurnIds = mergeSourceTurnIds(previousState, referencedIds),
-            rootTurnId = previousState?.rootTurnId ?: lastTurn?.id,
+            sourceTurnIds = mergeSourceTurnIds(previousState, referencedIds + candidateTurnIds),
+            rootTurnId = previousState?.rootTurnId ?: candidateTurnIds.lastOrNull() ?: lastTurn?.id,
             candidateConfirmedPoints = previousState?.candidateConfirmedPoints.orEmpty(),
-            lastTurnId = history.lastOrNull()?.id,
+            lastTurnId = history.lastOrNull()?.id?.takeIf { it.isNotBlank() },
+        )
+        val localQuery = sanitizeContextValue(
+            (listOf(clean) + candidateLabels.take(3) + entities.take(4)).distinct().joinToString(" "),
+            MAX_RETRIEVAL_QUERY_CHARS,
         )
         return ResolvedQuestionContext(
             sessionId = input.sessionId,
@@ -972,10 +1091,7 @@ internal object ConversationContextResolver {
             topicRoot = root.ifBlank { null },
             currentFocus = focus.ifBlank { null },
             referencedTurnIds = referencedIds,
-            retrievalQuery = sanitizeContextValue(
-                (listOf(clean) + candidateList.take(3) + entities.take(4)).distinct().joinToString(" "),
-                MAX_RETRIEVAL_QUERY_CHARS,
-            ),
+            retrievalQuery = localQuery,
             promptContext = context,
             confidence = 0.35f,
             topicState = topicState,
@@ -985,6 +1101,9 @@ internal object ConversationContextResolver {
             ambiguous = true,
             confirmedConstraints = previousState?.confirmedConstraints.orEmpty(),
             keyEntities = entities,
+            localRetrievalQuery = localQuery,
+            remoteRetrievalQuery = buildRemoteRetrievalQuery(clean, null, QuestionRelation.UNCERTAIN),
+            selectedTurnId = lastTurn?.id?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -1035,6 +1154,8 @@ internal object ConversationContextResolver {
             authorizationTurnIds = emptySet(),
             ambiguous = true,
             keyEntities = signals.namedEntities.take(MAX_ENTITY_COUNT),
+            localRetrievalQuery = sanitizeContextValue(clean, MAX_RETRIEVAL_QUERY_CHARS),
+            remoteRetrievalQuery = sanitizeContextValue(stripSpokenBackground(clean), MAX_RETRIEVAL_QUERY_CHARS),
         )
     }
 
@@ -1090,7 +1211,73 @@ internal object ConversationContextResolver {
             ambiguous = false,
             confirmedConstraints = constraints,
             keyEntities = entities,
+            localRetrievalQuery = sanitizeContextValue(clean, MAX_RETRIEVAL_QUERY_CHARS),
+            remoteRetrievalQuery = sanitizeContextValue(stripSpokenBackground(clean), MAX_RETRIEVAL_QUERY_CHARS),
         )
+    }
+
+    /**
+     * Validates and parses the queued parent question context (e.g. "A -> B"). The context is only
+     * trusted when its bound metadata (session, queued question id, revision) matches the current
+     * request; stale contexts from a stopped/requeued/other question are dropped. Local-knowledge
+     * blocks are stripped and duplicates of already-authorized/pending turns are removed later.
+     */
+    private fun parseInheritedQueueQuestions(
+        input: ConversationContextInput,
+        clean: String,
+    ): List<String> {
+        val meta = input.inheritedQueueContextMeta
+        val raw = if (meta != null) {
+            if (meta.text.isBlank()) return emptyList()
+            if (meta.sessionId.isBlank() || meta.sessionId != input.sessionId) return emptyList()
+            if (meta.questionId != null && input.currentQuestionId != null && meta.questionId != input.currentQuestionId) return emptyList()
+            if (meta.revision > 0 && input.currentQuestionRevision > 0 && meta.revision != input.currentQuestionRevision) return emptyList()
+            meta.text
+        } else {
+            input.inheritedQueueContext
+        }
+        if (raw.isBlank()) return emptyList()
+        return raw.split(" -> ")
+            .flatMap { piece -> piece.split("\n") }
+            .map { piece -> cleanQuestion(piece) }
+            .filter { it.isNotBlank() && !it.equals(clean, ignoreCase = true) }
+            .distinct()
+            .takeLast(3)
+    }
+
+    /**
+     * Independent concept/definition question ("什么是内存屏障？", "What is a memory barrier?").
+     * It introduces its own subject and starts a new topic even if a generic term overlaps the
+     * active topic; if the subject is already the active topic/focus it stays a clarification.
+     */
+    private fun isIndependentConceptQuestion(
+        clean: String,
+        signals: QuestionSignals,
+        previousState: ConversationTopicState?,
+        lastTurn: InterviewTurn?,
+        queueParents: List<String>,
+    ): Boolean {
+        if (signals.demonstrative || signals.backReference || signals.ordinalIndex != null) return false
+        if (signals.continuationPrefix && clean.length <= 8) return false
+        val subject = when {
+            conceptQuestionZh.matches(clean) -> conceptQuestionZh.find(clean)?.groupValues?.getOrNull(1).orEmpty()
+            conceptQuestionZhSuffix.matches(clean) -> {
+                val suffixSubject = conceptQuestionZhSuffix.find(clean)?.groupValues?.getOrNull(1).orEmpty().trim()
+                val looksTechnical = Regex("^[A-Za-z][A-Za-z0-9+#.\\- ]{0,24}$").matches(suffixSubject)
+                val looksShortNoun = suffixSubject.length in 2..8 && suffixSubject.none { it in "的了" } &&
+                    !Regex("(原因|结果|区别|作用|规划|困难|方案|优点|缺点|问题|步骤|流程|目标|计划|想法|意思|定义|原理|机制)").containsMatchIn(suffixSubject)
+                if (looksTechnical || looksShortNoun) suffixSubject else ""
+            }
+            conceptQuestionEn.matches(clean) -> conceptQuestionEn.find(clean)?.groupValues?.getOrNull(1).orEmpty()
+            else -> ""
+        }.trim().trimEnd('？', '?', '。', '!', '！')
+        if (subject.isBlank() || subject.length > 30) return false
+        if (subject.any { it in "这个那个它它们这些那些刚才前面上述这种那种该此" }) return false
+        if (Regex("^(?:为什么|为何|怎么|如何|具体|展开|详细)").containsMatchIn(subject)) return false
+        val activeText = listOfNotNull(previousState?.rootQuestion, previousState?.currentFocus, lastTurn?.question)
+            .joinToString(" ") + " " + queueParents.joinToString(" ")
+        if (activeText.contains(subject, ignoreCase = true)) return false
+        return true
     }
 
     private fun resolveFollowUp(
@@ -1103,51 +1290,90 @@ internal object ConversationContextResolver {
         relation: QuestionRelation,
         resolvedEntity: String?,
         confidence: Float,
+        queueParents: List<String> = emptyList(),
     ): ResolvedQuestionContext {
         if (target == null) return resolveUncertainNoHistory(input, clean, signals)
         val candidateActual = reliableCandidateActualAnswer(target)
         val aiSuggested = stripLocalKnowledgeReferenceBlocks(target.answer)
         val targetQuestion = cleanQuestion(target.question)
         val isPendingQuestion = target.answer.isBlank() && target.id == (input.pendingQuestionId ?: "pending-question")
+        // A cross-turn follow-up that jumps to a turn from an earlier, unrelated topic must not
+        // inherit the current topic's constraints/entities/approaches. A synthetic queued parent
+        // question (empty id) is likewise a fresh root when it differs from the active topic.
+        val queueRootQuestion = if (target.id.isBlank() && queueParents.isNotEmpty()) {
+            cleanQuestion(queueParents.first())
+        } else {
+            null
+        }
+        val sameTopic = previousState != null && target.id.isNotBlank() && (
+            target.id == previousState.rootTurnId ||
+                target.id in previousState.sourceTurnIds ||
+                target.id in previousState.referencedTurnIds
+            )
+        val queueParentNewRoot = target.id.isBlank() &&
+            previousState != null &&
+            !previousState.rootQuestion.equals(targetQuestion, ignoreCase = true) &&
+            !previousState.rootQuestion.equals(queueRootQuestion, ignoreCase = true)
+        val crossTopicReset = queueParentNewRoot || (relation == QuestionRelation.CROSS_TURN_FOLLOW_UP &&
+            previousState != null && !sameTopic && target.id.isNotBlank())
         val previousRoot = previousState?.rootQuestion?.takeIf { it.isNotBlank() }
         val root = when (relation) {
             QuestionRelation.CROSS_TURN_FOLLOW_UP -> {
-                if (previousRoot != null && previousState?.sourceTurnIds?.contains(target.id) == true) previousRoot
+                if (crossTopicReset) targetQuestion
+                else if (previousRoot != null && sameTopic) previousRoot
                 else targetQuestion
             }
-            else -> previousRoot ?: targetQuestion
+            else -> if (crossTopicReset) targetQuestion
+            else if (target.id.isBlank() && !queueRootQuestion.isNullOrBlank()) previousRoot ?: queueRootQuestion
+            else previousRoot ?: targetQuestion
         }
-        val currentIsPureFollowUp = requiresPriorContextWithoutHistory(signals) ||
+        val pureFollowUpCue = requiresPriorContextWithoutHistory(signals) ||
+            (signals.followUpCue && signals.namedEntities.isEmpty() && signals.clean.length <= 20) ||
             (signals.clean.length <= 8 && (signals.questionLike || signals.followUpCue)) ||
             (signals.continuationPrefix && signals.clean.length <= 10)
+        val concreteIssueFocus = if (
+            pureFollowUpCue &&
+            (signals.conditional || Regex("(失败|超时|宕机|挂了|积压|冲突|重复|抖动|异常)").containsMatchIn(clean))
+        ) deriveFollowUpFocus(clean) else ""
         val targetFocus = when {
             candidateActual.isNotBlank() -> deriveCandidateFocus(candidateActual, targetQuestion)
             isPendingQuestion -> targetQuestion
+            crossTopicReset -> sanitizeContextValue(clean, MAX_FOCUS_CHARS)
             relation == QuestionRelation.CROSS_TURN_FOLLOW_UP -> sanitizeContextValue(clean, MAX_FOCUS_CHARS)
-            currentIsPureFollowUp && previousState?.currentFocus?.isNotBlank() == true -> previousState.currentFocus
-            currentIsPureFollowUp -> targetQuestion
+            concreteIssueFocus.isNotBlank() -> concreteIssueFocus
+            pureFollowUpCue && previousState?.currentFocus?.isNotBlank() == true -> previousState.currentFocus
+            pureFollowUpCue -> targetQuestion
             else -> sanitizeContextValue(clean, MAX_FOCUS_CHARS)
         }
         val baseFocus = resolvedEntity?.takeIf { it.isNotBlank() } ?: targetFocus
         val constraints = LinkedHashSet<String>()
-        previousState?.confirmedConstraints?.forEach { constraints += it }
+        if (!crossTopicReset) previousState?.confirmedConstraints?.forEach { constraints += it }
         constraints += extractExplicitConstraints(clean)
         val excluded = extractExclusions(clean)
         val candidatePoints = if (candidateActual.isNotBlank()) {
             extractCandidateConfirmedPoints(candidateActual).ifEmpty { listOf(sanitizeContextValue(candidateActual, 160)) }
         } else emptyList()
-        val mergedCandidatePoints = mergeStrings(previousState?.candidateConfirmedPoints.orEmpty(), candidatePoints, max = 6)
-        val discussed = mergeApproaches(
-            if (relation == QuestionRelation.CROSS_TURN_FOLLOW_UP) {
-                extractDiscussedApproaches(target.answer).ifEmpty { extractDiscussedApproaches(candidateActual) }
-            } else {
-                previousState?.discussedApproaches.orEmpty() + extractDiscussedApproaches(candidateActual.ifBlank { aiSuggested })
-            },
-            extractDiscussedApproaches(target.answer),
-            extractDiscussedApproaches(candidateActual),
-        ).filterNot { approach -> isExcluded(approach, excluded) }
+        val mergedCandidatePoints = if (crossTopicReset) candidatePoints.take(6)
+        else mergeStrings(previousState?.candidateConfirmedPoints.orEmpty(), candidatePoints, max = 6)
+        val discussed = if (crossTopicReset) {
+            mergeApproaches(
+                extractDiscussedApproaches(target.answer),
+                extractDiscussedApproaches(candidateActual),
+            ).filterNot { approach -> isExcluded(approach, excluded) }
+        } else {
+            mergeApproaches(
+                if (relation == QuestionRelation.CROSS_TURN_FOLLOW_UP) {
+                    extractDiscussedApproaches(target.answer).ifEmpty { extractDiscussedApproaches(candidateActual) }
+                } else {
+                    previousState?.discussedApproaches.orEmpty() + extractDiscussedApproaches(candidateActual.ifBlank { aiSuggested })
+                },
+                extractDiscussedApproaches(target.answer),
+                extractDiscussedApproaches(candidateActual),
+            ).filterNot { approach -> isExcluded(approach, excluded) }
+        }
         val entities = mergeEntities(
-            if (relation == QuestionRelation.CROSS_TURN_FOLLOW_UP) {
+            if (crossTopicReset) emptyList()
+            else if (relation == QuestionRelation.CROSS_TURN_FOLLOW_UP) {
                 previousState?.keyEntities.orEmpty() + extractNamedEntities(targetQuestion)
             } else previousState?.keyEntities.orEmpty(),
             signals.namedEntities,
@@ -1165,16 +1391,19 @@ internal object ConversationContextResolver {
             discussedApproaches = discussed,
             confirmedConstraints = constraintsList,
             referencedTurnIds = referencedIds,
-            sourceTurnIds = mergeSourceTurnIds(
-                if (relation == QuestionRelation.CROSS_TURN_FOLLOW_UP) null else previousState,
-                referencedIds,
-            ).let { if (relation == QuestionRelation.CROSS_TURN_FOLLOW_UP) (it + listOfNotNull(previousState?.rootTurnId)).distinct() else it },
-            rootTurnId = when (relation) {
-                QuestionRelation.CROSS_TURN_FOLLOW_UP -> target.id.takeIf { it.isNotBlank() } ?: previousState?.rootTurnId
+            sourceTurnIds = when {
+                crossTopicReset -> referencedIds
+                relation == QuestionRelation.CROSS_TURN_FOLLOW_UP ->
+                    (mergeSourceTurnIds(previousState, referencedIds) + listOfNotNull(previousState?.rootTurnId)).distinct()
+                else -> mergeSourceTurnIds(previousState, referencedIds)
+            },
+            rootTurnId = when {
+                crossTopicReset -> target.id.takeIf { it.isNotBlank() }
+                relation == QuestionRelation.CROSS_TURN_FOLLOW_UP -> target.id.takeIf { it.isNotBlank() } ?: previousState?.rootTurnId
                 else -> previousState?.rootTurnId ?: target.id.takeIf { it.isNotBlank() }
             },
             candidateConfirmedPoints = mergedCandidatePoints,
-            lastTurnId = history.lastOrNull()?.id,
+            lastTurnId = history.lastOrNull()?.id?.takeIf { it.isNotBlank() },
         )
         val relevantTurns = if (relation == QuestionRelation.CROSS_TURN_FOLLOW_UP) listOf(target) else emptyList()
         val note = when (relation) {
@@ -1200,6 +1429,12 @@ internal object ConversationContextResolver {
             note = note + if (isPendingQuestion) " The immediately preceding answer was still streaming when this question arrived; its partial output is not a completed or confirmed answer and must not be treated as a candidate fact." else "",
             ambiguousCandidates = emptyList(),
             noHistory = false,
+            selectedTurnId = target.id.takeIf { it.isNotBlank() },
+            queuedParentQuestions = history
+                .filter { it.id.isBlank() && it.question.isNotBlank() }
+                .map { cleanQuestion(it.question) }
+                .filter { it.isNotBlank() && !it.equals(clean, ignoreCase = true) }
+                .distinctBy { it.lowercase(Locale.ROOT) },
         )
         val query = buildRetrievalQuery(
             relation = relation,
@@ -1235,7 +1470,44 @@ internal object ConversationContextResolver {
             confirmedConstraints = constraintsList,
             resolvedEntity = resolvedEntity,
             keyEntities = entities,
+            localRetrievalQuery = query,
+            remoteRetrievalQuery = buildRemoteRetrievalQuery(clean, safeRemoteTopicRoot(root, history, clean), relation),
+            selectedTurnId = target.id.takeIf { it.isNotBlank() },
         )
+    }
+
+    private fun deriveFollowUpFocus(clean: String): String {
+        val stripped = clean.trim().trimEnd('？', '?', '。', '！', '!', '，', ',')
+            .removePrefix("那").removePrefix("那么")
+            .removePrefix("如果").removePrefix("要是").removePrefix("假设").removePrefix("万一")
+            .trim()
+        val cleaned = Regex("(?:的话)?(?:怎么办|怎么处理|怎么解决|如何解决|如何做|怎么保证|怎么配置|怎么设置|有什么缺点|有什么优点|有哪些|是什么|呢|吗)$")
+            .replace(stripped, "")
+            .trim()
+            .removeSuffix("了")
+            .trim()
+        return sanitizeContextValue(cleaned, 120)
+    }
+
+    private fun safeRemoteTopicRoot(root: String?, history: List<InterviewTurn>, clean: String): String? {
+        val candidate = root?.let { sanitizeContextValue(stripSpokenBackground(it), 140) }?.takeIf { it.isNotBlank() } ?: return null
+        if (candidate.equals(clean, ignoreCase = true) || clean.contains(candidate, ignoreCase = true)) return null
+        val fromInterviewerQuestion = history.any { turn ->
+            val q = cleanQuestion(turn.question)
+            q.isNotBlank() && (q.equals(candidate, ignoreCase = true) || q.contains(candidate, ignoreCase = true))
+        }
+        return if (fromInterviewerQuestion) candidate else null
+    }
+
+    private fun buildRemoteRetrievalQuery(clean: String, safeRoot: String?, relation: QuestionRelation): String {
+        val parts = LinkedHashSet<String>()
+        val safeClean = sanitizeContextValue(stripSpokenBackground(clean), 200)
+        if (safeClean.isNotBlank()) parts += safeClean
+        if (relation != QuestionRelation.NEW_TOPIC && !safeRoot.isNullOrBlank()) {
+            val root = sanitizeContextValue(safeRoot, 140)
+            if (root.isNotBlank() && !safeClean.contains(root, ignoreCase = true)) parts += root
+        }
+        return sanitizeContextValue(parts.joinToString(" "), MAX_RETRIEVAL_QUERY_CHARS)
     }
 
     private fun emptyResolution(input: ConversationContextInput, clean: String): ResolvedQuestionContext {
@@ -1344,12 +1616,17 @@ internal object ConversationContextResolver {
         note: String,
         ambiguousCandidates: List<String>,
         noHistory: Boolean,
+        selectedTurnId: String? = null,
+        queuedParentQuestions: List<String> = emptyList(),
     ): String {
         val safeRoot = sanitizeContextValue(root, MAX_TOPIC_ROOT_CHARS)
         val safeFocus = sanitizeContextValue(focus, MAX_FOCUS_CHARS)
         val safeResolved = sanitizeContextValue(resolvedQuestion, 420)
         val safeCandidateActual = sanitizeContextValue(candidateActual, MAX_CONTEXT_VALUE_CHARS)
         val safeAiSuggested = sanitizeContextValue(aiSuggested, MAX_CONTEXT_VALUE_CHARS)
+        val outsideTurns = relevantTurns.filter { it.id !in recentWindowIds && it.id.isNotBlank() }
+        val selectedTurnOutsideWindow = selectedTurnId != null && selectedTurnId.isNotBlank() && selectedTurnId !in recentWindowIds &&
+            outsideTurns.any { it.id == selectedTurnId }
         return buildString {
             append("<conversation_context>\n")
             append("  <relation>").append(relation.name).append("</relation>\n")
@@ -1367,14 +1644,24 @@ internal object ConversationContextResolver {
                 append("</excluded_or_negated>\n")
             }
             if (safeCandidateActual.isNotBlank()) {
-                append("  <candidate_actual_answer>Candidate-confirmed actual answer: ")
-                append(safeCandidateActual).append("</candidate_actual_answer>\n")
+                when {
+                    selectedTurnOutsideWindow -> append("  <candidate_actual_answer>Candidate-confirmed actual answer is rendered with explicit role labels in relevant_previous_turns above.</candidate_actual_answer>\n")
+                    else -> {
+                        append("  <candidate_actual_answer>Candidate-confirmed actual answer: ")
+                        append(safeCandidateActual).append("</candidate_actual_answer>\n")
+                    }
+                }
             } else {
                 append("  <candidate_actual_answer>Not reliably captured. Never treat AI suggestions as the candidate's actual words or confirmed experience.</candidate_actual_answer>\n")
             }
             if (safeAiSuggested.isNotBlank()) {
-                append("  <ai_suggested_answer>AI-generated previous reference (NOT the candidate's actual words; for understanding the discussion direction only): ")
-                append(safeAiSuggested).append("</ai_suggested_answer>\n")
+                when {
+                    selectedTurnOutsideWindow -> append("  <ai_suggested_answer>AI-generated previous reference is rendered with explicit role labels in relevant_previous_turns above (NOT the candidate's actual words).</ai_suggested_answer>\n")
+                    else -> {
+                        append("  <ai_suggested_answer>AI-generated previous reference (NOT the candidate's actual words; for understanding the discussion direction only): ")
+                        append(safeAiSuggested).append("</ai_suggested_answer>\n")
+                    }
+                }
             }
             if (entities.isNotEmpty()) {
                 append("  <key_entities>")
@@ -1386,12 +1673,18 @@ internal object ConversationContextResolver {
                 append(approaches.take(MAX_APPROACH_COUNT).joinToString(" | ") { sanitizeContextValue(it, 120) })
                 append("</discussed_approaches>\n")
             }
+            if (queuedParentQuestions.isNotEmpty()) {
+                append("  <queued_parent_questions>\n")
+                queuedParentQuestions.distinctBy { it.trim().lowercase(Locale.ROOT) }.takeLast(3).forEach { q ->
+                    append("    Interviewer queued question: ").append(sanitizeContextValue(q, 300)).append('\n')
+                }
+                append("  </queued_parent_questions>\n")
+            }
             if (ambiguousCandidates.isNotEmpty()) {
                 append("  <ambiguous_candidates>")
                 append(ambiguousCandidates.joinToString(" | ") { sanitizeContextValue(it, 140) })
                 append("</ambiguous_candidates>\n")
             }
-            val outsideTurns = relevantTurns.filter { it.id !in recentWindowIds && it.id.isNotBlank() }
             if (outsideTurns.isNotEmpty()) {
                 append("  <relevant_previous_turns>\n")
                 outsideTurns.takeLast(3).forEach { turn ->
@@ -1491,7 +1784,13 @@ internal object ConversationContextResolver {
     }
 
     private fun extractOrderedOptions(question: String, answer: String): List<String> {
-        val combined = listOf(question, stripLocalKnowledgeReferenceBlocks(answer)).filter { it.isNotBlank() }
+        // An ordinal follow-up question ("第一种有什么缺点？") must never be extracted as an option
+        // definition; only the referenced answer/question that actually enumerated options counts.
+        val questionIsOrdinalFollowUp = isOrdinalFollowUpQuestion(cleanQuestion(question))
+        val combined = buildList {
+            if (!questionIsOrdinalFollowUp) add(question)
+            add(stripLocalKnowledgeReferenceBlocks(answer))
+        }.filter { it.isNotBlank() }
         // 1. Explicit ordinal definitions ("第一种是 RDB", "second approach: AOF").
         val explicit = sortedMapOf<Int, String>()
         combined.forEach { text ->
@@ -1691,8 +1990,21 @@ internal object ConversationContextResolver {
         return ids
     }
 
+    private fun stripSpokenBackground(text: String): String {
+        if (text.isBlank()) return ""
+        return text.replace(spokenBackgroundBlock, " ")
+            .replace(spokenBackgroundTag, " ")
+            .replace(Regex("\\n{3,}"), "\n\n")
+            .trim()
+    }
+
     private fun cleanQuestion(raw: String): String {
-        val afterTag = raw.substringAfterLast("\nQuestion: ").trim()
+        val withoutBackground = stripSpokenBackground(raw)
+        val afterTag = withoutBackground.substringAfterLast("\nQuestion: ").let { candidate ->
+            if (candidate == withoutBackground && withoutBackground.startsWith("Question:")) {
+                withoutBackground.removePrefix("Question:").trim()
+            } else candidate.trim()
+        }
         return stripLocalKnowledgeReferenceBlocks(afterTag)
             .replace(Regex("\\s+"), " ")
             .trim()
