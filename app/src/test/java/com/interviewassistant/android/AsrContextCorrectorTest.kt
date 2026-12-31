@@ -303,6 +303,7 @@ class AsrContextCorrectorTest {
             "It is also too slow",
             "Spring is also too slow",
             "The login form is also too confusing for new users.",
+            "When using Spring, we found the login flow also too confusing for new users.",
             // Line breaks (LF and standalone CR) inside/after either phrase must never match or borrow next-line cues.
             "Spring\nGetaway 怎么和 Also\nToo 结合",
             "聊一聊 Spring\nGetaway",

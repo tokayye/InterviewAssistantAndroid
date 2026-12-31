@@ -143,8 +143,8 @@ internal object AsrContextCorrector {
         "(?i)(?<![A-Za-z0-9_])(?:" +
             "integrat(?:e|es|ed|ing|ion)|implement(?:s|ed|ing|ation)?|configure(?:s|d|ing)?|connect(?:s|ed|ing|ion)?|" +
             "use|uses|used|using|with|via|enable(?:s|d)?|add|adds|added|adopt(?:s|ed)?|deploy(?:s|ed|ing)?|" +
-            "接入|集成|结合|对接|鉴权|授权|认证|登录" +
-            ")(?![A-Za-z0-9_])",
+            "接入|集成|结合|对接|鉴权|授权|认证|登录|和|与" +
+            ")[ \\t]*\\z",
     )
 
     private val alsoTooFollowingWord = Regex("^[ \\t]+([A-Za-z][A-Za-z'-]*)(?![A-Za-z0-9_])")
