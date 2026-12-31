@@ -19,6 +19,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -558,6 +559,426 @@ class InterviewViewModelContextTest {
             val manual = calls[3]
             assertTrue(manual.question.contains("Kafka"))
             assertFalse("stale parent leaked into manual question prompt: ${manual.prompt}", manual.prompt.contains("Redis 分布式锁"))
+        } finally {
+            harness.close()
+        }
+    }
+
+    // ---------- Round 2 P1-1: remote question-bank pre-send authorization/config race ----------
+
+    @Test
+    fun revocationBeforeRemoteRequestPreventsOutboundPostAndDropsLocalKnowledge() {
+        val localSecret = "SENSITIVE_LOCAL_MARKER_170"
+        val remoteSecret = "REMOTE_CONTEXT_SECRET_170"
+        val (controller, libraryId, _) = localKnowledgeController(
+            "AI-170 发送前撤销",
+            "cache.md",
+            "$localSecret Redis 分布式锁与缓存过期策略说明。",
+        )
+        val prefs = prefsWithResumeAndRemote()
+        val remoteFactory = RecordingCallFactory { request -> remoteJsonResponse(request, context = remoteSecret) }
+        var capturedPrompt = ""
+        val requester: LiveAnswerRequester = { _, prompt, _, _, _ ->
+            capturedPrompt = prompt
+            null
+        }
+        val harness = Harness(tempFolder, prefs, emptyList(), controller, requester)
+        try {
+            harness.viewModel.remoteQuestionCallFactoryForTest = remoteFactory
+            harness.viewModel.preRemoteRequestHookForTest = {
+                assertTrue(controller.setLibrarySelectedForSession(libraryId, false).isSuccess)
+            }
+            harness.viewModel.setQuestion("Redis 分布式锁与缓存过期策略怎么调整？")
+            harness.viewModel.submit(TranscriptStore.state.value)
+
+            assertEquals("revocation before remote send must suppress the POST", 0, remoteFactory.requests.size)
+            val state = harness.viewModel.state.value
+            assertEquals(emptyList<RemoteQuestionSource>(), state.remoteQuestionSources)
+            assertEquals("题库暂不可用或无匹配，使用本地资料继续回答", state.remoteQuestionStatus)
+            assertEquals(emptyList<KnowledgeSourceRef>(), state.localKnowledgeSources)
+            assertEquals("本地知识库授权、启停或文档已变更，旧命中已废弃", state.localKnowledgeStatus)
+            assertFalse(capturedPrompt.contains(localSecret))
+            assertFalse(capturedPrompt.contains(remoteSecret))
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun toggleOffBeforeRemoteRequestPreventsOutboundPost() {
+        val remoteSecret = "REMOTE_CONTEXT_SECRET_170"
+        val prefs = prefsWithResumeAndRemote()
+        val remoteFactory = RecordingCallFactory { request -> remoteJsonResponse(request, context = remoteSecret) }
+        var capturedPrompt = ""
+        val requester: LiveAnswerRequester = { _, prompt, _, _, _ ->
+            capturedPrompt = prompt
+            null
+        }
+        val harness = Harness(tempFolder, prefs, emptyList(), null, requester)
+        try {
+            harness.viewModel.remoteQuestionCallFactoryForTest = remoteFactory
+            harness.viewModel.preRemoteRequestHookForTest = {
+                harness.viewModel.setRemoteQuestionEnabled(false)
+            }
+            harness.viewModel.setQuestion("Redis 分布式锁与缓存过期策略怎么调整？")
+            harness.viewModel.submit(TranscriptStore.state.value)
+
+            assertEquals("toggle-off before remote send must suppress the POST", 0, remoteFactory.requests.size)
+            val state = harness.viewModel.state.value
+            assertEquals(emptyList<RemoteQuestionSource>(), state.remoteQuestionSources)
+            assertEquals("题库已关闭", state.remoteQuestionStatus)
+            assertFalse(capturedPrompt.contains(remoteSecret))
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun postReturnBaseUrlChangeDiscardsRemoteResultAndRevokesUiSources() {
+        val remoteSecret = "REMOTE_CONTEXT_SECRET_170"
+        val prefs = prefsWithResumeAndRemote()
+        val remoteFactory = RecordingCallFactory { request -> remoteJsonResponse(request, context = remoteSecret) }
+        var capturedPrompt = ""
+        val requester: LiveAnswerRequester = { _, prompt, _, _, _ ->
+            capturedPrompt = prompt
+            null
+        }
+        val harness = Harness(tempFolder, prefs, emptyList(), null, requester)
+        try {
+            harness.viewModel.remoteQuestionCallFactoryForTest = remoteFactory
+            harness.viewModel.retrievalSuspendHookForTest = {
+                assertTrue(harness.viewModel.setRemoteQuestionBaseUrl("https://changed.example.invalid"))
+            }
+            harness.viewModel.setQuestion("Redis 分布式锁与缓存过期策略怎么调整？")
+            harness.viewModel.submit(TranscriptStore.state.value)
+
+            assertEquals(1, remoteFactory.requests.size)
+            val state = harness.viewModel.state.value
+            assertEquals(emptyList<RemoteQuestionSource>(), state.remoteQuestionSources)
+            assertEquals("题库结果已失效，使用本地资料继续回答", state.remoteQuestionStatus)
+            assertFalse(capturedPrompt.contains(remoteSecret))
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun postReturnToggleOffDiscardsRemoteResultAndShowsClosedStatus() {
+        val remoteSecret = "REMOTE_CONTEXT_SECRET_170"
+        val prefs = prefsWithResumeAndRemote()
+        val remoteFactory = RecordingCallFactory { request -> remoteJsonResponse(request, context = remoteSecret) }
+        var capturedPrompt = ""
+        val requester: LiveAnswerRequester = { _, prompt, _, _, _ ->
+            capturedPrompt = prompt
+            null
+        }
+        val harness = Harness(tempFolder, prefs, emptyList(), null, requester)
+        try {
+            harness.viewModel.remoteQuestionCallFactoryForTest = remoteFactory
+            harness.viewModel.retrievalSuspendHookForTest = {
+                harness.viewModel.setRemoteQuestionEnabled(false)
+            }
+            harness.viewModel.setQuestion("Redis 分布式锁与缓存过期策略怎么调整？")
+            harness.viewModel.submit(TranscriptStore.state.value)
+
+            assertEquals(1, remoteFactory.requests.size)
+            val state = harness.viewModel.state.value
+            assertEquals(emptyList<RemoteQuestionSource>(), state.remoteQuestionSources)
+            assertEquals("题库已关闭", state.remoteQuestionStatus)
+            assertFalse(capturedPrompt.contains(remoteSecret))
+        } finally {
+            harness.close()
+        }
+    }
+
+    // ---------- Round 2 P1-2: completed voice dispatch binding must not leak into manual new question ----------
+
+    @Test
+    fun realViewModelVoiceQuestionSuccessThenManualQuestionDoesNotInheritCompletedBinding() {
+        val prefs = prefsWithResumeAndRemote().apply {
+            values["remote_question_enabled"] = false
+            values["spoken_trigger_mode"] = "auto"
+        }
+        val calls = mutableListOf<CapturedCall>()
+        val requester: LiveAnswerRequester = { _, prompt, question, onToken, onDone ->
+            calls += CapturedCall(question, prompt, onToken, onDone)
+            null
+        }
+        val harness = Harness(tempFolder, prefs, emptyList(), null, requester)
+        try {
+            TranscriptStore.clear()
+            val generation = TranscriptStore.begin()
+            harness.viewModel.setAutoAssist(true)
+            TranscriptStore.appendFinalized(
+                id = generation,
+                confirmed = listOf("请介绍一下 Redis 分布式锁的设计原理是什么？"),
+                speaker = SpeakerIdentity.OTHER,
+                source = TranscriptEntrySource.DOUBAO_ASR,
+                partial = "",
+                stage = AssistPipelineStage.WAITING_FOR_SPEECH,
+            )
+            assertEquals(1, calls.size)
+            harness.viewModel.stopAnswerGeneration()
+            TranscriptStore.appendFinalized(
+                id = generation,
+                confirmed = listOf("那它的过期策略怎么调整？"),
+                speaker = SpeakerIdentity.OTHER,
+                source = TranscriptEntrySource.DOUBAO_ASR,
+                partial = "",
+                stage = AssistPipelineStage.WAITING_FOR_SPEECH,
+            )
+            assertEquals(2, calls.size)
+            val b = calls[1]
+            assertTrue(b.prompt.contains("Redis 分布式锁"))
+            assertTrue(harness.viewModel.state.value.generating)
+
+            // B succeeds and completes delivery without any stop/cancel.
+            b.onToken("B 的完整回答。")
+            b.onDone(null)
+            assertFalse("B should finish generating", harness.viewModel.state.value.generating)
+            assertTrue("B answer should be delivered", harness.viewModel.state.value.answer.contains("B 的完整回答"))
+
+            // Manual C immediately afterwards must not reuse B's completed dispatch binding or leak A.
+            harness.viewModel.setQuestion("Kafka 如何保证消息顺序？")
+            harness.viewModel.submit(TranscriptStore.state.value)
+            assertEquals("manual C should dispatch one new request", 3, calls.size)
+            val manual = calls[2]
+            assertTrue(manual.question.contains("Kafka"))
+            assertEquals("", tagBlock(manual.prompt, "queued_parent_questions").trim())
+            assertFalse(
+                "completed B binding / stopped A leaked into manual C prompt: ${manual.prompt}",
+                manual.prompt.contains("Redis 分布式锁"),
+            )
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun realViewModelManualSubmitWhilePendingQueueExistsDoesNotLeakBindingOrDropQueue() {
+        val prefs = prefsWithResumeAndRemote().apply {
+            values["remote_question_enabled"] = false
+            values["spoken_trigger_mode"] = "auto"
+        }
+        val calls = mutableListOf<CapturedCall>()
+        val requester: LiveAnswerRequester = { _, prompt, question, onToken, onDone ->
+            calls += CapturedCall(question, prompt, onToken, onDone)
+            null
+        }
+        val harness = Harness(tempFolder, prefs, emptyList(), null, requester)
+        try {
+            TranscriptStore.clear()
+            val generation = TranscriptStore.begin()
+            harness.viewModel.setAutoAssist(true)
+            TranscriptStore.appendFinalized(
+                id = generation,
+                confirmed = listOf("请介绍一下 Redis 分布式锁的设计原理是什么？"),
+                speaker = SpeakerIdentity.OTHER,
+                source = TranscriptEntrySource.DOUBAO_ASR,
+                partial = "",
+                stage = AssistPipelineStage.WAITING_FOR_SPEECH,
+            )
+            assertEquals(1, calls.size)
+            assertTrue(harness.viewModel.state.value.generating)
+
+            // B is enqueued while A is generating and stays in the pending queue.
+            harness.viewModel.enqueueQuestionForTest("Kafka 如何保证消息顺序？")
+            assertEquals("queued B must not dispatch while A is generating", 1, calls.size)
+            assertEquals(1, harness.viewModel.state.value.queuedQuestions)
+
+            // Manual C while A is generating is rejected as concurrent and must not disturb the queue.
+            harness.viewModel.setQuestion("MySQL 索引失效场景？")
+            harness.viewModel.submit(TranscriptStore.state.value)
+            assertEquals("concurrent manual submit must not dispatch", 1, calls.size)
+            assertEquals(1, harness.viewModel.state.value.queuedQuestions)
+
+            // Stop A (binding invalidated, B still queued), then manually submit C.
+            harness.viewModel.stopAnswerGeneration()
+            harness.viewModel.setQuestion("MySQL 索引失效场景？")
+            harness.viewModel.submit(TranscriptStore.state.value)
+            assertEquals("manual C should dispatch while B stays queued", 2, calls.size)
+            val manual = calls[1]
+            assertTrue(manual.question.contains("MySQL"))
+            assertEquals("", tagBlock(manual.prompt, "queued_parent_questions").trim())
+            assertFalse(
+                "stopped A / queued B leaked into manual C prompt: ${manual.prompt}",
+                manual.prompt.contains("Redis 分布式锁"),
+            )
+            assertFalse(manual.prompt.contains("Kafka 如何保证消息顺序"))
+
+            // Completing C drains the pending B queue with B's own question, never A/C's binding.
+            manual.onToken("C 的回答。")
+            manual.onDone(null)
+            assertEquals("pending B should dispatch after C completes", 3, calls.size)
+            val queuedB = calls[2]
+            assertTrue("queued B question mismatch: ${queuedB.question}", queuedB.question.contains("Kafka"))
+            assertFalse("stopped A leaked into queued B prompt: ${queuedB.prompt}", queuedB.prompt.contains("Redis 分布式锁"))
+        } finally {
+            harness.close()
+        }
+    }
+
+    // ---------- Round 2 P2-3: UI sources must mirror the actual rendered/filtered send ----------
+
+    @Test
+    fun uiLocalSourcesMatchActualPromptFilteringWhenQueryChangesDuringRequest() {
+        val controller = LocalKnowledgeController(
+            storage = InMemoryKnowledgeStorage(),
+            remoteImporter = KnowledgeRemoteImporter(
+                object : KnowledgeHttpClient {
+                    override suspend fun get(url: String, maxBytes: Int, accept: String?): KnowledgeHttpResult =
+                        error("unexpected network call: $url")
+                },
+            ),
+            semanticEncoder = HashedKnowledgeSemanticEncoder(),
+            now = { 1_700_000_000_000L },
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+        val libA = controller.createLibrary("libA").getOrThrow()
+        val libB = controller.createLibrary("libB").getOrThrow()
+        assertTrue(controller.setLibrarySelectedForSession(libA.id, true).isSuccess)
+        assertTrue(controller.setLibrarySelectedForSession(libB.id, true).isSuccess)
+        val docA = kotlinx.coroutines.runBlocking {
+            controller.importLocalFile(
+                libA.id,
+                "lock.md",
+                "LOCAL_A_SECRET Redis 分布式锁 SETNX 说明。".toByteArray(),
+            )
+        } as KnowledgeImportOutcome.Success
+        val docB = kotlinx.coroutines.runBlocking {
+            controller.importLocalFile(
+                libB.id,
+                "ttl.md",
+                "LOCAL_B_SECRET Redis 分布式锁与过期策略 TTL 调整说明。".toByteArray(),
+            )
+        } as KnowledgeImportOutcome.Success
+        val sourceA = KnowledgeSourceRef(
+            libraryId = libA.id,
+            libraryName = "libA",
+            documentId = docA.documents.single().id,
+            documentTitle = "lock.md",
+            sourceType = KnowledgeSourceType.MARKDOWN,
+        )
+        val history = listOf(
+            InterviewTurn(
+                question = "Redis 分布式锁怎么设计？",
+                answer = "AI 建议：使用 SETNX 和过期时间。",
+                id = "turn-a",
+                candidateActualAnswer = "使用 SETNX 并设置过期时间。",
+                candidateAnswerSource = CandidateAnswerSource.MANUAL_SUPPLEMENT,
+                localKnowledgeSources = listOf(sourceA),
+                knowledgeProvenanceComplete = true,
+            ),
+        )
+        val prefs = prefsWithResumeAndRemote().apply {
+            values["remote_question_enabled"] = false
+        }
+        var capturedPrompt = ""
+        val requester: LiveAnswerRequester = { _, prompt, _, _, _ ->
+            capturedPrompt = prompt
+            null
+        }
+        val harness = Harness(tempFolder, prefs, history, controller, requester)
+        try {
+            // Revoking libA changes the authorized history and therefore the resolved retrieval query,
+            // while libB (still authorized) still produces local hits for the original query.
+            harness.viewModel.retrievalSuspendHookForTest = {
+                assertTrue(controller.setLibrarySelectedForSession(libA.id, false).isSuccess)
+            }
+            harness.viewModel.setQuestion("那它的过期策略怎么调整？")
+            harness.viewModel.submit(TranscriptStore.state.value)
+
+            val state = harness.viewModel.state.value
+            assertEquals("UI must publish no local sources when queryChanged discards injection", emptyList<KnowledgeSourceRef>(), state.localKnowledgeSources)
+            assertEquals("", state.localKnowledgeStatus)
+            assertTrue("UI highlights must be empty when injection was discarded", state.localAnswerHighlights.isEmpty())
+            assertFalse("discarded libB material must not reach prompt", capturedPrompt.contains("LOCAL_B_SECRET"))
+            assertFalse("revoked libA material must not reach prompt", capturedPrompt.contains("LOCAL_A_SECRET"))
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun retryAttemptAfterRemoteBaseUrlChangeRevokesPublishedRemoteSourcesAndPrompt() {
+        val remoteSecret = "REMOTE_CONTEXT_SECRET_170"
+        val prefs = prefsWithResumeAndRemote()
+        val remoteFactory = RecordingCallFactory { request -> remoteJsonResponse(request, context = remoteSecret) }
+        var capturedPrompt = ""
+        val requester: LiveAnswerRequester = { _, prompt, _, _, _ ->
+            capturedPrompt = prompt
+            null
+        }
+        val harness = Harness(tempFolder, prefs, emptyList(), null, requester)
+        try {
+            harness.viewModel.remoteQuestionCallFactoryForTest = remoteFactory
+            harness.viewModel.setQuestion("Redis 分布式锁与缓存过期策略怎么调整？")
+            harness.viewModel.submit(TranscriptStore.state.value)
+
+            assertEquals(1, remoteFactory.requests.size)
+            assertTrue(capturedPrompt.contains(remoteSecret))
+            assertEquals(1, harness.viewModel.state.value.remoteQuestionSources.size)
+            assertEquals("题库引用 1 个来源", harness.viewModel.state.value.remoteQuestionStatus)
+
+            val gate = harness.viewModel.latestAttemptGateForTest
+            assertNotNull("attempt gate must be exposed for the real send/retry boundary", gate)
+            // Address changes after the first attempt; the next actual attempt (auto-retry boundary)
+            // must rebuild the prompt without the stale remote result and revoke the UI sources.
+            assertTrue(harness.viewModel.setRemoteQuestionBaseUrl("https://changed.example.invalid"))
+            val retryPrompt = gate!!.prepareAttempt(1)
+            assertNotNull(retryPrompt)
+            assertFalse(retryPrompt!!.contains(remoteSecret))
+            val state = harness.viewModel.state.value
+            assertEquals(emptyList<RemoteQuestionSource>(), state.remoteQuestionSources)
+            assertEquals("题库结果已失效，使用本地资料继续回答", state.remoteQuestionStatus)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun retryAttemptAfterLibraryRevocationRevokesPublishedRemoteAndLocalSources() {
+        val localSecret = "SENSITIVE_LOCAL_MARKER_170"
+        val remoteSecret = "REMOTE_CONTEXT_SECRET_170"
+        val (controller, libraryId, _) = localKnowledgeController(
+            "AI-170 重试撤销",
+            "cache.md",
+            "$localSecret Redis 分布式锁与缓存过期策略说明。",
+        )
+        val prefs = prefsWithResumeAndRemote()
+        val remoteFactory = RecordingCallFactory { request -> remoteJsonResponse(request, context = remoteSecret) }
+        var capturedPrompt = ""
+        val requester: LiveAnswerRequester = { _, prompt, _, _, _ ->
+            capturedPrompt = prompt
+            null
+        }
+        val harness = Harness(tempFolder, prefs, emptyList(), controller, requester)
+        try {
+            harness.viewModel.remoteQuestionCallFactoryForTest = remoteFactory
+            harness.viewModel.setQuestion("Redis 分布式锁与缓存过期策略怎么调整？")
+            harness.viewModel.submit(TranscriptStore.state.value)
+
+            assertEquals(1, remoteFactory.requests.size)
+            assertTrue(capturedPrompt.contains(remoteSecret))
+            assertTrue(capturedPrompt.contains(localSecret))
+            val stateBefore = harness.viewModel.state.value
+            assertEquals(1, stateBefore.remoteQuestionSources.size)
+            assertEquals(1, stateBefore.localKnowledgeSources.size)
+
+            val gate = harness.viewModel.latestAttemptGateForTest
+            assertNotNull("attempt gate must be exposed for the real send/retry boundary", gate)
+            // Revocation happens between attempts, outside the ViewModel; the retry attempt gate must
+            // rebuild the prompt and revoke both UI-published remote and local sources.
+            assertTrue(controller.setLibrarySelectedForSession(libraryId, false).isSuccess)
+            val retryPrompt = gate!!.prepareAttempt(1)
+            assertNotNull(retryPrompt)
+            assertFalse(retryPrompt!!.contains(remoteSecret))
+            assertFalse(retryPrompt.contains(localSecret))
+            val state = harness.viewModel.state.value
+            assertEquals(emptyList<RemoteQuestionSource>(), state.remoteQuestionSources)
+            assertEquals("题库结果已失效，使用本地资料继续回答", state.remoteQuestionStatus)
+            assertEquals(emptyList<KnowledgeSourceRef>(), state.localKnowledgeSources)
+            assertEquals("本地知识库授权、启停或文档已变更，旧命中已废弃", state.localKnowledgeStatus)
         } finally {
             harness.close()
         }

@@ -1521,6 +1521,20 @@ private data class PromptContextPlan(
     val safeProjectContext: String,
 )
 
+private fun historyKeyOf(history: List<InterviewTurn>): String = history.joinToString("\u0001") { turn ->
+    listOf(
+        turn.id,
+        turn.question,
+        turn.answer,
+        turn.candidateActualAnswer,
+        turn.candidateAnswerSource.name,
+        turn.knowledgeProvenanceComplete.toString(),
+        turn.localKnowledgeSources.toString(),
+        turn.derivedKnowledgeSources.toString(),
+        turn.knowledgeLibraryIds.toString(),
+    ).joinToString("\u0002")
+}
+
 class InterviewViewModel internal constructor(
     application: Application,
     private val testHooks: InterviewViewModelTestHooks?,
@@ -1661,6 +1675,9 @@ class InterviewViewModel internal constructor(
     internal var retrievalSuspendHookForTest: (suspend () -> Unit)? = null
     internal var preSendHookForTest: (() -> Unit)? = null
     internal var remoteQuestionCallFactoryForTest: Call.Factory? = null
+    internal var preRemoteRequestHookForTest: (() -> Unit)? = null
+    internal var latestAttemptGateForTest: AnswerAttemptAuthorizationGate? = null
+    private val remoteQuestionConfigVersion = java.util.concurrent.atomic.AtomicLong(0L)
     private class TurnTranslationScope(
         val turnId: String,
         val requestId: Long,
@@ -2772,6 +2789,7 @@ class InterviewViewModel internal constructor(
             healthCheckJob?.cancel()
             healthCheckJob = null
         }
+        remoteQuestionConfigVersion.incrementAndGet()
         contextPrefs.edit().putBoolean("remote_question_enabled", enabled).apply()
         mutable.value = mutable.value.copy(remoteQuestionEnabled = enabled,
             remoteQuestionStatus = if (enabled) "" else "题库已关闭",
@@ -2781,6 +2799,7 @@ class InterviewViewModel internal constructor(
 
     fun setRemoteQuestionBaseUrl(baseUrl: String): Boolean {
         val normalized = if (baseUrl.isBlank()) "" else RemoteQuestionLibrary.normalizeBaseUrl(baseUrl) ?: return false
+        remoteQuestionConfigVersion.incrementAndGet()
         contextPrefs.edit().putString("remote_question_base_url", normalized).apply()
         mutable.value = mutable.value.copy(remoteQuestionBaseUrl = normalized)
         return true
@@ -3978,7 +3997,11 @@ class InterviewViewModel internal constructor(
         // building prompt context so deleted Q&A turns can NEVER enter subsequent LLM requests.
         runCatching { syncWithHistoryState(historyController().state.value, historyController()) }
         val current = mutable.value
-        val dispatchedQuestion = transcriptQuestionDispatcher.currentDispatchedQuestion()?.takeIf { it.automatic }
+        val dispatchedQuestion = if (manualRequest) {
+            null
+        } else {
+            transcriptQuestionDispatcher.currentDispatchedQuestion()?.takeIf { it.automatic }
+        }
         val candidateOralId = if (oralQuestionIdParam != null) oralQuestionIdParam else dispatchedQuestion?.questionId
         val boundOralRevision = if (oralQuestionIdParam != null) oralRevisionParam else dispatchedQuestion?.revision ?: 1
         val requestCredentials = credentials()
@@ -4138,12 +4161,22 @@ class InterviewViewModel internal constructor(
         ))
         retrievalJob = appScope.launch {
             val localController = localKnowledgeControllerOrNull()
+            // Capture the authorization revision and live remote-question configuration BEFORE
+            // reading the authorized history snapshot / running retrieval. Any later change
+            // (revocation, toggle, address change) must block or discard the remote lookup.
+            val initialAccessRevision = localController?.state?.value?.accessRevision
+            val launchState = mutable.value
+            val initialRemoteEnabled = launchState.remoteQuestionEnabled
+            val initialRemoteBaseUrl = launchState.remoteQuestionBaseUrl
+            val initialRemoteConfigVersion = remoteQuestionConfigVersion.get()
+            val launchHistorySnapshot = current.history
             // All history parsing/resolution runs on the background dispatcher, never on the main thread.
+            val launchHistoryKey = withContext(backgroundDispatcher) { historyKeyOf(launchHistorySnapshot) }
             val authorizedHistoryForRequest = withContext(backgroundDispatcher) {
-                LocalKnowledgeHistoryGuard.authorizedHistory(current.history, localController)
+                LocalKnowledgeHistoryGuard.authorizedHistory(launchHistorySnapshot, localController)
             }
             val lastTurn = withContext(backgroundDispatcher) {
-                LocalKnowledgeHistoryGuard.followUpSourceTurn(current.history, localController)
+                LocalKnowledgeHistoryGuard.followUpSourceTurn(launchHistorySnapshot, localController)
             }
             val hasUnauthorizedLastTurn = current.history.isNotEmpty() && lastTurn == null
             val explicitInheritedContext = if (hasUnauthorizedLastTurn) {
@@ -4192,30 +4225,41 @@ class InterviewViewModel internal constructor(
                 }
             }
             val retrievalQuery = resolvedContext.retrievalQuery.ifBlank { displayQuestion }
-            // Capture the authorization revision before local retrieval so a revocation occurring
-            // while preparing the request also blocks the outbound remote question-bank call.
-            val accessRevisionBeforeRetrieval = localController?.state?.value?.accessRevision
             val pendingLocalInjection = if (localController != null) {
                 withContext(backgroundDispatcher) {
                     KnowledgeAnswerInjectionResolver.retrieve(localController, retrievalQuery, topK = 5)
                 }
             } else KnowledgeAnswerInjection.EMPTY
-            // Authorization must still hold before any remote question-bank request leaves the device.
+            // Authorization and remote configuration must still match the captured baseline before
+            // any remote question-bank request leaves the device.
+            preRemoteRequestHookForTest?.invoke()
+            currentCoroutineContext().ensureActive()
+            fun remoteConfigUnchangedLive(): Boolean {
+                val live = mutable.value
+                return remoteQuestionConfigVersion.get() == initialRemoteConfigVersion &&
+                    live.remoteQuestionEnabled == initialRemoteEnabled &&
+                    live.remoteQuestionBaseUrl == initialRemoteBaseUrl
+            }
+            fun remoteAuthorizationLive(): Boolean =
+                answerRequests.isCurrent(id) &&
+                    !isRequestSessionDeletedOrSwitched(requestSessionId, historyWriteToken) &&
+                    localController?.state?.value?.accessRevision == initialAccessRevision &&
+                    remoteConfigUnchangedLive()
             val remoteAccessRevision = localController?.state?.value?.accessRevision
-            val remoteAuthorizedBeforeSend = answerRequests.isCurrent(id) &&
-                !isRequestSessionDeletedOrSwitched(requestSessionId, historyWriteToken) &&
-                (localController == null || remoteAccessRevision == accessRevisionBeforeRetrieval)
+            val remoteAuthorizedBeforeSend = initialRemoteEnabled &&
+                remoteAccessRevision == initialAccessRevision &&
+                remoteAuthorizationLive()
             val remoteQuery = resolvedContext.remoteRetrievalQuery
-            val retrieved = if (current.remoteQuestionEnabled && remoteAuthorizedBeforeSend) {
+            val retrieved = if (remoteAuthorizedBeforeSend) {
                 val callFactory = remoteQuestionCallFactoryForTest
                 if (callFactory != null) {
                     RemoteQuestionLibrary.retrieveWithin(
                         remoteQuery,
-                        baseUrl = current.remoteQuestionBaseUrl,
+                        baseUrl = initialRemoteBaseUrl,
                         callFactory = callFactory,
                     )
                 } else {
-                    RemoteQuestionLibrary.retrieveWithin(remoteQuery, baseUrl = current.remoteQuestionBaseUrl)
+                    RemoteQuestionLibrary.retrieveWithin(remoteQuery, baseUrl = initialRemoteBaseUrl)
                 }
             } else null
             retrievalSuspendHookForTest?.invoke()
@@ -4296,92 +4340,103 @@ class InterviewViewModel internal constructor(
             }
             val liveStateBeforeRequest = mutable.value
             val rawHistoryBeforeRequest = liveStateBeforeRequest.history
-            val rawHistoryKey = withContext(backgroundDispatcher) {
-                rawHistoryBeforeRequest.joinToString("\u0001") { turn ->
-                    listOf(
-                        turn.id,
-                        turn.question,
-                        turn.answer,
-                        turn.candidateActualAnswer,
-                        turn.candidateAnswerSource.name,
-                        turn.knowledgeProvenanceComplete.toString(),
-                        turn.localKnowledgeSources.toString(),
-                        turn.derivedKnowledgeSources.toString(),
-                        turn.knowledgeLibraryIds.toString(),
-                    ).joinToString("\u0002")
-                }
-            }
+            val rawHistoryKey = withContext(backgroundDispatcher) { historyKeyOf(rawHistoryBeforeRequest) }
             val semanticGuard = if (manualRequest) false else oralRecord?.frame?.requiresSemanticCheck == true
             val activeProjects = withContext(backgroundDispatcher) {
                 loadProjectDocuments().filter { it.text.isNotBlank() }
             }
-            // Precompute the authorized history/context plan on the background dispatcher so the
-            // send-boundary authorization lock only renders the lightweight prompt on the hot path.
-            fun computePromptPlan(
-                historySnapshot: List<InterviewTurn>,
-                projects: List<ProjectDocument>,
-                dropDerivedHistory: Boolean = false,
-            ): PromptContextPlan {
-                val effectiveController = if (dropDerivedHistory) null else localController
-                val accessRevision = if (dropDerivedHistory) {
-                    Long.MIN_VALUE
-                } else {
-                    localController?.state?.value?.accessRevision
+            // Build both prompt plans on the background dispatcher OUTSIDE the controller
+            // authorization lock. The formal plan reuses the already computed authorization
+            // snapshot/resolution when nothing changed; the conservative fallback plan shares the
+            // formal resolution/project retrieval unless dropping provenance-bearing turns
+            // actually changes the history. Inside the lock only snapshots/revisions are read and
+            // the prompt is rendered from these precomputed plans.
+            val liveRevisionAtPlan = localController?.state?.value?.accessRevision
+            val canReusePrecomputed = liveRevisionAtPlan == initialAccessRevision && launchHistoryKey == rawHistoryKey
+            val planAccessRevision = liveRevisionAtPlan
+            val initialAuthorizedInput = if (canReusePrecomputed) {
+                authorizedHistoryForRequest
+            } else {
+                withContext(backgroundDispatcher) {
+                    LocalKnowledgeHistoryGuard.authorizedHistory(rawHistoryBeforeRequest, localController)
                 }
-                val safeHistory = LocalKnowledgeHistoryGuard.authorizedHistory(historySnapshot, effectiveController)
-                val safeResolved = resolveConversationContext(safeHistory)
-                val renderedHistory = if (safeResolved.relation == QuestionRelation.NEW_TOPIC) emptyList() else safeHistory
-                val derivedProvenance = LocalKnowledgeHistoryGuard.derivedProvenanceFor(
-                    renderedHistory,
-                    effectiveController,
-                    safeResolved.authorizationTurnIds,
-                )
-                val safeLastTurn = LocalKnowledgeHistoryGuard.followUpSourceTurn(historySnapshot, effectiveController)
-                val safeBaseFollowUpNote = FollowUpContextResolver.buildPromptFollowUpNote(displayQuestion, safeLastTurn)
-                val safeFollowUpNote = when {
-                    safeResolved.relation == QuestionRelation.NEW_TOPIC -> ""
-                    safeResolved.promptContext.isNotBlank() -> ""
-                    else -> safeBaseFollowUpNote
-                }
-                val safeRetrievalQuery = safeResolved.retrievalQuery.ifBlank { displayQuestion }
-                // If the safe rebuild produced a different query than the one used for retrieval
-                // (e.g. a source turn was revoked while suspended), discard the stale retrieval
-                // results instead of injecting content derived from no-longer-authorized context.
-                val queryChangedDuringRequest = safeRetrievalQuery != retrievalQuery
-                val safeProjectContext = if (queryChangedDuringRequest) {
-                    ""
-                } else {
-                    ProjectRetrieval.retrieve(
-                        projects,
-                        safeRetrievalQuery,
-                        renderedHistory,
-                        topK = 3,
-                        maxChars = 6_000,
-                        inheritHistoryOnFollowUp = false,
-                    )
-                }
-                return PromptContextPlan(
-                    historyKey = rawHistoryKey,
-                    accessRevision = accessRevision,
-                    safeResolved = safeResolved,
-                    safeHistory = renderedHistory,
-                    derivedProvenance = derivedProvenance,
-                    safeFollowUpNote = safeFollowUpNote,
-                    safeRetrievalQuery = safeRetrievalQuery,
-                    queryChangedDuringRequest = queryChangedDuringRequest,
-                    safeProjectContext = safeProjectContext,
-                )
             }
             val initialPlan = withContext(backgroundDispatcher) {
-                val authorizationLock = localController?.authorizationLock
-                if (authorizationLock != null) {
-                    synchronized(authorizationLock) { computePromptPlan(rawHistoryBeforeRequest, activeProjects) }
+                val safeResolved = if (canReusePrecomputed) {
+                    resolvedContext
                 } else {
-                    computePromptPlan(rawHistoryBeforeRequest, activeProjects)
+                    resolveConversationContext(initialAuthorizedInput)
                 }
+                val derivedProvenance = LocalKnowledgeHistoryGuard.derivedProvenanceFor(
+                    if (safeResolved.relation == QuestionRelation.NEW_TOPIC) emptyList() else initialAuthorizedInput,
+                    localController,
+                    safeResolved.authorizationTurnIds,
+                )
+                val safeLastTurn = if (canReusePrecomputed) {
+                    lastTurn
+                } else {
+                    LocalKnowledgeHistoryGuard.followUpSourceTurn(rawHistoryBeforeRequest, localController)
+                }
+                val parts = PromptContextAssembler.assemble(
+                    question = displayQuestion,
+                    resolved = safeResolved,
+                    authorizedHistory = initialAuthorizedInput,
+                    lastTurn = safeLastTurn,
+                    retrievalQueryAtRetrieval = retrievalQuery,
+                    projectDocuments = activeProjects,
+                )
+                PromptContextPlan(
+                    historyKey = rawHistoryKey,
+                    accessRevision = planAccessRevision,
+                    safeResolved = safeResolved,
+                    safeHistory = parts.renderedHistory,
+                    derivedProvenance = derivedProvenance,
+                    safeFollowUpNote = parts.followUpNote,
+                    safeRetrievalQuery = parts.retrievalQuery,
+                    queryChangedDuringRequest = parts.queryChangedDuringRequest,
+                    safeProjectContext = parts.projectContext,
+                )
             }
             val fallbackPlan = withContext(backgroundDispatcher) {
-                computePromptPlan(rawHistoryBeforeRequest, activeProjects, dropDerivedHistory = true)
+                val fallbackAuthorized = LocalKnowledgeHistoryGuard.authorizedHistory(rawHistoryBeforeRequest, null)
+                if (fallbackAuthorized == initialAuthorizedInput) {
+                    // Dropping provenance-bearing turns changed nothing: reuse the formal
+                    // resolution/provenance/note/query/project context without redoing work.
+                    initialPlan.copy(
+                        historyKey = rawHistoryKey,
+                        accessRevision = Long.MIN_VALUE,
+                        derivedProvenance = LocalKnowledgeHistoryGuard.DerivedProvenance(),
+                    )
+                } else {
+                    val safeResolved = resolveConversationContext(fallbackAuthorized)
+                    val safeLastTurn = LocalKnowledgeHistoryGuard.followUpSourceTurn(rawHistoryBeforeRequest, null)
+                    val parts = PromptContextAssembler.assemble(
+                        question = displayQuestion,
+                        resolved = safeResolved,
+                        authorizedHistory = fallbackAuthorized,
+                        lastTurn = safeLastTurn,
+                        retrievalQueryAtRetrieval = retrievalQuery,
+                        projectDocuments = activeProjects,
+                        reuseProjectContext = PromptContextParts(
+                            renderedHistory = initialPlan.safeHistory,
+                            followUpNote = initialPlan.safeFollowUpNote,
+                            retrievalQuery = initialPlan.safeRetrievalQuery,
+                            projectContext = initialPlan.safeProjectContext,
+                            queryChangedDuringRequest = initialPlan.queryChangedDuringRequest,
+                        ),
+                    )
+                    PromptContextPlan(
+                        historyKey = rawHistoryKey,
+                        accessRevision = Long.MIN_VALUE,
+                        safeResolved = safeResolved,
+                        safeHistory = parts.renderedHistory,
+                        derivedProvenance = LocalKnowledgeHistoryGuard.DerivedProvenance(),
+                        safeFollowUpNote = parts.followUpNote,
+                        safeRetrievalQuery = parts.retrievalQuery,
+                        queryChangedDuringRequest = parts.queryChangedDuringRequest,
+                        safeProjectContext = parts.projectContext,
+                    )
+                }
             }
             var latestPromptPlan: PromptContextPlan? = initialPlan
             var latestResolvedContext = initialPlan.safeResolved
@@ -4401,10 +4456,17 @@ class InterviewViewModel internal constructor(
                 if (remoteContextRaw.isBlank()) return false
                 if (plan.queryChangedDuringRequest) return false
                 if (plan.accessRevision != remoteAccessRevision) return false
-                if (!answerRequests.isCurrent(id)) return false
-                if (isRequestSessionDeletedOrSwitched(requestSessionId, historyWriteToken)) return false
+                if (!remoteAuthorizationLive()) return false
                 return true
             }
+            fun remoteStatusFor(usable: Boolean): String = when {
+                !mutable.value.remoteQuestionEnabled -> "题库已关闭"
+                usable && remoteContextRaw.isNotBlank() -> "题库引用 ${sources.size} 个来源"
+                remoteContextRaw.isNotBlank() -> "题库结果已失效，使用本地资料继续回答"
+                else -> "题库暂不可用或无匹配，使用本地资料继续回答"
+            }
+            val latestUiInjection = java.util.concurrent.atomic.AtomicReference(KnowledgeAnswerInjection.EMPTY)
+            val latestUiRemoteUsable = java.util.concurrent.atomic.AtomicBoolean(false)
             // Render the prompt and its complete provenance together from the exact authorized
             // history window that interviewPrompt actually includes (takeLast 4) plus the exact
             // bounded local-knowledge injection. Called under the controller authorization lock
@@ -4419,6 +4481,10 @@ class InterviewViewModel internal constructor(
                     localInjection
                 }
                 val effectiveRemoteContext = if (remoteResultUsable(plan)) remoteContextRaw else ""
+                // Track exactly what this render actually injects so UI sources/highlights always
+                // match the request body produced by the same filtering logic.
+                latestUiInjection.set(effectiveInjection)
+                latestUiRemoteUsable.set(effectiveRemoteContext.isNotBlank())
                 val prompt = interviewPrompt(
                     liveStateBeforeRequest.resume,
                     liveStateBeforeRequest.jd,
@@ -4446,14 +4512,6 @@ class InterviewViewModel internal constructor(
                         derivedKnowledgeLibraryIds = derivedProvenance.libraryIds,
                     ),
                 )
-            }
-            fun renderPromptWithLiveAuthorizationLocked(localInjection: KnowledgeAnswerInjection): RenderedAnswerPrompt {
-                val authorizationLock = localController?.authorizationLock
-                return if (authorizationLock != null) {
-                    synchronized(authorizationLock) { buildPromptWithLiveAuthorization(localInjection) }
-                } else {
-                    buildPromptWithLiveAuthorization(localInjection)
-                }
             }
             // BIL-05 & BIL-10: Incremental paragraph-by-paragraph Chinese follow-up coordinator for English turns.
             // Streams English first with zero blocking; translation failures NEVER block or overwrite English.
@@ -5164,9 +5222,12 @@ class InterviewViewModel internal constructor(
                 buildPromptWithLiveAuthorization(finalLocalInjection)
             }
             // UI sources/highlights are committed only after the safe rebuild succeeded and the
-            // request is still current/authorized; never before.
+            // request is still current/authorized; never before. The published local injection and
+            // remote usability are read from the exact values the render just used, so UI sources
+            // always match the actual request body (including queryChanged filtering).
             val planForUi = latestPromptPlan ?: initialPlan
-            val remoteUsableNow = remoteResultUsable(planForUi)
+            val effectiveLocalForUi = latestUiInjection.get()
+            val remoteUsableNow = latestUiRemoteUsable.get()
             val requestStillValid = answerRequests.isCurrent(id) &&
                 !isRequestSessionDeletedOrSwitched(requestSessionId, historyWriteToken)
             if (requestStillValid) {
@@ -5174,20 +5235,15 @@ class InterviewViewModel internal constructor(
                     emptyList()
                 } else {
                     buildLocalAnswerHighlights(
-                        finalLocalInjection.outcome?.hits.orEmpty(),
+                        effectiveLocalForUi.outcome?.hits.orEmpty(),
                         query = retrievalQuery,
                     )
                 }
                 mutable.value = mutable.value.copy(
                     remoteQuestionSources = if (remoteUsableNow) sources else emptyList(),
-                    remoteQuestionStatus = when {
-                        !current.remoteQuestionEnabled -> "题库已关闭"
-                        remoteUsableNow && remoteContextRaw.isNotBlank() -> "题库引用 ${sources.size} 个来源"
-                        remoteContextRaw.isNotBlank() -> "题库结果已失效，使用本地资料继续回答"
-                        else -> "题库暂不可用或无匹配，使用本地资料继续回答"
-                    },
-                    localKnowledgeSources = finalLocalInjection.sources,
-                    localKnowledgeStatus = finalLocalInjection.status,
+                    remoteQuestionStatus = remoteStatusFor(remoteUsableNow),
+                    localKnowledgeSources = effectiveLocalForUi.sources,
+                    localKnowledgeStatus = effectiveLocalForUi.status,
                 )
                 localHighlightReveal.offer(finalHighlights, localHighlightToken)
             }
@@ -5203,20 +5259,27 @@ class InterviewViewModel internal constructor(
                 renderPrompt = { nextInjection ->
                     buildPromptWithLiveAuthorization(nextInjection)
                 },
-                onInjectionChanged = { nextInjection ->
+                onInjectionChanged = { _ ->
+                    // Read the exact effective injection/remote usability set by the render that
+                    // just ran under the authorization lock.
+                    val effectiveInjection = latestUiInjection.get()
+                    val remoteUsable = latestUiRemoteUsable.get()
                     postMain {
                         if (answerRequests.isCurrent(id) &&
                             !isRequestSessionDeletedOrSwitched(requestSessionId, historyWriteToken)
                         ) {
                             mutable.value = mutable.value.copy(
-                                localKnowledgeSources = nextInjection.sources,
-                                localKnowledgeStatus = nextInjection.status,
+                                localKnowledgeSources = effectiveInjection.sources,
+                                localKnowledgeStatus = effectiveInjection.status,
+                                remoteQuestionSources = if (remoteUsable) sources else emptyList(),
+                                remoteQuestionStatus = remoteStatusFor(remoteUsable),
                             )
                         }
                     }
                 },
             )
             attemptGate = attemptAuthorizationGate
+            latestAttemptGateForTest = attemptAuthorizationGate
             translationAuthGate = TranslationAuthorizationGate(localController) {
                 attemptAuthorizationGate.currentProvenance()
             }

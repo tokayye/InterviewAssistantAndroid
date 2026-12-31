@@ -70,6 +70,19 @@ class ConversationContextBenchmarkTest {
         val expectedObjects: Int,
     )
 
+    private data class FirstTokenMetrics(
+        val scenarioId: String,
+        val baselineQueryRetrievalMs: Double,
+        val baselinePromptRenderMs: Double,
+        val baselineRequestMs: Double,
+        val baselineTotalMs: Double,
+        val candidateResolveMs: Double,
+        val candidateAssembleMs: Double,
+        val candidatePromptRenderMs: Double,
+        val candidateRequestMs: Double,
+        val candidateTotalMs: Double,
+    )
+
     private val resume = "Synthetic résumé: 5 years backend development, Redis, Kafka, MySQL, JVM, order system."
     private val jd = "Synthetic JD: Senior backend engineer responsible for high-concurrency systems."
 
@@ -219,14 +232,24 @@ class ConversationContextBenchmarkTest {
         assertTrue("local retrieval P95 should stay under 50ms, was $retrievalP95", retrievalP95 < 50.0)
 
         // Request count and first-token latency over a local fake SSE transport with fixed delay.
+        // Baseline and Candidate each start their own timer for their own full pipeline, so one
+        // arm's fixed 120ms fake-SSE delay can never leak into the other arm's measurement.
         val transport = RecordingTransport(delayMs = 120L) { _, request -> sseResponse(request, "合成回答正文。") }
         val requestDeltas = mutableListOf<Int>()
-        val baselineFirstTokenMs = mutableListOf<Double>()
-        val candidateFirstTokenMs = mutableListOf<Double>()
+        val firstTokenRuns = mutableListOf<FirstTokenMetrics>()
         try {
-            // JIT warm-up request so baseline/candidate first-token samples are comparable.
-            measureFirstTokenMs(transport.client, "warmup", "warmup")
-            scenarios.forEach { scenario ->
+            // JIT warm-up for both prompt renderers and the fake SSE transport.
+            val warmupHistory = listOf(InterviewTurn(question = "warmup", answer = "warmup", id = "warmup"))
+            val warmupResolved = ConversationContextResolver.resolve(
+                ConversationContextInput(sessionId = "bench", currentQuestion = "warmup", authorizedHistory = emptyList()),
+            )
+            measureFirstTokenMs(transport.client, baselinePromptFor("warmup", warmupHistory), "warmup")
+            measureFirstTokenMs(
+                transport.client,
+                candidatePromptFor("warmup", warmupResolved, emptyList()),
+                warmupResolved.resolvedQuestion,
+            )
+            scenarios.forEachIndexed { scenarioIndex, scenario ->
                 val lastIndex = scenario.turns.lastIndex
                 val historyBefore = scenario.turns.take(lastIndex).mapIndexed { index, t ->
                     InterviewTurn(
@@ -239,52 +262,108 @@ class ConversationContextBenchmarkTest {
                 }
                 val last = scenario.turns.last()
                 val legacyLast = historyBefore.lastOrNull()
-                val baselineStart = System.nanoTime()
-                val baselineQuery = legacyRetrievalQuery(last.q, legacyLast)
-                val baselinePrompt = baselinePromptFor(last.q, historyBefore)
-                val candidateStart = System.nanoTime()
-                val resolved = ConversationContextResolver.resolve(
-                    ConversationContextInput(
-                        sessionId = "bench",
-                        currentQuestion = last.q,
-                        authorizedHistory = historyBefore,
-                    ),
-                )
-                val candidatePrompt = candidatePromptFor(last.q, resolved, historyBefore)
+                var baselineQueryRetrievalMs = 0.0
+                var baselinePromptRenderMs = 0.0
+                var baselineRequestMs = 0.0
+                var baselineTotalMs = 0.0
+                var candidateResolveMs = 0.0
+                var candidateAssembleMs = 0.0
+                var candidatePromptRenderMs = 0.0
+                var candidateRequestMs = 0.0
+                var candidateTotalMs = 0.0
 
-                val beforeCount = transport.count
-                baselineFirstTokenMs += measureFirstTokenMs(
-                    client = transport.client,
-                    prompt = baselinePrompt,
-                    question = baselineQuery,
-                    startNanos = baselineStart,
+                fun runBaselineArm() {
+                    val armStart = System.nanoTime()
+                    val baselineQuery = legacyRetrievalQuery(last.q, legacyLast)
+                    val baselineProjectContext = baselineProjectContextFor(historyBefore, baselineQuery)
+                    val queryEnd = System.nanoTime()
+                    val baselinePrompt = legacyInterviewPrompt(
+                        resume,
+                        jd,
+                        "zh-CN",
+                        historyBefore,
+                        projectContext = baselineProjectContext,
+                        followUpNote = legacyPromptNote(last.q, legacyLast),
+                    )
+                    val renderEnd = System.nanoTime()
+                    val beforeCount = transport.count
+                    val requestMs = measureFirstTokenMs(transport.client, baselinePrompt, baselineQuery)
+                    val armEnd = System.nanoTime()
+                    val delta = transport.count - beforeCount
+                    requestDeltas += delta
+                    assertEquals("one model request per baseline arm, no extra serial context call", 1, delta)
+                    baselineQueryRetrievalMs = (queryEnd - armStart) / 1_000_000.0
+                    baselinePromptRenderMs = (renderEnd - queryEnd) / 1_000_000.0
+                    baselineRequestMs = requestMs
+                    baselineTotalMs = (armEnd - armStart) / 1_000_000.0
+                }
+
+                fun runCandidateArm() {
+                    val armStart = System.nanoTime()
+                    val resolved = ConversationContextResolver.resolve(
+                        ConversationContextInput(
+                            sessionId = "bench",
+                            currentQuestion = last.q,
+                            authorizedHistory = historyBefore,
+                        ),
+                    )
+                    val resolveEnd = System.nanoTime()
+                    val parts = PromptContextAssembler.assemble(
+                        question = last.q,
+                        resolved = resolved,
+                        authorizedHistory = historyBefore,
+                        lastTurn = historyBefore.lastOrNull(),
+                        retrievalQueryAtRetrieval = resolved.retrievalQuery.ifBlank { last.q },
+                        projectDocuments = documents,
+                    )
+                    val assembleEnd = System.nanoTime()
+                    val candidatePrompt = renderCandidatePrompt(last.q, resolved, parts)
+                    val renderEnd = System.nanoTime()
+                    val beforeCount = transport.count
+                    val requestMs = measureFirstTokenMs(transport.client, candidatePrompt, resolved.resolvedQuestion)
+                    val armEnd = System.nanoTime()
+                    val delta = transport.count - beforeCount
+                    requestDeltas += delta
+                    assertEquals("one model request per candidate arm, no extra serial context call", 1, delta)
+                    candidateResolveMs = (resolveEnd - armStart) / 1_000_000.0
+                    candidateAssembleMs = (assembleEnd - resolveEnd) / 1_000_000.0
+                    candidatePromptRenderMs = (renderEnd - assembleEnd) / 1_000_000.0
+                    candidateRequestMs = requestMs
+                    candidateTotalMs = (armEnd - armStart) / 1_000_000.0
+                }
+
+                // Alternate arm order to avoid a systematic warm-cache bias between arms.
+                if (scenarioIndex % 2 == 0) {
+                    runBaselineArm()
+                    runCandidateArm()
+                } else {
+                    runCandidateArm()
+                    runBaselineArm()
+                }
+                firstTokenRuns += FirstTokenMetrics(
+                    scenarioId = scenario.id,
+                    baselineQueryRetrievalMs = baselineQueryRetrievalMs,
+                    baselinePromptRenderMs = baselinePromptRenderMs,
+                    baselineRequestMs = baselineRequestMs,
+                    baselineTotalMs = baselineTotalMs,
+                    candidateResolveMs = candidateResolveMs,
+                    candidateAssembleMs = candidateAssembleMs,
+                    candidatePromptRenderMs = candidatePromptRenderMs,
+                    candidateRequestMs = candidateRequestMs,
+                    candidateTotalMs = candidateTotalMs,
                 )
-                requestDeltas += transport.count - beforeCount
-                val beforeCandidate = transport.count
-                candidateFirstTokenMs += measureFirstTokenMs(
-                    client = transport.client,
-                    prompt = candidatePrompt,
-                    question = resolved.resolvedQuestion,
-                    startNanos = candidateStart,
-                )
-                requestDeltas += transport.count - beforeCandidate
-                assertEquals("one model request per turn, no extra serial context call", 1, transport.count - beforeCandidate)
             }
         } finally {
             transport.shutdown()
         }
         assertEquals(scenarios.size * 2, requestDeltas.size)
         assertTrue(requestDeltas.all { it == 1 })
-
-        val baselineFirstTokenMedian = percentile(baselineFirstTokenMs, 50.0)
-        val baselineFirstTokenP95 = percentile(baselineFirstTokenMs, 95.0)
-        val candidateFirstTokenMedian = percentile(candidateFirstTokenMs, 50.0)
-        val candidateFirstTokenP95 = percentile(candidateFirstTokenMs, 95.0)
-        val firstTokenMedianDeltaPct = 100.0 * (candidateFirstTokenMedian - baselineFirstTokenMedian) / baselineFirstTokenMedian
-        val firstTokenP95DeltaPct = 100.0 * (candidateFirstTokenP95 - baselineFirstTokenP95) / baselineFirstTokenP95
+        assertEquals(scenarios.size, firstTokenRuns.size)
+        assertTrue(firstTokenRuns.all { it.baselineRequestMs >= 100.0 && it.candidateRequestMs >= 100.0 })
 
         val report = buildReport(
             allRuns = allRuns,
+            firstTokenRuns = firstTokenRuns,
             resolveMedian = percentile(allResolveMedian, 50.0),
             resolveP95 = resolveP95,
             retrievalMedian = percentile(allRetrievalMedian, 50.0),
@@ -292,12 +371,6 @@ class ConversationContextBenchmarkTest {
             baselinePromptTotal = baselinePromptTotal,
             candidatePromptTotal = candidatePromptTotal,
             promptDeltaPct = promptDeltaPct,
-            baselineFirstTokenMedian = baselineFirstTokenMedian,
-            baselineFirstTokenP95 = baselineFirstTokenP95,
-            candidateFirstTokenMedian = candidateFirstTokenMedian,
-            candidateFirstTokenP95 = candidateFirstTokenP95,
-            firstTokenMedianDeltaPct = firstTokenMedianDeltaPct,
-            firstTokenP95DeltaPct = firstTokenP95DeltaPct,
             modelRequestsPerTurn = 1,
         )
         val evidenceDir = locateEvidenceDir()
@@ -474,7 +547,6 @@ class ConversationContextBenchmarkTest {
                 documents,
                 baselineQuery,
                 history.toList(),
-                inheritHistoryOnFollowUp = false,
             )
 
             turnMetrics += TurnMetrics(
@@ -513,60 +585,78 @@ class ConversationContextBenchmarkTest {
     }
 
     /**
-     * Mirrors production `InterviewViewModel.computePromptPlan` + `buildPromptWithLiveAuthorization`
-     * exactly for the synthetic benchmark: NEW_TOPIC drops history, structured promptContext
-     * suppresses the legacy follow-up note, selected-turn answers are excluded from previous_turns,
-     * and project retrieval uses the same query/history/topK/maxChars.
+     * Candidate uses the shared production `PromptContextAssembler` plus production
+     * `interviewPrompt` rendering, exactly like the final authorization-locked prompt rebuild in
+     * `InterviewViewModel`: NEW_TOPIC drops history, structured promptContext suppresses the
+     * legacy follow-up note, selected-turn answers are excluded from previous_turns, and project
+     * retrieval uses the unified resolved query with `inheritHistoryOnFollowUp = false`.
      */
     private fun candidatePromptFor(
         question: String,
         resolved: ResolvedQuestionContext,
         history: List<InterviewTurn>,
     ): String {
-        val renderedHistory = if (resolved.relation == QuestionRelation.NEW_TOPIC) emptyList() else history
-        val safeFollowUpNote = when {
-            resolved.relation == QuestionRelation.NEW_TOPIC -> ""
-            resolved.promptContext.isNotBlank() -> ""
-            else -> FollowUpContextResolver.buildPromptFollowUpNote(question, history.lastOrNull())
-        }
-        val safeRetrievalQuery = resolved.retrievalQuery.ifBlank { question }
-        val projectContext = ProjectRetrieval.retrieve(
-            documents,
-            safeRetrievalQuery,
-            renderedHistory,
-            topK = 3,
-            maxChars = 6_000,
-            inheritHistoryOnFollowUp = false,
+        val parts = PromptContextAssembler.assemble(
+            question = question,
+            resolved = resolved,
+            authorizedHistory = history,
+            lastTurn = history.lastOrNull(),
+            retrievalQueryAtRetrieval = resolved.retrievalQuery.ifBlank { question },
+            projectDocuments = documents,
         )
-        return interviewPrompt(
-            resume,
-            jd,
-            "zh-CN",
-            renderedHistory,
-            projectContext = projectContext,
-            followUpNote = safeFollowUpNote,
-            conversationContext = resolved.promptContext,
-            excludeAnswerTurnIds = setOfNotNull(resolved.selectedTurnId),
-        )
+        return renderCandidatePrompt(question, resolved, parts)
     }
 
-    /** Baseline uses the real pre-AI-170 prompt copied from baseline commit ec601b2. */
-    private fun baselinePromptFor(question: String, history: List<InterviewTurn>): String = legacyInterviewPrompt(
+    private fun renderCandidatePrompt(
+        question: String,
+        resolved: ResolvedQuestionContext,
+        parts: PromptContextParts,
+    ): String = interviewPrompt(
         resume,
         jd,
         "zh-CN",
-        history,
-        followUpNote = legacyPromptNote(question, history.lastOrNull()),
+        parts.renderedHistory,
+        projectContext = parts.projectContext,
+        followUpNote = parts.followUpNote,
+        conversationContext = resolved.promptContext,
+        excludeAnswerTurnIds = setOfNotNull(resolved.selectedTurnId),
     )
+
+    /**
+     * Baseline mirrors the real baseline commit ec601b2 pipeline: legacy short-follow-up query
+     * plus the same-scope `ProjectRetrieval.retrieve` call (default `inheritHistoryOnFollowUp =
+     * true`) whose result is rendered into the legacy prompt, then the copied legacy prompt.
+     */
+    private fun baselinePromptFor(question: String, history: List<InterviewTurn>): String {
+        val lastTurn = history.lastOrNull()
+        val baselineQuery = legacyRetrievalQuery(question, lastTurn)
+        val projectContext = baselineProjectContextFor(history, baselineQuery)
+        return legacyInterviewPrompt(
+            resume,
+            jd,
+            "zh-CN",
+            history,
+            projectContext = projectContext,
+            followUpNote = legacyPromptNote(question, lastTurn),
+        )
+    }
+
+    private fun baselineProjectContextFor(history: List<InterviewTurn>, baselineQuery: String): String =
+        ProjectRetrieval.retrieve(
+            documents,
+            baselineQuery,
+            history,
+            topK = 3,
+            maxChars = 6_000,
+        )
 
     private fun measureFirstTokenMs(
         client: OkHttpClient,
         prompt: String,
         question: String,
-        startNanos: Long = System.nanoTime(),
     ): Double {
         val latch = CountDownLatch(1)
-        val start = startNanos
+        val start = System.nanoTime()
         var firstTokenAt = 0L
         var error: String? = null
         InterviewNetwork.requestAnswer(
@@ -593,6 +683,7 @@ class ConversationContextBenchmarkTest {
 
     private fun buildReport(
         allRuns: List<ScenarioMetrics>,
+        firstTokenRuns: List<FirstTokenMetrics>,
         resolveMedian: Double,
         resolveP95: Double,
         retrievalMedian: Double,
@@ -600,24 +691,45 @@ class ConversationContextBenchmarkTest {
         baselinePromptTotal: Int,
         candidatePromptTotal: Int,
         promptDeltaPct: Double,
-        baselineFirstTokenMedian: Double,
-        baselineFirstTokenP95: Double,
-        candidateFirstTokenMedian: Double,
-        candidateFirstTokenP95: Double,
-        firstTokenMedianDeltaPct: Double,
-        firstTokenP95DeltaPct: Double,
         modelRequestsPerTurn: Int,
     ): String {
         val baselineRetrievalHits = allRuns.sumOf { run -> run.turns.count { it.baselineRetrievedMarker } }
         val candidateRetrievalHits = allRuns.sumOf { run -> run.turns.count { it.candidateRetrievedMarker } }
         val totalTurns = allRuns.sumOf { it.turns.size }
+
+        fun medianOf(selector: (FirstTokenMetrics) -> Double): Double =
+            percentile(firstTokenRuns.map(selector), 50.0)
+
+        fun p95Of(selector: (FirstTokenMetrics) -> Double): Double =
+            percentile(firstTokenRuns.map(selector), 95.0)
+
+        val baselineQueryRetrievalMedian = medianOf { it.baselineQueryRetrievalMs }
+        val baselineQueryRetrievalP95 = p95Of { it.baselineQueryRetrievalMs }
+        val baselinePromptRenderMedian = medianOf { it.baselinePromptRenderMs }
+        val baselinePromptRenderP95 = p95Of { it.baselinePromptRenderMs }
+        val baselineRequestMedian = medianOf { it.baselineRequestMs }
+        val baselineRequestP95 = p95Of { it.baselineRequestMs }
+        val baselineTotalMedian = medianOf { it.baselineTotalMs }
+        val baselineTotalP95 = p95Of { it.baselineTotalMs }
+        val candidateResolveStageMedian = medianOf { it.candidateResolveMs }
+        val candidateResolveStageP95 = p95Of { it.candidateResolveMs }
+        val candidateAssembleMedian = medianOf { it.candidateAssembleMs }
+        val candidateAssembleP95 = p95Of { it.candidateAssembleMs }
+        val candidatePromptRenderStageMedian = medianOf { it.candidatePromptRenderMs }
+        val candidatePromptRenderStageP95 = p95Of { it.candidatePromptRenderMs }
+        val candidateRequestMedian = medianOf { it.candidateRequestMs }
+        val candidateRequestP95 = p95Of { it.candidateRequestMs }
+        val candidateTotalMedian = medianOf { it.candidateTotalMs }
+        val candidateTotalP95 = p95Of { it.candidateTotalMs }
+        val totalMedianDeltaPct = 100.0 * (candidateTotalMedian - baselineTotalMedian) / baselineTotalMedian
+        val totalP95DeltaPct = 100.0 * (candidateTotalP95 - baselineTotalP95) / baselineTotalP95
         return buildString {
             appendLine("# AI-170 实时面试连续追问上下文优化离线基准（Baseline vs Candidate）")
             appendLine()
             appendLine("> 数据来源：离线合成基准（构建 JVM 真实执行本地代码；非真机实测；非在线模型实测）。")
-            appendLine("> Baseline：基线提交 `ec601b2` 的真实旧 Prompt（测试内原样复制）+ 旧 `FollowUpContextResolver` 短追问规则（≤48 字符正则、仅继承上一轮问题、无 `<conversation_context>`、无角色区分）。")
-            appendLine("> Candidate：统一 `ConversationContextResolver` + 结构化话题摘要 + 角色化 previous_turns + 统一检索查询；Prompt 与 `InterviewViewModel` 生产组装逻辑逐项一致（NEW_TOPIC 丢弃旧历史、结构化上下文抑制旧 followup note、排除选中轮答案重复、项目检索使用相同 query/history/topK/maxChars）。")
-            appendLine("> 首字延迟口径：计时从解析/检索/Prompt 构造之前开始，覆盖全部本地前置开销到假 SSE 首 token。")
+            appendLine("> Baseline：基线提交 `ec601b2` 的真实旧 Prompt（测试内原样复制）+ 旧 `FollowUpContextResolver` 短追问规则（≤48 字符正则、仅继承上一轮问题、无 `<conversation_context>`、无角色区分），并按基线生产逻辑执行同口径 `ProjectRetrieval.retrieve`（默认 `inheritHistoryOnFollowUp=true`）后将项目上下文写入 Prompt。")
+            appendLine("> Candidate：统一 `ConversationContextResolver` + 生产共享 `PromptContextAssembler` + `interviewPrompt` 渲染；NEW_TOPIC 丢弃旧历史、结构化上下文抑制旧 followup note、排除选中轮答案重复、项目检索使用统一补全查询与 `inheritHistoryOnFollowUp=false`，与 `InterviewViewModel` 最终发送路径共用同一生产组装入口。")
+            appendLine("> 首字延迟口径（二轮复审修正）：Baseline 与 Candidate 各自独立起表，互不包含对方耗时；先测本侧准备阶段，再测本侧本地假 SSE 请求首 token；两侧均执行同口径项目检索并写入 Prompt，不存在把对方 120ms 固定延迟计入本侧的问题。")
             appendLine()
             appendLine("| 指标 | Baseline | Candidate | 说明 |")
             appendLine("| --- | ---: | ---: | --- |")
@@ -628,10 +740,20 @@ class ConversationContextBenchmarkTest {
             appendLine("| Prompt 总字符数 | $baselinePromptTotal | $candidatePromptTotal | ${fmt(promptDeltaPct)}% |")
             appendLine("| 检索命中期望合成文档（轮次） | $baselineRetrievalHits/$totalTurns | $candidateRetrievalHits/$totalTurns | 检索意图补全效果 |")
             appendLine("| 模型请求次数（每轮） | $modelRequestsPerTurn | $modelRequestsPerTurn | 未新增额外串行模型调用 |")
-            appendLine("| 首字中位数 (ms，本地假 SSE 固定 120ms 延迟) | ${fmt(baselineFirstTokenMedian)} | ${fmt(candidateFirstTokenMedian)} | 仅反映本地开销，${fmt(firstTokenMedianDeltaPct)}% |")
-            appendLine("| 首字 P95 (ms，本地假 SSE 固定 120ms 延迟) | ${fmt(baselineFirstTokenP95)} | ${fmt(candidateFirstTokenP95)} | 仅反映本地开销，${fmt(firstTokenP95DeltaPct)}% |")
+            appendLine("| 假 SSE 首字总耗时中位数 (ms，含本侧准备+固定 120ms 延迟) | ${fmt(baselineTotalMedian)} | ${fmt(candidateTotalMedian)} | 各自独立起表，${fmt(totalMedianDeltaPct)}% |")
+            appendLine("| 假 SSE 首字总耗时 P95 (ms，含本侧准备+固定 120ms 延迟) | ${fmt(baselineTotalP95)} | ${fmt(candidateTotalP95)} | 各自独立起表，${fmt(totalP95DeltaPct)}% |")
             appendLine("| 真实在线模型首字中位数/P95 | 未验证 | 未验证 | 无在线模型凭证，非真机/非真实网络 |")
             appendLine("| 模型回答重复率 / 漏答率 | 未验证 | 未验证 | 无真实模型输出，不编造质量数据 |")
+            appendLine()
+            appendLine("## 分阶段耗时（本地假 SSE 固定 120ms 延迟，单位 ms；各臂独立起表）")
+            appendLine()
+            appendLine("| 阶段 | Baseline 中位数 | Baseline P95 | Candidate 中位数 | Candidate P95 | 说明 |")
+            appendLine("| --- | ---: | ---: | ---: | ---: | --- |")
+            appendLine("| 查询/解析 | ${fmt(baselineQueryRetrievalMedian)} | ${fmt(baselineQueryRetrievalP95)} | ${fmt(candidateResolveStageMedian)} | ${fmt(candidateResolveStageP95)} | Baseline：旧短追问查询 + 项目检索；Candidate：统一解析 `ConversationContextResolver.resolve` |")
+            appendLine("| 组装/项目检索 | - | - | ${fmt(candidateAssembleMedian)} | ${fmt(candidateAssembleP95)} | Candidate：生产共享 `PromptContextAssembler.assemble`（含项目检索）；Baseline 的检索已计入上一阶段 |")
+            appendLine("| Prompt 构造 | ${fmt(baselinePromptRenderMedian)} | ${fmt(baselinePromptRenderP95)} | ${fmt(candidatePromptRenderStageMedian)} | ${fmt(candidatePromptRenderStageP95)} | Baseline：旧 Prompt 原样复制；Candidate：生产 `interviewPrompt` |")
+            appendLine("| 假 SSE 请求首 token | ${fmt(baselineRequestMedian)} | ${fmt(baselineRequestP95)} | ${fmt(candidateRequestMedian)} | ${fmt(candidateRequestP95)} | 仅本地假 SSE 传输固定 120ms 延迟 + 请求/首 token 解析 |")
+            appendLine("| 首字总耗时（本侧准备 + 本侧请求） | ${fmt(baselineTotalMedian)} | ${fmt(baselineTotalP95)} | ${fmt(candidateTotalMedian)} | ${fmt(candidateTotalP95)} | 各臂从自身流水线起点独立计时到首 token |")
             appendLine()
             appendLine("## 场景逐项结构结果")
             appendLine()

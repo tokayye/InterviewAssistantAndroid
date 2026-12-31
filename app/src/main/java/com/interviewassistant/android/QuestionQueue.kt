@@ -606,7 +606,12 @@ internal class TranscriptQuestionDispatcher(
     }
 
     /** Called when the active manual/automatic answer completed successfully. */
-    fun onAnswerCompleted() = triggerCoordinator.onAnswerCompleted()
+    fun onAnswerCompleted() {
+        // A completed dispatch binding must not leak into a later manual new question as a stale
+        // parent/queue context; retries keep their explicit oral id/revision and session record.
+        lastDispatchedQuestion = null
+        triggerCoordinator.onAnswerCompleted()
+    }
 
     /** Releases manual duplicate/consumption bookkeeping when a manual answer failed or stopped. */
     fun onManualAnswerFailed() = triggerCoordinator.onManualAnswerFailed()

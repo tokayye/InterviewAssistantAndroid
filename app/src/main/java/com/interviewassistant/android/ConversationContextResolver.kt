@@ -944,7 +944,17 @@ internal object ConversationContextResolver {
                 .filter { it.isNotBlank() }
                 .toSet()
         }.orEmpty()
-        val scopedHistory = if (relevantIds.isEmpty()) history else history.filter { it.id in relevantIds || it.id.isBlank() }
+        // Stateless recovery (restored session without topic tracker/previousState) must not scan
+        // unrelated older topics: only the contiguous same-topic suffix ending at the latest turn is
+        // eligible, and candidate/retrieval scope is restricted to that suffix as well.
+        val statelessScope = relevantIds.isEmpty()
+        val scopedHistory = if (statelessScope) {
+            statelessSameTopicSuffix(history)
+        } else {
+            history.filter { it.id in relevantIds || it.id.isBlank() }
+        }
+        val effectiveHistory = if (statelessScope) scopedHistory else history
+        val scopedLastTurn = if (statelessScope) scopedHistory.lastOrNull() ?: lastTurn else lastTurn
         var targetTurn: InterviewTurn? = null
         var options: List<String> = emptyList()
         for (turn in scopedHistory.asReversed()) {
@@ -958,7 +968,7 @@ internal object ConversationContextResolver {
         }
         if (targetTurn == null && previousState != null && previousState.discussedApproaches.size > index) {
             options = previousState.discussedApproaches
-            targetTurn = lastTurn
+            targetTurn = scopedLastTurn
         }
         if (targetTurn == null || options.size <= index) {
             val listTurnCandidates = scopedHistory.asReversed()
@@ -966,24 +976,24 @@ internal object ConversationContextResolver {
                 .filter { turn -> extractOrderedOptions(cleanQuestion(turn.question), turn.answer).size >= 2 }
                 .map { AmbiguousCandidate(it.id, cleanQuestion(it.question)) }
                 .filter { it.label.isNotBlank() }
-            val candidates = (listTurnCandidates + ambiguousCandidatesFor(history, previousState))
+            val candidates = (listTurnCandidates + ambiguousCandidatesFor(effectiveHistory, previousState))
                 .filter { it.label.isNotBlank() }
                 .distinctBy { it.turnId to it.label }
                 .take(5)
             return resolveAmbiguousReference(
-                input, clean, signals, history, previousState,
+                input, clean, signals, effectiveHistory, previousState,
                 candidates,
-                lastTurn,
+                scopedLastTurn,
                 queueParents,
             )
         }
         val entity = options[index]
-        val relation = if (targetTurn.id == lastTurn?.id) QuestionRelation.DIRECT_FOLLOW_UP else QuestionRelation.CROSS_TURN_FOLLOW_UP
+        val relation = if (targetTurn.id == scopedLastTurn?.id) QuestionRelation.DIRECT_FOLLOW_UP else QuestionRelation.CROSS_TURN_FOLLOW_UP
         return resolveFollowUp(
             input = input,
             clean = clean,
             signals = signals,
-            history = history,
+            history = effectiveHistory,
             previousState = previousState,
             target = targetTurn,
             relation = relation,
@@ -993,10 +1003,85 @@ internal object ConversationContextResolver {
         )
     }
 
+    /**
+     * Stateless restore helper: returns only the contiguous suffix of turns that belong to the
+     * latest topic, walking backwards and stopping at an obvious topic switch/introduction, an
+     * independent concept question, or a clear named-entity topic change. An independent concept
+     * root that enumerates options is still included as the suffix root; older unrelated topics
+     * before it are never scanned.
+     */
+    private fun statelessSameTopicSuffix(history: List<InterviewTurn>): List<InterviewTurn> {
+        if (history.isEmpty()) return emptyList()
+        val suffix = ArrayDeque<InterviewTurn>()
+        var newerText = ""
+        for (turn in history.asReversed()) {
+            val q = cleanQuestion(turn.question)
+            val turnText = q + " " + stripLocalKnowledgeReferenceBlocks(turn.answer)
+            if (suffix.isEmpty()) {
+                suffix.addFirst(turn)
+                newerText = turnText
+                if (isStandaloneTopicBoundary(q)) break
+                continue
+            }
+            if (isStandaloneTopicBoundary(q)) {
+                suffix.addFirst(turn)
+                break
+            }
+            val olderEntities = extractNamedEntities(turnText)
+            val newerEntities = extractNamedEntities(newerText)
+            val disjointTopicEntities = olderEntities.isNotEmpty() && newerEntities.isNotEmpty() &&
+                olderEntities.none { old ->
+                    newerEntities.any { newer -> newer.equals(old, ignoreCase = true) || newer.contains(old, ignoreCase = true) || old.contains(newer, ignoreCase = true) }
+                }
+            if (disjointTopicEntities) break
+            suffix.addFirst(turn)
+            newerText = "$turnText $newerText"
+        }
+        return suffix.toList()
+    }
+
+    private fun isStandaloneTopicBoundary(question: String): Boolean {
+        val clean = cleanQuestion(question)
+        if (clean.isBlank()) return false
+        val signals = analyze(clean)
+        if (signals.explicitSwitch || signals.introNewTopic) return true
+        val subject = conceptSubject(clean)
+        if (subject.isBlank() || subject.length > 30) return false
+        if (subject.any { it in "这个那个它它们这些那些刚才前面上述这种那种该此" }) return false
+        if (Regex("^(?:为什么|为何|怎么|如何|具体|展开|详细)").containsMatchIn(subject)) return false
+        return true
+    }
+
+    private fun conceptSubject(clean: String): String {
+        val raw = when {
+            conceptQuestionZh.matches(clean) -> conceptQuestionZh.find(clean)?.groupValues?.getOrNull(1).orEmpty()
+            conceptQuestionZhSuffix.matches(clean) -> {
+                val suffixSubject = conceptQuestionZhSuffix.find(clean)?.groupValues?.getOrNull(1).orEmpty().trim()
+                val looksTechnical = Regex("^[A-Za-z][A-Za-z0-9+#.\\- ]{0,24}$").matches(suffixSubject)
+                val looksShortNoun = suffixSubject.length in 2..8 && suffixSubject.none { it in "的了" } &&
+                    !Regex("(原因|结果|区别|作用|规划|困难|方案|优点|缺点|问题|步骤|流程|目标|计划|想法|意思|定义|原理|机制)").containsMatchIn(suffixSubject)
+                if (looksTechnical || looksShortNoun) suffixSubject else ""
+            }
+            conceptQuestionEn.matches(clean) -> conceptQuestionEn.find(clean)?.groupValues?.getOrNull(1).orEmpty()
+            else -> ""
+        }
+        return raw.trim().trimEnd('？', '?', '。', '!', '！')
+    }
+
     private fun isOrdinalFollowUpQuestion(question: String): Boolean {
         val hasOrdinalRef = Regex("第[一二两三四五1-5](?:种|个|项|条|套)|前者|后者|\\b(?:first|second|third|former|latter)\\s+(?:one|option|approach|method|way)?\\b", RegexOption.IGNORE_CASE)
             .containsMatchIn(question)
         if (!hasOrdinalRef) return false
+        // Any interrogative/follow-up sentence that references an ordinal ("第一种方案有什么缺点？",
+        // "第一种方案和第二种方案有什么区别？") is a follow-up, never an option definition, even
+        // when it contains words like 方案/方式/方法. Declarative definitions ("第一种方案是 RDB")
+        // remain eligible for option extraction.
+        val interrogativeOrFollowUp = Regex(
+            "[？?]|吗|呢|什么|哪|怎么|如何|为什么|为何|是否|能否|能不能|区别|对比|比较|优缺点|缺点|优点|问题|风险|限制|" +
+                "\\b(?:what|which|why|how|when|where|who|can|could|would|should|does|do|compare|difference|differences|downsides?|pros|cons|vs|versus)\\b",
+            RegexOption.IGNORE_CASE,
+        ).containsMatchIn(question)
+        if (interrogativeOrFollowUp) return true
         return !Regex("(哪些|哪几种|哪两种|几种|方案|方式|方法|区别|对比|比较|difference|compare|options?|alternatives?|approaches?|methods?)", RegexOption.IGNORE_CASE)
             .containsMatchIn(question)
     }

@@ -999,6 +999,49 @@ class ConversationContextResolverTest {
         assertFalse(scoped.retrievalQuery.contains("Redis"))
     }
 
+    @Test
+    fun scenario27b_ordinalQuestionWithOptionWordIsNeverExtractedAsDefinition() {
+        val sim = LiveSim()
+        sim.ask("Redis 持久化有哪些方式？", "第一种方案是 RDB，第二种方案是 AOF。")
+        val first = sim.ask("第一种方案有什么缺点？", "RDB 会丢失最后一次快照后的数据。")
+        assertEquals("RDB", first.resolvedEntity)
+        assertTrue(first.resolvedQuestion.contains("RDB"))
+        assertTrue(first.retrievalQuery.contains("RDB"))
+        assertTrue(first.promptContext.contains("RDB"))
+        val again = sim.ask("那第一种呢？", "快照 fork 时会阻塞。")
+        assertEquals("RDB", again.resolvedEntity)
+        assertTrue(again.retrievalQuery.contains("RDB"))
+        assertFalse(again.retrievalQuery.contains("有什么缺点"))
+        assertTrue(again.promptContext.contains("RDB"))
+    }
+
+    @Test
+    fun scenario27c_statelessOrdinalRestoreDoesNotGrabUnrelatedOlderTopicList() {
+        val redis = turn("t0", "Redis 持久化有哪些方式？", "第一种方案是 RDB，第二种方案是 AOF。")
+        val jvmIntro = turn("t1", "介绍一下 JVM 垃圾回收机制。", "分代回收，新生代使用复制算法。")
+        val scoped = resolve("第一种方案有什么缺点？", listOf(redis, jvmIntro), state = null)
+        assertNull("stateless restore must not resolve Redis ordinal after topic switch", scoped.resolvedEntity)
+        assertTrue(scoped.ambiguous)
+        assertFalse(scoped.resolvedQuestion.contains("Redis"))
+        assertFalse(scoped.resolvedQuestion.contains("RDB"))
+        assertFalse(scoped.retrievalQuery.contains("Redis"))
+        assertFalse(scoped.retrievalQuery.contains("RDB"))
+        assertFalse(scoped.promptContext.contains("Redis"))
+
+        val jvmConcept = turn("t1", "JVM 垃圾回收机制是什么？", "分代回收，新生代使用复制算法。")
+        val scopedConcept = resolve("第一种有什么缺点？", listOf(redis, jvmConcept), state = null)
+        assertNull(scopedConcept.resolvedEntity)
+        assertFalse(scopedConcept.retrievalQuery.contains("Redis"))
+        assertFalse(scopedConcept.promptContext.contains("RDB"))
+
+        // A contiguous same-topic suffix (no topic switch) still resolves the earlier list.
+        val redisFollowUp = turn("t1", "第二种方案有什么优点？", "AOF 通过追加写日志记录每条写命令。")
+        val contiguous = resolve("第一种方案有什么缺点？", listOf(redis, redisFollowUp), state = null)
+        assertEquals("RDB", contiguous.resolvedEntity)
+        assertTrue(contiguous.retrievalQuery.contains("RDB"))
+        assertTrue(contiguous.promptContext.contains("RDB"))
+    }
+
     // ---------- 28. Cross-topic back-reference resets previous topic constraints/entities ----------
     @Test
     fun scenario28_crossTopicBackReferenceResetsPreviousTopicState() {
