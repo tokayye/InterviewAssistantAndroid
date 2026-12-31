@@ -134,6 +134,19 @@ internal object AsrContextCorrector {
             ")[ \\t]*$",
     )
 
+    /**
+     * Explicit integration/auth verb or preposition before a single "also too" match, marking it
+     * as a technical object (e.g. "integrate Also Too directly with Spring", "with Also Too").
+     * When present, a following modifier/adverb such as "directly" must not skip the match.
+     */
+    private val alsoTooTechnicalObjectBefore = Regex(
+        "(?i)(?<![A-Za-z0-9_])(?:" +
+            "integrat(?:e|es|ed|ing|ion)|implement(?:s|ed|ing|ation)?|configure(?:s|d|ing)?|connect(?:s|ed|ing|ion)?|" +
+            "use|uses|used|using|with|via|enable(?:s|d)?|add|adds|added|adopt(?:s|ed)?|deploy(?:s|ed|ing)?|" +
+            "接入|集成|结合|对接|鉴权|授权|认证|登录" +
+            ")(?![A-Za-z0-9_])",
+    )
+
     private val alsoTooFollowingWord = Regex("^[ \\t]+([A-Za-z][A-Za-z'-]*)(?![A-Za-z0-9_])")
 
     private val alsoTooFollowingFunctionWord = setOf(
@@ -870,7 +883,7 @@ internal object AsrContextCorrector {
                 continue
             }
 
-            if (rule.skipOrdinaryEnglishAlsoToo && isOrdinaryEnglishAlsoToo(text, start, end)) {
+            if (rule.skipOrdinaryEnglishAlsoToo && isOrdinaryEnglishAlsoToo(sentence, localStart, localEnd)) {
                 continue
             }
 
@@ -1004,10 +1017,17 @@ internal object AsrContextCorrector {
         return rules
     }
 
-    private fun isOrdinaryEnglishAlsoToo(text: String, start: Int, end: Int): Boolean {
-        val before = text.substring(0, start)
+    /**
+     * Local per-match guard evaluated strictly inside the current sentence slice so a preceding
+     * line (e.g. "That is\rAlso Too with Spring?") can never leak a copula into this match.
+     */
+    private fun isOrdinaryEnglishAlsoToo(sentence: String, localStart: Int, localEnd: Int): Boolean {
+        val before = sentence.substring(0, localStart)
         if (alsoTooCopulaOrAdverbBefore.containsMatchIn(before)) return true
-        val after = text.substring(end)
+        // A clear integration/auth verb or preposition before the match marks it as a technical
+        // object, so a following adverb/modifier (e.g. "directly") must not skip the rewrite.
+        if (alsoTooTechnicalObjectBefore.containsMatchIn(before)) return false
+        val after = sentence.substring(localEnd)
         val nextWord = alsoTooFollowingWord.find(after)?.groupValues?.get(1) ?: return false
         if (nextWord.lowercase(Locale.US) in alsoTooFollowingFunctionWord) return false
         if (alsoTooCue.containsMatchIn(nextWord)) return false

@@ -256,6 +256,9 @@ class AsrContextCorrectorTest {
             "请说明 Also Too 鉴权流程" to "请说明 OAuth 2.0 鉴权流程",
             "The login form is also too slow, so integrate Also Too with Spring." to
                 "The login form is also too slow, so integrate OAuth 2.0 with Spring.",
+            "Can we integrate Also Too directly with Spring?" to
+                "Can we integrate OAuth 2.0 directly with Spring?",
+            "That is\rAlso Too with Spring?" to "That is\rOAuth 2.0 with Spring?",
         )
         positives.forEach { (raw, expected) ->
             val result = AsrContextCorrector.correct(
