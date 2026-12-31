@@ -1290,12 +1290,33 @@ class LiveAuditFixRegressionTest {
             assertFalse("AUTO must omit audio.language for mixed zh/en recognition", auto.getJSONObject("audio").has("language"))
             val zh = initJson("zh-CN")
             assertEquals("zh-CN", zh.getJSONObject("audio").getString("language"))
-            val context = JSONObject(zh.getJSONObject("request").getString("context"))
-            val hotwords = context.getJSONArray("hotwords")
-            val words = (0 until hotwords.length()).map { hotwords.getJSONObject(it).getString("word") }
-            assertEquals(DoubaoRequestContext.technicalHotwords, words)
-            assertTrue(words.contains("OAuth 2.0"))
-            assertTrue(words.contains("Spring Boot"))
+            val en = initJson("en-US")
+            assertEquals("en-US", en.getJSONObject("audio").getString("language"))
+            // Independent exact allowlist: guards the privacy boundary without referencing production data.
+            val allowedHotwords = listOf(
+                "OAuth", "OAuth 2.0", "OIDC", "SSO", "JWT", "Redis",
+                "Kafka", "Spring Boot", "Kubernetes", "MySQL", "GraphQL", "gRPC",
+            )
+            listOf(auto, zh, en).forEach { init ->
+                val request = init.getJSONObject("request")
+                assertFalse(
+                    "request.context must not be used; hotwords belong in request.corpus.context",
+                    request.has("context"),
+                )
+                val corpus = request.getJSONObject("corpus")
+                assertEquals(setOf("context"), corpus.keySet())
+                val context = JSONObject(corpus.getString("context"))
+                assertEquals(setOf("hotwords"), context.keySet())
+                val hotwords = context.getJSONArray("hotwords")
+                val words = (0 until hotwords.length()).map { hotwords.getJSONObject(it).getString("word") }
+                assertEquals(allowedHotwords, words)
+                assertEquals(DoubaoRequestContext.technicalHotwords, words)
+                (0 until hotwords.length()).forEach { index ->
+                    val entry = hotwords.getJSONObject(index)
+                    assertEquals(setOf("word"), entry.keySet())
+                    assertTrue(allowedHotwords.contains(entry.getString("word")))
+                }
+            }
         } finally {
             client.dispatcher.executorService.shutdown()
         }

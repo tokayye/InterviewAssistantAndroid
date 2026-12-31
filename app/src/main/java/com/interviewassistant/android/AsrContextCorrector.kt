@@ -74,14 +74,17 @@ internal object AsrContextCorrector {
     /**
      * AI-170: "OAuth 2.0" is occasionally transcribed as "after pointer" in mixed zh/en
      * technical interviews. This cue is deliberately narrow: it must appear in the same
-     * sentence as the mis-transcription and describe integration/auth work, never a plain
-     * programming pointer operation.
+     * sentence as the mis-transcription and either describe integration work
+     * (integrate/implement/configure/setup/connect/接入/集成/对接) or explicit auth semantics
+     * (auth/login/token/sso/oidc/鉴权/授权/认证/登录). Generic words such as API/flow no
+     * longer pass the gate on their own.
      */
     private val oauthIntegrationCue = Regex(
         "(?i)(?<![A-Za-z0-9_])(" +
             "integrat(?:e|es|ed|ing|ion)|implement(?:s|ed|ing|ation)?|configure(?:s|d|ing)?|configuration|" +
-            "setup|set\\s+up|authentication|authorization|authorize|login|sign[- ]?in|token|sso|oidc|jwt|" +
-            "security|flow|protocol|api|spring" +
+            "setup|set\\s+up|connect(?:s|ed|ing|ion)?|" +
+            "authentication|authorization|authorize|login|sign[- ]?in|token|sso|oidc|jwt|oauth|oauth2|" +
+            "鉴权|授权|认证|登录|令牌|单点登录|接入|集成|对接" +
             ")(?![A-Za-z0-9_])",
     )
 
@@ -91,7 +94,9 @@ internal object AsrContextCorrector {
             "node|nodes|struct|structs|malloc|calloc|realloc|free|null|nullptr|" +
             "address|addresses|iterator|iterators|array|arrays|memory|stack|heap|" +
             "tree|trees|head|tail|next|prev|previous|swap|traverse|traversal|" +
-            "arithmetic|offset|offsets|raw[ -]+pointer|smart[ -]+pointer|pointer[ -]+to|pointer[ -]+type" +
+            "arithmetic|offset|offsets|raw[ -]+pointer|smart[ -]+pointer|pointer[ -]+to|pointer[ -]+type|" +
+            "pointer[ -]?(?:capture|events?|lock|down|up|mov(?:e|es|ing|ement)|enter|leave|over|out|cancel|rawupdate|position|coords?|coordinates?)|" +
+            "setpointercapture|releasepointercapture|pointer-events" +
             ")(?![A-Za-z0-9_])",
     )
 
@@ -418,8 +423,9 @@ internal object AsrContextCorrector {
             skipEnglishDeterminerGuard = true,
         ),
         // AI-170: Doubao ASR sometimes transcribes "OAuth 2.0" as "after pointer" /
-        // "after pointer 2.0" / "after pointer 2" in English integration questions. Only rewrite
-        // when the same sentence contains an integration/auth cue and no pointer/C++ context.
+        // "after pointer 2.0" / "after pointer 2" in mixed zh/en integration questions. Only
+        // rewrite when the same sentence contains an integration/auth cue (including Chinese
+        // 接入/集成/对接/鉴权/认证/授权/登录) and no C++/pointer/UI-pointer context.
         MixedRule(
             pattern = boundaryRegex("after[ -]+pointer(?:\\s*2(?:\\.0)?)?"),
             canonical = "OAuth 2.0",

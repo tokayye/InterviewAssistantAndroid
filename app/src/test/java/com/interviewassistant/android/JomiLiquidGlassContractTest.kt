@@ -92,6 +92,40 @@ class JomiLiquidGlassContractTest {
     }
 
     @Test
+    fun historyPillsAndDarkLiveContainersKeepRealComponentContract() {
+        val history = source("InterviewHistoryScreen.kt")
+        val filter = functionBody(history, "HistoryFilterPill")
+        val retention = functionBody(history, "HistoryRetentionPill")
+        listOf("HistoryFilterPill" to filter, "HistoryRetentionPill" to retention).forEach { (name, body) ->
+            assertTrue("$name must keep 48dp minimum touch height", body.contains("heightIn(min = 48.dp)"))
+            assertTrue("$name must use ice glass gradient", body.contains("iceGlassBrush"))
+            assertTrue("$name must use the ice-white gradient tint", body.contains("Color(0xFFF1F7FF)"))
+            assertTrue("$name must not use elevation shadow", body.contains("shadowElevation = 0.dp"))
+            assertTrue("$name must not use tonal elevation", body.contains("tonalElevation = 0.dp"))
+            assertFalse("$name must not use legacy gray pill fill", body.contains("0xFFF0F1F2"))
+        }
+        assertFalse(
+            "HistoryRetentionPill sits inside FlowRow and must keep content width (no fillMaxWidth)",
+            retention.contains("fillMaxWidth()"),
+        )
+        assertTrue(
+            "HistoryFilterPill stays weighted in the filter Row and fills its slot",
+            filter.contains(".fillMaxWidth()"),
+        )
+        val retentionFlow = history.substringBefore("HistoryRetentionPill(").substringAfterLast("FlowRow(")
+        assertTrue(retentionFlow.contains("horizontalArrangement = Arrangement.spacedBy(8.dp)"))
+
+        // Dark live info drawer and smart dock keep their dark paper surface while dropping shadows.
+        val screen = source("SchemeBInterviewScreen.kt")
+        listOf("SchemeBLiveInfoDrawer", "SchemeBLiveSmartDock").forEach { name ->
+            val body = functionBody(screen, name)
+            assertTrue("$name must keep dark paper glass surface", body.contains("paper.surface.copy(alpha = 0.88f)"))
+            assertTrue("$name must drop elevation shadow", body.contains("shadowElevation = 0.dp"))
+            assertTrue("$name must drop tonal elevation", body.contains("tonalElevation = 0.dp"))
+        }
+    }
+
+    @Test
     fun themeUsesLiquidGlassLightPaletteAndDarkFocusPaper() {
         val theme = source("SchemeBTheme.kt")
         assertTrue(theme.contains("val LivePaperLight = LivePaperColors("))

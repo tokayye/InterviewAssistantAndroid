@@ -772,7 +772,7 @@ internal class OnlineAsrReviewEngine(
                     .put("request", JSONObject().put("model_name", "bigmodel").put("enable_itn", true)
                         .put("enable_punc", true).put("enable_ddc", true).put("show_utterances", true)
                         .put("enable_nonstream", true).put("end_window_size", 900).put("force_to_speech_time", 1000)
-                        .put("context", DoubaoRequestContext.hotwordContextJson()))
+                        .put("corpus", JSONObject().put("context", DoubaoRequestContext.hotwordContextJson())))
                 var sequence = 1
                 if (!webSocket.send(onlineReviewRequestFrame(0x11, 0x11, sequence, init.toString().toByteArray(Charsets.UTF_8)))) {
                     deliver(SpeechReviewOutcome(errorClass = "NETWORK", latencyMs = nowMs() - started))

@@ -525,7 +525,7 @@ internal class HandlerDoubaoStartupScheduler : DoubaoStartupScheduler {
 
 /**
  * AI-170: generic technical hotwords injected through the officially documented
- * `bigmodel_async` `request.context` JSON-string field (`{"hotwords":[{"word":"..."}]}`).
+ * `bigmodel_async` `request.corpus.context` JSON-string field (`{"hotwords":[{"word":"..."}]}`).
  * Direct hotwords take priority over a boosting table and bidirectional streaming supports
  * up to 100 tokens. Only generic technical terms are sent — never resume/JD/personal data.
  */
@@ -639,7 +639,7 @@ internal class DoubaoSession(
             .put("request", JSONObject().put("model_name", "bigmodel").put("enable_itn", true)
                 .put("enable_punc", true).put("enable_ddc", true).put("show_utterances", true)
                 .put("enable_nonstream", true).put("end_window_size", 900).put("force_to_speech_time", 1000)
-                .put("context", DoubaoRequestContext.hotwordContextJson()))
+                .put("corpus", JSONObject().put("context", DoubaoRequestContext.hotwordContextJson())))
         ready = webSocket.send(requestFrame(0x11, 0x11, ++sequence, json.toString().toByteArray(Charsets.UTF_8)))
         if (ready) {
             TranscriptStore.update(generation) { it.copy(status = "正在转写", active = true,

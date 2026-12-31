@@ -2058,7 +2058,6 @@ private fun HistoryRetentionPill(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .then(if (lightIceGlass) Modifier.background(iceGlassBrush, shape) else Modifier)
                 .padding(horizontal = 16.dp),

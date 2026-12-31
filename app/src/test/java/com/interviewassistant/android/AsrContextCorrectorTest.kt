@@ -173,6 +173,9 @@ class AsrContextCorrectorTest {
             "How to implement after pointer 2.0 in Spring?" to "How to implement OAuth 2.0 in Spring?",
             "How to configure after pointer 2 for login?" to "How to configure OAuth 2.0 for login?",
             "Please implement after pointer authentication flow" to "Please implement OAuth 2.0 authentication flow",
+            "怎么接入 after pointer 2.0？" to "怎么接入 OAuth 2.0？",
+            "如何对接 after pointer？" to "如何对接 OAuth 2.0？",
+            "怎么做 after pointer 鉴权？" to "怎么做 OAuth 2.0 鉴权？",
         )
         positives.forEach { (raw, expected) ->
             val result = AsrContextCorrector.correct(
@@ -200,6 +203,17 @@ class AsrContextCorrectorTest {
             "How to configure after pointer arithmetic?",
             "Please explain after pointer in C++",
             "After pointer increment, the array address changes.",
+            // AI-170 review: generic API/flow must not pass the gate, and UI/system pointer
+            // contexts must never be rewritten even with integration verbs nearby.
+            "How should the API behave after pointer capture is lost?",
+            "How should the flow behave after pointer event is handled?",
+            "Please explain after pointer behavior.",
+            "We use OAuth 2.0. What happens after pointer here?",
+            "How to integrate after pointer capture?",
+            "How to implement after pointer lock in the browser?",
+            "Please implement after pointer down handling in React.",
+            "How to connect after pointer move events?",
+            "How to set up after pointer up and pointer down handlers?",
         )
         negatives.forEach { raw ->
             val result = AsrContextCorrector.correct(
@@ -210,7 +224,10 @@ class AsrContextCorrectorTest {
             )
             assertEquals("negative case must keep raw: $raw", raw, result.rawText)
             assertEquals("negative case must not rewrite: $raw", raw, result.correctedText)
-            assertFalse("negative case must not produce OAuth 2.0: $raw", result.correctedText.contains("OAuth 2.0"))
+            assertFalse(
+                "negative case must not produce an after pointer correction: $raw",
+                result.spans.any { it.original.startsWith("after pointer", ignoreCase = true) },
+            )
         }
     }
 
