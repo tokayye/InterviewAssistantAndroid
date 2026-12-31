@@ -148,7 +148,7 @@ internal fun ScreenshotQaScreen(
                     containerColor = palette.semanticWarningBg,
                     borderColor = palette.semanticWarningBorder,
                     contentPadding = PaddingValues(10.dp),
-                    shadowElevation = 2.dp,
+                    shadowElevation = 0.dp,
                 ) {
                     Text(
                         text = stringResource(R.string.screenshot_qa_vision_unavailable_hint),
@@ -371,7 +371,7 @@ internal fun ScreenshotQaScreen(
                         containerColor = palette.semanticWarningBg,
                         borderColor = palette.semanticWarningBorder,
                         contentPadding = PaddingValues(10.dp),
-                        shadowElevation = 2.dp,
+                        shadowElevation = 0.dp,
                     ) {
                         Text(
                             text = screenshotQaVisionReasonLabel(reason),
@@ -429,7 +429,7 @@ internal fun ScreenshotQaScreen(
                 containerColor = palette.semanticDangerBg,
                 borderColor = palette.semanticDangerBorder,
                 contentPadding = PaddingValues(14.dp),
-                shadowElevation = 2.dp,
+                shadowElevation = 0.dp,
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -456,7 +456,7 @@ internal fun ScreenshotQaScreen(
                 containerColor = palette.accentIrisSoft,
                 borderColor = palette.accentIrisBorder,
                 contentPadding = PaddingValues(14.dp),
-                shadowElevation = 2.dp,
+                shadowElevation = 0.dp,
             ) {
                 Text(
                     text = state.notice,

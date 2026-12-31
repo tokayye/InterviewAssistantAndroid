@@ -48,6 +48,50 @@ class JomiLiquidGlassContractTest {
     }
 
     @Test
+    fun liquidGlassContainersNeverUseSurfaceShadowAndOptionPillIsTallIceGlass() {
+        val dir = listOf(
+            File("src/main/java/com/interviewassistant/android"),
+            File("app/src/main/java/com/interviewassistant/android"),
+        ).first { it.isDirectory }
+        val sourceFiles = dir.listFiles { file -> file.isFile && file.name.endsWith(".kt") }
+            ?.sortedBy { it.name }
+            ?: error("Kotlin source directory not found")
+        assertTrue(sourceFiles.size > 50)
+        sourceFiles.forEach { file ->
+            val text = file.readText().replace("\r\n", "\n")
+            Regex("shadowElevation\\s*=\\s*([^,\\n)]+)").findAll(text).forEach { match ->
+                val value = match.groupValues[1].trim()
+                assertTrue(
+                    "${file.name} must not use a Surface shadowElevation > 0 (found '$value')",
+                    value == "0.dp" || value == "shadowElevation",
+                )
+            }
+            Regex("tonalElevation\\s*=\\s*([^,\\n)]+)").findAll(text).forEach { match ->
+                val value = match.groupValues[1].trim()
+                assertTrue(
+                    "${file.name} must not use a Surface tonalElevation > 0 (found '$value')",
+                    value == "0.dp" || value == "tonalElevation",
+                )
+            }
+        }
+
+        val liquid = source("JomiLiquidGlass.kt")
+        assertTrue(liquid.contains("shadowElevation: Dp = 0.dp"))
+        assertTrue(liquid.contains("color = Color.Transparent"))
+        assertTrue(liquid.contains("tonalElevation = 0.dp"))
+
+        val secondary = source("SchemeBSecondaryPages.kt")
+        assertFalse(secondary.contains("0xFFF0F1F2"))
+        val pill = secondary.substringAfter("private fun JomiOptionPill(").substringBefore("\n@Composable")
+        assertEquals(2, Regex("heightIn\\(min = 48\\.dp\\)").findAll(pill).count())
+        assertTrue(pill.contains("shadowElevation = 0.dp"))
+        assertTrue(pill.contains("tonalElevation = 0.dp"))
+        assertTrue(pill.contains("iceGlassBrush"))
+        assertTrue(pill.contains("Color(0xFFF1F7FF)"))
+        assertFalse(pill.contains("0xFFF0F1F2"))
+    }
+
+    @Test
     fun themeUsesLiquidGlassLightPaletteAndDarkFocusPaper() {
         val theme = source("SchemeBTheme.kt")
         assertTrue(theme.contains("val LivePaperLight = LivePaperColors("))

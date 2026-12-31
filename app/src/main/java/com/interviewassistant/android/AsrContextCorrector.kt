@@ -71,6 +71,30 @@ internal object AsrContextCorrector {
         "(?i)(?<![A-Za-z0-9_])(?:hotel|resort|booking|version|firmware)(?![A-Za-z0-9_])|酒店|订房|预订|客房|旅游|出行|机票|版本号|固件|型号",
     )
 
+    /**
+     * AI-170: "OAuth 2.0" is occasionally transcribed as "after pointer" in mixed zh/en
+     * technical interviews. This cue is deliberately narrow: it must appear in the same
+     * sentence as the mis-transcription and describe integration/auth work, never a plain
+     * programming pointer operation.
+     */
+    private val oauthIntegrationCue = Regex(
+        "(?i)(?<![A-Za-z0-9_])(" +
+            "integrat(?:e|es|ed|ing|ion)|implement(?:s|ed|ing|ation)?|configure(?:s|d|ing)?|configuration|" +
+            "setup|set\\s+up|authentication|authorization|authorize|login|sign[- ]?in|token|sso|oidc|jwt|" +
+            "security|flow|protocol|api|spring" +
+            ")(?![A-Za-z0-9_])",
+    )
+
+    private val pointerContextNegativeCue = Regex(
+        "(?i)(?<![A-Za-z0-9_])(" +
+            "c\\+\\+|cpp|c\\s+language|dereferenc\\w*|linked[ -]+list|linkedlist|" +
+            "node|nodes|struct|structs|malloc|calloc|realloc|free|null|nullptr|" +
+            "address|addresses|iterator|iterators|array|arrays|memory|stack|heap|" +
+            "tree|trees|head|tail|next|prev|previous|swap|traverse|traversal|" +
+            "arithmetic|offset|offsets|raw[ -]+pointer|smart[ -]+pointer|pointer[ -]+to|pointer[ -]+type" +
+            ")(?![A-Za-z0-9_])",
+    )
+
     private val databaseContextCue = Regex(
         "(?i)(?<![A-Za-z0-9_])(" +
             "数据库|数据表|表结构|分区|分表|分库|建表|表空间|索引|慢查询|查询|事务|隔离级别|锁机制|主从|分库分表|存储过程|执行计划|联合索引|聚集索引|回表|死锁|读写分离|主备|持久层|mvcc|wal|" +
@@ -103,6 +127,7 @@ internal object AsrContextCorrector {
         val requireBothDomainAndNearbyCue: Boolean = false,
         val requireDomainAndSentenceCue: Regex? = null,
         val requireContextCue: Regex? = null,
+        val requireSameSentenceCue: Regex? = null,
         val negativeSentenceCue: Regex? = null,
         val allowWithoutContextIfTechCueInSentence: Boolean = false,
         val skipEnglishDeterminerGuard: Boolean = false,
@@ -390,6 +415,18 @@ internal object AsrContextCorrector {
             reason = AsrCorrectionReason.CONTEXT_DISAMBIGUATION,
             requireContextCue = oauthContextCue,
             negativeSentenceCue = oyoNegativeCue,
+            skipEnglishDeterminerGuard = true,
+        ),
+        // AI-170: Doubao ASR sometimes transcribes "OAuth 2.0" as "after pointer" /
+        // "after pointer 2.0" / "after pointer 2" in English integration questions. Only rewrite
+        // when the same sentence contains an integration/auth cue and no pointer/C++ context.
+        MixedRule(
+            pattern = boundaryRegex("after[ -]+pointer(?:\\s*2(?:\\.0)?)?"),
+            canonical = "OAuth 2.0",
+            domainHintPattern = oauthIntegrationCue,
+            reason = AsrCorrectionReason.CONTEXT_DISAMBIGUATION,
+            requireSameSentenceCue = oauthIntegrationCue,
+            negativeSentenceCue = pointerContextNegativeCue,
             skipEnglishDeterminerGuard = true,
         ),
         MixedRule(
@@ -745,6 +782,22 @@ internal object AsrContextCorrector {
 
             // Guard English-only prose preceded by ordinary determiners (e.g. "a post circle", "the sequel")
             if (!rule.skipEnglishDeterminerGuard && hasDeterminerBeforeInPureEnglish(sentence, localStart)) {
+                continue
+            }
+
+            if (rule.requireSameSentenceCue != null) {
+                val hasCue = rule.requireSameSentenceCue.containsMatchIn(sentenceWithoutTarget)
+                if (!hasCue) continue
+                out.add(
+                    ReplacementCandidate(
+                        startIndex = start,
+                        endIndex = end,
+                        original = match.value,
+                        replacement = rule.canonical,
+                        reason = rule.reason,
+                        evidence = listOf("sentence_integration_cue"),
+                    ),
+                )
                 continue
             }
 

@@ -22,6 +22,7 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import java.util.zip.ZipInputStream
 
@@ -699,6 +700,40 @@ class AsrProviderComparisonRegressionTest {
             .distinct()
         val bleedHit = otherMarkers.any { normalized.contains(it) }
         return !expectedHit || bleedHit
+    }
+
+    @Test
+    fun doubaoSessionSendsGenericTechnicalHotwordsAndOmitsLanguageForAuto() {
+        val transport = FakeTransport()
+        val session = DoubaoSession(
+            credentials = doubaoCreds(),
+            language = InterviewLanguageMode.AUTO.wireValue,
+            onStartup = null,
+            transport = transport,
+            startupScheduler = NoopDoubaoStartupScheduler,
+        )
+        session.connect()
+        val socket = transport.sockets.single()
+        socket.open()
+        val bytes = socket.sentBytes.first().toByteArray()
+        val size = ByteBuffer.wrap(bytes, 8, 4).int
+        val payload = GZIPInputStream(bytes.copyOfRange(12, 12 + size).inputStream()).use { it.readBytes() }
+        val init = JSONObject(String(payload, Charsets.UTF_8))
+        assertFalse("AUTO must omit audio.language for mixed zh/en recognition", init.getJSONObject("audio").has("language"))
+        val context = JSONObject(init.getJSONObject("request").getString("context"))
+        val hotwords = context.getJSONArray("hotwords")
+        val words = (0 until hotwords.length()).map { hotwords.getJSONObject(it).getString("word") }
+        assertEquals(DoubaoRequestContext.technicalHotwords, words)
+        listOf(
+            "OAuth", "OAuth 2.0", "OIDC", "SSO", "JWT", "Redis",
+            "Kafka", "Spring Boot", "Kubernetes", "MySQL", "GraphQL", "gRPC",
+        ).forEach { word -> assertTrue("missing generic hotword $word", words.contains(word)) }
+        (0 until hotwords.length()).forEach { index ->
+            val entry = hotwords.getJSONObject(index)
+            assertEquals(1, entry.length())
+            assertTrue(entry.has("word"))
+        }
+        session.stop()
     }
 
     // ---- Fake transports / protocol payload helpers ----

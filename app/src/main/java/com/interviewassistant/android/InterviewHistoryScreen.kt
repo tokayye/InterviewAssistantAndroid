@@ -50,6 +50,7 @@ import android.widget.Toast
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -193,7 +194,8 @@ internal fun HistoryTabContent(
             shape = RoundedCornerShape(16.dp),
             color = JomiLiquidTokens.LightGlass,
             border = BorderStroke(1.dp, JomiLiquidTokens.LightRim),
-            shadowElevation = 2.dp,
+            shadowElevation = 0.dp,
+            tonalElevation = 0.dp,
         ) {
             Row(
                 modifier = Modifier
@@ -302,7 +304,7 @@ internal fun HistoryTabContent(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = palette.semanticWarningBg,
                 borderColor = palette.semanticWarningBorder,
-                shadowElevation = 2.dp,
+                shadowElevation = 0.dp,
                 contentPadding = PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -324,7 +326,7 @@ internal fun HistoryTabContent(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = palette.semanticDangerBg,
                 borderColor = palette.semanticDangerBorder,
-                shadowElevation = 2.dp,
+                shadowElevation = 0.dp,
                 contentPadding = PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -412,7 +414,7 @@ internal fun HistoryTabContent(
             JomiGlassCard(
                 containerColor = if (historyState.lastError != null) palette.semanticDangerBg else palette.accentIrisSoft,
                 borderColor = if (historyState.lastError != null) palette.semanticDangerBorder else palette.accentIrisBorder,
-                shadowElevation = 2.dp,
+                shadowElevation = 0.dp,
                 contentPadding = PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.fillMaxWidth(),
@@ -485,23 +487,37 @@ private fun HistoryFilterPill(
     modifier: Modifier = Modifier,
 ) {
     val palette = schemeBColors()
+    val shape = RoundedCornerShape(14.dp)
+    val lightIceGlass = !selected && !palette.isDark
+    val iceGlassBrush = Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = 0.94f),
+            Color(0xFFF1F7FF).copy(alpha = 0.82f),
+        ),
+    )
     Surface(
         modifier = modifier
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(shape)
             .clickable(role = androidx.compose.ui.semantics.Role.Tab, onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        color = if (selected) palette.accentIrisSoft else Color.White.copy(alpha = 0.78f),
+        shape = shape,
+        color = when {
+            selected -> palette.accentIrisSoft
+            palette.isDark -> JomiLiquidTokens.DarkGlass
+            else -> Color.Transparent
+        },
         border = BorderStroke(
             1.dp,
-            if (selected) palette.accentIris else JomiLiquidTokens.LightRim,
+            if (selected) palette.accentIris else if (palette.isDark) JomiLiquidTokens.DarkRim else JomiLiquidTokens.LightRim,
         ),
-        shadowElevation = if (selected) 0.dp else 2.dp,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp),
+                .heightIn(min = 48.dp)
+                .then(if (lightIceGlass) Modifier.background(iceGlassBrush, shape) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -1126,7 +1142,7 @@ private fun QuestionByQuestionSection(
             modifier = Modifier.fillMaxWidth(),
             containerColor = palette.surfaceSubtle,
             borderColor = palette.borderHairline,
-            shadowElevation = 2.dp,
+            shadowElevation = 0.dp,
             contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1212,7 +1228,7 @@ private fun QuestionByQuestionSection(
             modifier = Modifier.fillMaxWidth(),
             containerColor = if (turn.hasCandidateAnswerEvidence) palette.semanticSuccessBg else palette.semanticWarningBg,
             borderColor = if (turn.hasCandidateAnswerEvidence) palette.semanticSuccessBorder else palette.semanticWarningBorder,
-            shadowElevation = 2.dp,
+            shadowElevation = 0.dp,
             contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1321,7 +1337,7 @@ private fun QuestionByQuestionSection(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = palette.accentIrisSoft,
                 borderColor = palette.accentIrisBorder,
-                shadowElevation = 2.dp,
+                shadowElevation = 0.dp,
                 contentPadding = PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -1417,7 +1433,7 @@ private fun WholeSessionReviewSection(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = palette.semanticWarningBg,
                 borderColor = palette.semanticWarningBorder,
-                shadowElevation = 2.dp,
+                shadowElevation = 0.dp,
                 contentPadding = PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -1476,7 +1492,7 @@ private fun WholeSessionReviewSection(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = palette.accentIrisSoft,
                 borderColor = palette.accentIrisBorder,
-                shadowElevation = 2.dp,
+                shadowElevation = 0.dp,
                 contentPadding = PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -1757,7 +1773,7 @@ internal fun HistorySettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     containerColor = palette.semanticDangerBg,
                     borderColor = palette.semanticDangerBorder,
-                    shadowElevation = 2.dp,
+                    shadowElevation = 0.dp,
                     contentPadding = PaddingValues(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -1963,7 +1979,7 @@ internal fun HistorySettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     containerColor = palette.semanticWarningBg,
                     borderColor = palette.semanticWarningBorder,
-                    shadowElevation = 2.dp,
+                    shadowElevation = 0.dp,
                     contentPadding = PaddingValues(12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -2017,19 +2033,34 @@ private fun HistoryRetentionPill(
     onClick: () -> Unit,
 ) {
     val palette = schemeBColors()
+    val shape = RoundedCornerShape(14.dp)
+    val lightIceGlass = !selected && !palette.isDark
+    val iceGlassBrush = Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = 0.94f),
+            Color(0xFFF1F7FF).copy(alpha = 0.82f),
+        ),
+    )
     Surface(
         modifier = Modifier
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(shape)
             .clickable(role = androidx.compose.ui.semantics.Role.Tab, onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        color = if (selected) palette.accentIrisSoft else Color.White.copy(alpha = 0.78f),
-        border = BorderStroke(1.dp, if (selected) palette.accentIris else JomiLiquidTokens.LightRim),
-        shadowElevation = if (selected) 0.dp else 2.dp,
+        shape = shape,
+        color = when {
+            selected -> palette.accentIrisSoft
+            palette.isDark -> JomiLiquidTokens.DarkGlass
+            else -> Color.Transparent
+        },
+        border = BorderStroke(1.dp, if (selected) palette.accentIris else if (palette.isDark) JomiLiquidTokens.DarkRim else JomiLiquidTokens.LightRim),
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
     ) {
         Box(
             modifier = Modifier
+                .fillMaxWidth()
                 .heightIn(min = 48.dp)
+                .then(if (lightIceGlass) Modifier.background(iceGlassBrush, shape) else Modifier)
                 .padding(horizontal = 16.dp),
             contentAlignment = Alignment.Center,
         ) {

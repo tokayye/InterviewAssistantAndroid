@@ -2654,7 +2654,8 @@ private fun SchemeBLiveInfoDrawer(
         shape = RoundedCornerShape(20.dp),
         color = paper.surface.copy(alpha = 0.88f),
         border = BorderStroke(1.dp, paper.hairline),
-        shadowElevation = 4.dp,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -2802,7 +2803,8 @@ internal fun SchemeBLiveSmartDock(
         shape = RoundedCornerShape(24.dp),
         color = paper.surface.copy(alpha = 0.88f),
         border = BorderStroke(1.dp, paper.hairline),
-        shadowElevation = 6.dp,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
     ) {
         Row(
             modifier = Modifier

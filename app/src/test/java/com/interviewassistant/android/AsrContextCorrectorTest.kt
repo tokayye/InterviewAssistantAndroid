@@ -166,6 +166,55 @@ class AsrContextCorrectorTest {
     }
 
     @Test
+    fun correctsAfterPointerToOauth20OnlyInIntegrationContext() {
+        val seedEntries = loadSeed().entries
+        val positives = mapOf(
+            "How to integrate after pointer?" to "How to integrate OAuth 2.0?",
+            "How to implement after pointer 2.0 in Spring?" to "How to implement OAuth 2.0 in Spring?",
+            "How to configure after pointer 2 for login?" to "How to configure OAuth 2.0 for login?",
+            "Please implement after pointer authentication flow" to "Please implement OAuth 2.0 authentication flow",
+        )
+        positives.forEach { (raw, expected) ->
+            val result = AsrContextCorrector.correct(
+                rawText = raw,
+                contextHints = "OAuth 2.0 Spring Security",
+                vocabularyEntries = seedEntries,
+            )
+            assertEquals("raw text must stay untouched: $raw", raw, result.rawText)
+            assertEquals(expected, result.correctedText)
+            assertTrue(
+                "expected OAuth 2.0 span for $raw",
+                result.spans.any {
+                    it.original.startsWith("after pointer", ignoreCase = true) &&
+                        it.replacement == "OAuth 2.0" &&
+                        it.reason == AsrCorrectionReason.CONTEXT_DISAMBIGUATION
+                },
+            )
+        }
+
+        val negatives = listOf(
+            "what happens after pointer dereference in C++",
+            "move node after pointer in linked list",
+            "How to implement after pointer dereference in C++",
+            "How to integrate a node after pointer in a linked list?",
+            "How to configure after pointer arithmetic?",
+            "Please explain after pointer in C++",
+            "After pointer increment, the array address changes.",
+        )
+        negatives.forEach { raw ->
+            val result = AsrContextCorrector.correct(
+                rawText = raw,
+                contextHints = "OAuth 2.0 Spring Security",
+                recentConversationContext = "刚才在讨论 OAuth 授权流程",
+                vocabularyEntries = seedEntries,
+            )
+            assertEquals("negative case must keep raw: $raw", raw, result.rawText)
+            assertEquals("negative case must not rewrite: $raw", raw, result.correctedText)
+            assertFalse("negative case must not produce OAuth 2.0: $raw", result.correctedText.contains("OAuth 2.0"))
+        }
+    }
+
+    @Test
     fun normalizesSpacedJucWithTechnicalContextWithoutTouchingTrueOrJack() {
         val seedEntries = loadSeed().entries
         val raw = "请讲讲 J U C 里的线程池和锁"

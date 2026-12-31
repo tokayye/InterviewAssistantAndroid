@@ -292,7 +292,7 @@ internal fun StudyBookScreen(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = palette.semanticDangerBg,
                 borderColor = palette.semanticDangerBorder,
-                shadowElevation = 2.dp,
+                shadowElevation = 0.dp,
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -361,7 +361,7 @@ internal fun StudyBookScreen(
                     JomiGlassCard(
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
-                        shadowElevation = 2.dp,
+                        shadowElevation = 0.dp,
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
@@ -578,7 +578,7 @@ internal fun StudyBookScreen(
                     containerColor = palette.semanticWarningBg,
                     borderColor = palette.semanticWarningBorder,
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
-                    shadowElevation = 2.dp,
+                    shadowElevation = 0.dp,
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -609,7 +609,7 @@ internal fun StudyBookScreen(
                 JomiGlassCard(
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
-                    shadowElevation = 2.dp,
+                    shadowElevation = 0.dp,
                 ) {
                     Text(
                         text = stringResource(

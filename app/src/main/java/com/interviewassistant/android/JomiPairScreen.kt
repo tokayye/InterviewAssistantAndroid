@@ -605,7 +605,8 @@ private fun JomiPairSessionContent(
                         },
                     shape = RoundedCornerShape(999.dp),
                     color = palette.ctaGraphite,
-                    shadowElevation = 4.dp,
+                    shadowElevation = 0.dp,
+                    tonalElevation = 0.dp,
                 ) {
                     Box(
                         modifier = Modifier.padding(horizontal = 16.dp),
@@ -809,7 +810,8 @@ private fun JomiContentCard(
         shape = RoundedCornerShape(20.dp),
         color = palette.surfaceCard.copy(alpha = 0.86f),
         border = BorderStroke(1.dp, palette.borderHairline),
-        shadowElevation = 2.dp,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
     ) {
         Column(
             modifier = Modifier.padding(16.dp),

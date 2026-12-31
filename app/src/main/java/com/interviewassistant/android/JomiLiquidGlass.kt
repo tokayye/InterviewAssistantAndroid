@@ -152,7 +152,7 @@ internal fun JomiGlassCard(
     containerColor: Color = Color.Unspecified,
     topHighlight: Color = Color.Unspecified,
     borderColor: Color = Color.Unspecified,
-    shadowElevation: Dp = 5.dp,
+    shadowElevation: Dp = 0.dp,
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(12.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -186,6 +186,7 @@ internal fun JomiGlassCard(
         color = Color.Transparent,
         border = BorderStroke(1.dp, resolvedBorder),
         shadowElevation = shadowElevation,
+        tonalElevation = 0.dp,
     ) {
         Column(
             modifier = Modifier
@@ -320,7 +321,8 @@ internal fun JomiSecondaryButton(
         shape = shape,
         color = container,
         border = BorderStroke(1.dp, rim),
-        shadowElevation = if (enabled && !irisTint) 2.dp else 0.dp,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
     ) {
         Row(
             modifier = Modifier
@@ -475,7 +477,8 @@ internal fun JomiTopBar(
                 shape = CircleShape,
                 color = if (palette.isDark) JomiLiquidTokens.DarkGlass else Color.White.copy(alpha = 0.78f),
                 border = BorderStroke(1.dp, if (palette.isDark) JomiLiquidTokens.DarkRim else Color.White.copy(alpha = 0.94f)),
-                shadowElevation = 2.dp,
+                shadowElevation = 0.dp,
+                tonalElevation = 0.dp,
                 modifier = Modifier.size(40.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {

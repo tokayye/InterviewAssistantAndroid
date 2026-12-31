@@ -450,7 +450,7 @@ private fun SyntheticPreviewBanner() {
         containerColor = palette.warningContainer,
         borderColor = palette.warningAccent.copy(alpha = 0.35f),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-        shadowElevation = 2.dp,
+        shadowElevation = 0.dp,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -494,7 +494,7 @@ private fun MockInterviewErrorBanner(
         containerColor = MaterialTheme.colorScheme.errorContainer,
         borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f),
         contentPadding = PaddingValues(16.dp),
-        shadowElevation = 2.dp,
+        shadowElevation = 0.dp,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -587,7 +587,7 @@ private fun MockInterviewNoticeBanner(
             .semantics { liveRegion = LiveRegionMode.Polite },
         containerColor = MaterialTheme.colorScheme.secondaryContainer,
         contentPadding = PaddingValues(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
-        shadowElevation = 2.dp,
+        shadowElevation = 0.dp,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1739,7 +1739,7 @@ private fun VoiceDictationPanel(
                 JomiGlassCard(
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(12.dp),
-                    shadowElevation = 2.dp,
+                    shadowElevation = 0.dp,
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -2278,7 +2278,7 @@ private fun MockInterviewHistoryContent(
                     JomiGlassCard(
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(14.dp),
-                        shadowElevation = 2.dp,
+                        shadowElevation = 0.dp,
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
@@ -3116,7 +3116,8 @@ internal fun MockInterviewInteractivePreview(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 1.dp,
+            shadowElevation = 0.dp,
+            tonalElevation = 0.dp,
         ) {
             Row(
                 modifier = Modifier

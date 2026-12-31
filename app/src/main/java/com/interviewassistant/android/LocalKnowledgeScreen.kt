@@ -630,7 +630,7 @@ internal fun LocalKnowledgeScreen(
                                             JomiGlassCard(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                                                shadowElevation = 2.dp,
+                                                shadowElevation = 0.dp,
                                             ) {
                                                 Column(
                                                     modifier = Modifier.fillMaxWidth(),
@@ -884,7 +884,7 @@ internal fun LocalKnowledgeScreen(
                         JomiGlassCard(
                             modifier = Modifier.fillMaxWidth(),
                             contentPadding = PaddingValues(10.dp),
-                            shadowElevation = 2.dp,
+                            shadowElevation = 0.dp,
                         ) {
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1576,7 +1576,8 @@ private fun RecommendedQuestionCard(
             1.dp,
             if (expanded) palette.accentIrisBorder else JomiLiquidTokens.LightRim,
         ),
-        shadowElevation = 5.dp,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -1713,7 +1714,7 @@ private fun KnowledgeNotice(text: String, isError: Boolean) {
         containerColor = if (isError) palette.semanticDangerBg else JomiLiquidTokens.LightGlass,
         borderColor = if (isError) palette.semanticDangerBorder else JomiLiquidTokens.LightRim,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-        shadowElevation = 2.dp,
+        shadowElevation = 0.dp,
     ) {
         Text(
             text = text,
@@ -1820,7 +1821,7 @@ private fun DocumentDetailDialog(
                     JomiGlassCard(
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(10.dp),
-                        shadowElevation = 2.dp,
+                        shadowElevation = 0.dp,
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),

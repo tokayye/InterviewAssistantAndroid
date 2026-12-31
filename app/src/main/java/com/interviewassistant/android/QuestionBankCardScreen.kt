@@ -426,7 +426,8 @@ private fun QuestionBankEmptyBank(
             shape = JomiLiquidTokens.LightCardShape,
             color = JomiLiquidTokens.LightGlass,
             border = BorderStroke(1.dp, JomiLiquidTokens.LightRim),
-            shadowElevation = 6.dp,
+            shadowElevation = 0.dp,
+            tonalElevation = 0.dp,
         ) {
             Box(
                 modifier = Modifier
@@ -653,7 +654,8 @@ private fun QuestionBankFlashcard(
         shape = shape,
         color = JomiLiquidTokens.LightGlass,
         border = BorderStroke(1.dp, JomiLiquidTokens.LightRim),
-        shadowElevation = 10.dp,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
     ) {
         Column(
             modifier = Modifier
@@ -919,7 +921,8 @@ private fun QuestionBankMasteryDock(
         shape = JomiLiquidTokens.LightCardShape,
         color = JomiLiquidTokens.LightGlass,
         border = BorderStroke(1.dp, JomiLiquidTokens.LightRim),
-        shadowElevation = 8.dp,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
     ) {
         Row(
             modifier = Modifier
@@ -955,7 +958,7 @@ private fun QuestionBankStorageCorruptedNotice(
         containerColor = palette.semanticDangerBg,
         borderColor = palette.semanticDangerBorder,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
-        shadowElevation = 2.dp,
+        shadowElevation = 0.dp,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -983,7 +986,7 @@ private fun QuestionBankPrivacyNote(text: String, modifier: Modifier = Modifier)
         containerColor = palette.accentIrisSoft,
         borderColor = palette.accentIrisBorder,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-        shadowElevation = 2.dp,
+        shadowElevation = 0.dp,
     ) {
         Text(
             text = text,

@@ -766,11 +766,13 @@ internal class OnlineAsrReviewEngine(
                     .put("user", JSONObject().put("uid", "user_${UUID.randomUUID()}"))
                     .put("audio", JSONObject().put("format", "pcm").put("codec", "raw").put("rate", 16000)
                         .put("bits", 16).put("channel", 1).apply {
+                            // AUTO omits audio.language for mixed Chinese/English recognition.
                             if (language != InterviewLanguageMode.AUTO.wireValue && language.isNotBlank()) put("language", language)
                         })
                     .put("request", JSONObject().put("model_name", "bigmodel").put("enable_itn", true)
                         .put("enable_punc", true).put("enable_ddc", true).put("show_utterances", true)
-                        .put("enable_nonstream", true).put("end_window_size", 900).put("force_to_speech_time", 1000))
+                        .put("enable_nonstream", true).put("end_window_size", 900).put("force_to_speech_time", 1000)
+                        .put("context", DoubaoRequestContext.hotwordContextJson()))
                 var sequence = 1
                 if (!webSocket.send(onlineReviewRequestFrame(0x11, 0x11, sequence, init.toString().toByteArray(Charsets.UTF_8)))) {
                     deliver(SpeechReviewOutcome(errorClass = "NETWORK", latencyMs = nowMs() - started))

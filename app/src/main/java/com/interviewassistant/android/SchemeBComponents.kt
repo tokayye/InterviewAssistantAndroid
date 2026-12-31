@@ -254,7 +254,8 @@ internal fun SchemeBCard(
         shape = shape,
         color = if (isGlass) Color.Transparent else containerColor,
         border = BorderStroke(1.dp, if (isGlass) Color.White.copy(alpha = 0.92f) else borderColor),
-        shadowElevation = if (isGlass) 4.dp else 0.dp,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
     ) {
         Column(
             modifier = Modifier
@@ -342,7 +343,8 @@ internal fun SchemeBCollapsibleCard(
         shape = shape,
         color = if (isGlass) Color.Transparent else containerColor,
         border = BorderStroke(1.dp, if (isGlass) Color.White.copy(alpha = 0.92f) else borderColor),
-        shadowElevation = if (isGlass) 4.dp else 0.dp,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
     ) {
         Column(
             modifier = Modifier
@@ -808,7 +810,8 @@ internal fun SchemeBSubPageTopBar(
                 shape = CircleShape,
                 color = Color.White.copy(alpha = 0.78f),
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.94f)),
-                shadowElevation = 2.dp,
+                shadowElevation = 0.dp,
+                tonalElevation = 0.dp,
                 modifier = Modifier.size(38.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {

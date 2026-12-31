@@ -10,6 +10,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -522,6 +523,37 @@ internal class HandlerDoubaoStartupScheduler : DoubaoStartupScheduler {
     }
 }
 
+/**
+ * AI-170: generic technical hotwords injected through the officially documented
+ * `bigmodel_async` `request.context` JSON-string field (`{"hotwords":[{"word":"..."}]}`).
+ * Direct hotwords take priority over a boosting table and bidirectional streaming supports
+ * up to 100 tokens. Only generic technical terms are sent — never resume/JD/personal data.
+ */
+internal object DoubaoRequestContext {
+    internal val technicalHotwords: List<String> = listOf(
+        "OAuth",
+        "OAuth 2.0",
+        "OIDC",
+        "SSO",
+        "JWT",
+        "Redis",
+        "Kafka",
+        "Spring Boot",
+        "Kubernetes",
+        "MySQL",
+        "GraphQL",
+        "gRPC",
+    )
+
+    fun hotwordContextJson(): String {
+        val hotwords = JSONArray()
+        technicalHotwords.forEach { word ->
+            hotwords.put(JSONObject().put("word", word))
+        }
+        return JSONObject().put("hotwords", hotwords).toString()
+    }
+}
+
 internal class DoubaoSession(
     private val credentials: Credentials,
     private val language: String,
@@ -598,10 +630,16 @@ internal class DoubaoSession(
         val json = JSONObject()
             .put("user", JSONObject().put("uid", "user_${UUID.randomUUID()}"))
             .put("audio", JSONObject().put("format", "pcm").put("codec", "raw").put("rate", 16000)
-                .put("bits", 16).put("channel", 1).apply { if (language != InterviewLanguageMode.AUTO.wireValue && language.isNotBlank()) put("language", language) })
+                .put("bits", 16).put("channel", 1).apply {
+                    // AUTO omits audio.language so the service recognizes mixed Chinese/English
+                    // (official bigmodel_async docs: an empty language supports zh/en + dialects);
+                    // explicit zh-CN/en-US selections are still forwarded unchanged.
+                    if (language != InterviewLanguageMode.AUTO.wireValue && language.isNotBlank()) put("language", language)
+                })
             .put("request", JSONObject().put("model_name", "bigmodel").put("enable_itn", true)
                 .put("enable_punc", true).put("enable_ddc", true).put("show_utterances", true)
-                .put("enable_nonstream", true).put("end_window_size", 900).put("force_to_speech_time", 1000))
+                .put("enable_nonstream", true).put("end_window_size", 900).put("force_to_speech_time", 1000)
+                .put("context", DoubaoRequestContext.hotwordContextJson()))
         ready = webSocket.send(requestFrame(0x11, 0x11, ++sequence, json.toString().toByteArray(Charsets.UTF_8)))
         if (ready) {
             TranscriptStore.update(generation) { it.copy(status = "正在转写", active = true,

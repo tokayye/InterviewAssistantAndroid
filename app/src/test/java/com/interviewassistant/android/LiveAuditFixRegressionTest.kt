@@ -1264,6 +1264,44 @@ class LiveAuditFixRegressionTest {
     }
 
     @Test
+    fun doubaoReviewSendsHotwordContextAndOmitsLanguageForAuto() {
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            syntheticJsonResponse(chain.request(), 500, "{}")
+        }.build()
+        try {
+            fun initJson(language: String): JSONObject {
+                var socket: FakeWebSocket? = null
+                val engine = OnlineAsrReviewEngine(
+                    client,
+                    openDoubaoWebSocket = { request, listener ->
+                        FakeWebSocket(request, listener).also { socket = it }
+                    },
+                    nowMs = { 5_000L },
+                )
+                val cancellation = engine.review(doubaoCreds(), ByteArray(320) { 1 }, language) { }
+                val ws = socket!!
+                ws.open()
+                val init = decodeEngineFrame(ws.sent.first())
+                cancellation.cancel()
+                return JSONObject(String(init.payload, Charsets.UTF_8))
+            }
+
+            val auto = initJson(InterviewLanguageMode.AUTO.wireValue)
+            assertFalse("AUTO must omit audio.language for mixed zh/en recognition", auto.getJSONObject("audio").has("language"))
+            val zh = initJson("zh-CN")
+            assertEquals("zh-CN", zh.getJSONObject("audio").getString("language"))
+            val context = JSONObject(zh.getJSONObject("request").getString("context"))
+            val hotwords = context.getJSONArray("hotwords")
+            val words = (0 until hotwords.length()).map { hotwords.getJSONObject(it).getString("word") }
+            assertEquals(DoubaoRequestContext.technicalHotwords, words)
+            assertTrue(words.contains("OAuth 2.0"))
+            assertTrue(words.contains("Spring Boot"))
+        } finally {
+            client.dispatcher.executorService.shutdown()
+        }
+    }
+
+    @Test
     fun doubaoReviewMapsErrorFramesCancellationAndHandshakeFailures() {
         val httpRequests = CopyOnWriteArrayList<Request>()
         val client = OkHttpClient.Builder().addInterceptor { chain ->

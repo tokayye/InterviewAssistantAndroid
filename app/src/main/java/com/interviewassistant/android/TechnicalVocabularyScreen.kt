@@ -317,7 +317,7 @@ internal fun TechnicalVocabularyScreen(
                         modifier = Modifier.fillMaxWidth(),
                         containerColor = palette.accentIrisSoft,
                         borderColor = palette.accentIrisBorder,
-                        shadowElevation = 2.dp,
+                        shadowElevation = 0.dp,
                     ) {
                         Text(
                             text = stringResource(R.string.tech_vocab_local_notice),

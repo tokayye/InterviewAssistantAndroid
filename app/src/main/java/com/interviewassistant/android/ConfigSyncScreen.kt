@@ -406,7 +406,7 @@ internal fun ConfigSyncScreen(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = palette.semanticWarningBg,
                 borderColor = palette.semanticWarningBorder,
-                shadowElevation = 2.dp,
+                shadowElevation = 0.dp,
                 contentPadding = PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {

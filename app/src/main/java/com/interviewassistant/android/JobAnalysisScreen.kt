@@ -1180,7 +1180,7 @@ private fun JobSectionTab(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = palette.accentIrisSoft,
                 borderColor = palette.accentIrisBorder,
-                shadowElevation = 2.dp,
+                shadowElevation = 0.dp,
             ) {
                 Text(
                     text = stringResource(R.string.job_analysis_star_notice),

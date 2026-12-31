@@ -55,6 +55,7 @@ import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -174,7 +175,7 @@ internal fun SchemeBMaterialsSubPage(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = palette.accentIrisSoft,
                 borderColor = palette.accentIrisBorder,
-                shadowElevation = 2.dp,
+                shadowElevation = 0.dp,
             ) {
                 Text(
                     text = stringResource(R.string.ui_b_materials_local_banner),
@@ -229,7 +230,7 @@ internal fun SchemeBMaterialsSubPage(
                         borderColor = if (isSelected) palette.accentIrisBorder else JomiLiquidTokens.LightRim,
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
-                        shadowElevation = 2.dp,
+                        shadowElevation = 0.dp,
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
@@ -1602,23 +1603,37 @@ private fun JomiOptionPill(
     modifier: Modifier = Modifier,
 ) {
     val palette = schemeBColors()
+    val shape = RoundedCornerShape(14.dp)
+    val lightIceGlass = !selected && !palette.isDark
+    val iceGlassBrush = Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = 0.94f),
+            Color(0xFFF1F7FF).copy(alpha = 0.82f),
+        ),
+    )
     Surface(
         modifier = modifier
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(shape)
             .clickable(role = Role.Tab, onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        color = if (selected) palette.accentIrisSoft else if (palette.isDark) JomiLiquidTokens.DarkGlass else Color.White.copy(alpha = 0.78f),
+        shape = shape,
+        color = when {
+            selected -> palette.accentIrisSoft
+            palette.isDark -> JomiLiquidTokens.DarkGlass
+            else -> Color.Transparent
+        },
         border = BorderStroke(
             1.dp,
             if (selected) palette.accentIris else if (palette.isDark) JomiLiquidTokens.DarkRim else JomiLiquidTokens.LightRim,
         ),
-        shadowElevation = if (selected) 0.dp else 2.dp,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
+                .then(if (lightIceGlass) Modifier.background(iceGlassBrush, shape) else Modifier)
                 .padding(horizontal = 10.dp),
             contentAlignment = Alignment.Center,
         ) {
