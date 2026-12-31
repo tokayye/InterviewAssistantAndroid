@@ -173,6 +173,7 @@ class AsrContextCorrectorTest {
             "How to implement after pointer 2.0 in Spring?" to "How to implement OAuth 2.0 in Spring?",
             "How to configure after pointer 2 for login?" to "How to configure OAuth 2.0 for login?",
             "Please implement after pointer authentication flow" to "Please implement OAuth 2.0 authentication flow",
+            "How does auth work with after pointer?" to "How does auth work with OAuth 2.0?",
             "怎么接入 after pointer 2.0？" to "怎么接入 OAuth 2.0？",
             "如何对接 after pointer？" to "如何对接 OAuth 2.0？",
             "怎么做 after pointer 鉴权？" to "怎么做 OAuth 2.0 鉴权？",
@@ -214,6 +215,17 @@ class AsrContextCorrectorTest {
             "Please implement after pointer down handling in React.",
             "How to connect after pointer move events?",
             "How to set up after pointer up and pointer down handlers?",
+            // AI-170 r2: standalone API/flow without negative words must not pass the gate.
+            "How should the API behave after pointer?",
+            "Explain the flow after pointer.",
+            // AI-170 r2: common pointer operations must be rejected.
+            "How should we implement a check after pointer increment?",
+            "How to configure a pointer decrement check after pointer?",
+            "How to implement after pointer comparison and assignment?",
+            "How to integrate after pointer cast in a code review?",
+            // AI-170 r2: line break + next-line number must not be swallowed / borrow next-line cue.
+            "What happens after pointer\n2 Configure the display",
+            "What happens after pointer\n2.0 Configure the display",
         )
         negatives.forEach { raw ->
             val result = AsrContextCorrector.correct(

@@ -83,7 +83,7 @@ internal object AsrContextCorrector {
         "(?i)(?<![A-Za-z0-9_])(" +
             "integrat(?:e|es|ed|ing|ion)|implement(?:s|ed|ing|ation)?|configure(?:s|d|ing)?|configuration|" +
             "setup|set\\s+up|connect(?:s|ed|ing|ion)?|" +
-            "authentication|authorization|authorize|login|sign[- ]?in|token|sso|oidc|jwt|oauth|oauth2|" +
+            "auth|authentication|authorization|authorize|login|sign[- ]?in|token|sso|oidc|jwt|oauth|oauth2|" +
             "鉴权|授权|认证|登录|令牌|单点登录|接入|集成|对接" +
             ")(?![A-Za-z0-9_])",
     )
@@ -96,6 +96,7 @@ internal object AsrContextCorrector {
             "tree|trees|head|tail|next|prev|previous|swap|traverse|traversal|" +
             "arithmetic|offset|offsets|raw[ -]+pointer|smart[ -]+pointer|pointer[ -]+to|pointer[ -]+type|" +
             "pointer[ -]?(?:capture|events?|lock|down|up|mov(?:e|es|ing|ement)|enter|leave|over|out|cancel|rawupdate|position|coords?|coordinates?)|" +
+            "pointer[ -]+(?:increment|decrement|arithmetic|offsets?|comparison|assignment|cast|conversion|aliasing|advance|shift|deref(?:erence|erencing|erenced)?)|" +
             "setpointercapture|releasepointercapture|pointer-events" +
             ")(?![A-Za-z0-9_])",
     )
@@ -427,7 +428,9 @@ internal object AsrContextCorrector {
         // rewrite when the same sentence contains an integration/auth cue (including Chinese
         // 接入/集成/对接/鉴权/认证/授权/登录) and no C++/pointer/UI-pointer context.
         MixedRule(
-            pattern = boundaryRegex("after[ -]+pointer(?:\\s*2(?:\\.0)?)?"),
+            // Horizontal whitespace only between "after pointer" and an optional "2"/"2.0" suffix,
+            // so a line break + next-line number (e.g. "after pointer\n2 Configure ...") is never swallowed.
+            pattern = boundaryRegex("after[ -]+pointer(?:[ \\t]*2(?:\\.0)?)?"),
             canonical = "OAuth 2.0",
             domainHintPattern = oauthIntegrationCue,
             reason = AsrCorrectionReason.CONTEXT_DISAMBIGUATION,
