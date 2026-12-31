@@ -1613,6 +1613,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
     private var stopAssistFinalSequence: Long? = null
     internal var answerRequesterForTest: LiveAnswerRequester? = null
     internal var translationRequesterForTest: LiveAnswerRequester? = null
+    private val conversationTopicTracker = ConversationTopicTracker()
     private var oralUsageReport: AnswerUsageReport? = null
     internal var retrievalSuspendHookForTest: (suspend () -> Unit)? = null
     internal var preSendHookForTest: (() -> Unit)? = null
@@ -2216,6 +2217,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
 
         if (wasDeleted || switchedToDifferentActive || (epochAdvanced && !stopOwnsEpochAdvance)) {
             invalidateStopAssistPending()
+            conversationTopicTracker.clear()
             cancelActiveTranslations()
             answerRequests.invalidate()
             oralAnswers.clearDedupKey()
@@ -4016,9 +4018,6 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             historyAuthorizationController,
         )
         val hasUnauthorizedLastTurn = current.history.isNotEmpty() && lastTurn == null
-        val isFollowUp = lastTurn != null && FollowUpContextResolver.isShortFollowUp(displayQuestion, hasConversationContext = true)
-        val retrievalQuery = FollowUpContextResolver.buildRetrievalQuery(displayQuestion, lastTurn)
-        val baseFollowUpNote = FollowUpContextResolver.buildPromptFollowUpNote(displayQuestion, lastTurn)
         val explicitInheritedContext = if (hasUnauthorizedLastTurn) {
             ""
         } else {
@@ -4026,11 +4025,33 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                 dispatchedQuestion?.inheritedContext.orEmpty(),
             )
         }
-        val followUpNote = if (explicitInheritedContext.isNotBlank()) {
-            "Related previous question context (current question first, use only as context): $explicitInheritedContext\n$baseFollowUpNote"
-        } else {
-            baseFollowUpNote
-        }
+        // AI-170: confirmed interviewer question still streaming when a follow-up arrives. Its
+        // partial answer is never treated as a completed/confirmed candidate answer.
+        val pendingStreamingQuestion = if (
+            current.generating &&
+            current.activeQuestion.isNotBlank() &&
+            current.activeQuestion.trim() != displayQuestion.trim() &&
+            current.history.none { it.question.trim() == current.activeQuestion.trim() }
+        ) {
+            current.activeQuestion
+        } else null
+        val contextSessionId = requestSessionId ?: "live-session"
+        fun resolveConversationContext(history: List<InterviewTurn>): ResolvedQuestionContext =
+            ConversationContextResolver.resolve(
+                ConversationContextInput(
+                    sessionId = contextSessionId,
+                    currentQuestion = displayQuestion,
+                    authorizedHistory = history,
+                    previousTopicState = conversationTopicTracker.current(requestSessionId),
+                    inheritedQueueContext = explicitInheritedContext,
+                    language = current.language,
+                    pendingQuestionId = if (pendingStreamingQuestion != null) "pending-streaming-question" else null,
+                    pendingQuestion = pendingStreamingQuestion,
+                ),
+            )
+        val resolvedContext = resolveConversationContext(authorizedHistoryForRequest)
+        val isFollowUp = resolvedContext.isFollowUp || resolvedContext.relation == QuestionRelation.UNCERTAIN
+        val retrievalQuery = resolvedContext.retrievalQuery.ifBlank { displayQuestion }
         val preserveTerms = runCatching {
             technicalVocabulary().state.value.entries
                 .filter { it.isActive }
@@ -4091,7 +4112,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
         ))
         // Reload project documents to ensure fresh retrieval
         val activeProjects = loadProjectDocuments().filter { it.text.isNotBlank() }
-        val projectContext = ProjectRetrieval.retrieve(activeProjects, retrievalQuery, authorizedHistoryForRequest, topK = 3, maxChars = 6_000)
+        val projectContext = ProjectRetrieval.retrieve(activeProjects, retrievalQuery, authorizedHistoryForRequest, topK = 3, maxChars = 6_000, inheritHistoryOnFollowUp = false)
         retrievalJob = viewModelScope.launch {
             val localController = localKnowledgeControllerOrNull()
             val pendingLocalInjection = if (localController != null) {
@@ -4205,6 +4226,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             // history window that interviewPrompt actually includes (takeLast 4) plus the exact
             // bounded local-knowledge injection. Called under the controller authorization lock
             // from the attempt gate so validation, rendering and enqueue are atomic.
+            var latestResolvedContext = resolvedContext
             fun buildPromptWithLiveAuthorization(localInjection: KnowledgeAnswerInjection): RenderedAnswerPrompt {
                 val safeHistory = LocalKnowledgeHistoryGuard.authorizedHistory(
                     rawHistoryBeforeRequest,
@@ -4214,9 +4236,15 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                     rawHistoryBeforeRequest,
                     localController,
                 )
+                // Re-run the same unified resolver against the live authorized snapshot so the
+                // retrieval query, follow-up context and provenance all stay consistent with the
+                // final prompt even if authorization/history changed while the request waited.
+                val safeResolved = resolveConversationContext(safeHistory)
+                latestResolvedContext = safeResolved
                 val derivedProvenance = LocalKnowledgeHistoryGuard.derivedProvenanceFor(
                     safeHistory,
                     localController,
+                    safeResolved.authorizationTurnIds,
                 )
                 val safeBaseFollowUpNote = FollowUpContextResolver.buildPromptFollowUpNote(
                     displayQuestion,
@@ -4227,21 +4255,33 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                 } else {
                     explicitInheritedContext
                 }
-                val safeFollowUpNote = if (safeExplicitInherited.isNotBlank()) {
-                    "Related previous question context (current question first, use only as context): $safeExplicitInherited\n$safeBaseFollowUpNote"
+                val safeFollowUpNote = if (safeResolved.promptContext.isBlank()) {
+                    if (safeExplicitInherited.isNotBlank()) {
+                        "Related previous question context (current question first, use only as context): $safeExplicitInherited\n$safeBaseFollowUpNote"
+                    } else {
+                        safeBaseFollowUpNote
+                    }
                 } else {
-                    safeBaseFollowUpNote
+                    ""
                 }
-                val safeRetrievalQuery = FollowUpContextResolver.buildRetrievalQuery(
-                    displayQuestion,
-                    safeLastTurn,
-                )
+                val safeRetrievalQuery = safeResolved.retrievalQuery.ifBlank { displayQuestion }
+                // If the safe rebuild produced a different query than the one used for retrieval
+                // (e.g. a source turn was revoked while suspended), discard the stale retrieval
+                // results instead of injecting content derived from no-longer-authorized context.
+                val queryChangedDuringRequest = safeRetrievalQuery != retrievalQuery
+                val effectiveInjection = if (queryChangedDuringRequest) {
+                    KnowledgeAnswerInjection.EMPTY
+                } else {
+                    localInjection
+                }
+                val effectiveRemoteContext = if (queryChangedDuringRequest) "" else remoteContext
                 val safeProjectContext = ProjectRetrieval.retrieve(
                     activeProjects,
                     safeRetrievalQuery,
                     safeHistory,
                     topK = 3,
                     maxChars = 6_000,
+                    inheritHistoryOnFollowUp = false,
                 )
                 val prompt = interviewPrompt(
                     liveStateBeforeRequest.resume,
@@ -4249,21 +4289,22 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                     effectiveAnswerLanguage,
                     safeHistory,
                     safeProjectContext,
-                    remoteContext,
+                    effectiveRemoteContext,
                     safeFollowUpNote,
                     requestChineseTranslation,
                     spokenStyleSnapshot,
                     preserveTerms,
                     semanticNonQuestionGuard = semanticGuard,
-                    localKnowledgeContext = localInjection.context,
+                    localKnowledgeContext = effectiveInjection.context,
                     answerStyle = requestAnswerStyle,
                     answerDuration = requestAnswerDuration,
                     customPrompt = requestCustomPrompt,
+                    conversationContext = safeResolved.promptContext,
                 )
                 return RenderedAnswerPrompt(
                     prompt = prompt,
                     provenance = AnswerPromptProvenance(
-                        localKnowledgeSources = localInjection.sources,
+                        localKnowledgeSources = effectiveInjection.sources,
                         derivedKnowledgeSources = derivedProvenance.sources,
                         derivedKnowledgeLibraryIds = derivedProvenance.libraryIds,
                     ),
@@ -4914,6 +4955,16 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                             val postActiveId = runCatching { historyController().state.value.activeLiveSessionId }.getOrNull()
                             if (postActiveId != null) {
                                 boundLiveSessionId = postActiveId
+                            }
+                            // AI-170: only a completed, still-current delivery may update topic memory.
+                            // Cancelled/failed/revoked/stale requests leave the previous topic state intact.
+                            if (answerRequests.isCurrent(id) && !isRequestSessionDeletedOrSwitched(requestSessionId, historyWriteToken)) {
+                                val deliveredSessionId = historyWriteToken?.sessionId ?: postActiveId ?: contextSessionId
+                                conversationTopicTracker.recordCompleted(
+                                    deliveredSessionId,
+                                    latestResolvedContext,
+                                    turnId,
+                                )
                             }
                             liveDiagnostics?.record(LiveDiagnosticEventKind.ANSWER_COMPLETED, source = "ANSWER",
                                 questionId = effectiveOralQuestionId, requestId = id, revision = boundOralRevision,
@@ -5714,6 +5765,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun resetUiAfterStoppedAssist(notice: String, stopAssistHomeEventId: Long) {
+        conversationTopicTracker.clear()
         cancelActiveTranslations()
         answerRequests.invalidate()
         oralAnswers.cancelActiveRequest()
@@ -5848,6 +5900,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
     fun resetInterview() {
         cancel()
         invalidateStopAssistPending()
+        conversationTopicTracker.clear()
         stopPartialTurn = null
         localKnowledgeControllerOrNull()?.resetForNewSession()
         fragmentFlushJob?.cancel()
