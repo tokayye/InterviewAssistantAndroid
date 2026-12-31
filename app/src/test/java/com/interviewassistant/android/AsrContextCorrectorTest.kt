@@ -117,6 +117,55 @@ class AsrContextCorrectorTest {
     }
 
     @Test
+    fun correctsOyoFamilyToOauth20OnlyWithExplicitTechnicalContext() {
+        val seedEntries = loadSeed().entries
+        val positives = listOf(
+            "OYO怎么实现？",
+            "0Y0授权流程是什么",
+            "项目里OY0鉴权怎么做的",
+            "0YO 登录回调怎么处理",
+            "How does OYO authentication work?",
+            "请说明 oyo 的 OAuth 令牌校验流程",
+        )
+        positives.forEach { raw ->
+            val result = AsrContextCorrector.correct(
+                rawText = raw,
+                contextHints = "OAuth 2.0 Spring Security",
+                vocabularyEntries = seedEntries,
+            )
+            assertEquals("raw text must stay untouched: $raw", raw, result.rawText)
+            assertTrue("expected OAuth 2.0 in ${result.correctedText}", result.correctedText.contains("OAuth 2.0"))
+            assertTrue(
+                "expected OAuth span for $raw",
+                result.spans.any {
+                    it.replacement == "OAuth 2.0" &&
+                        it.reason == AsrCorrectionReason.CONTEXT_DISAMBIGUATION
+                },
+            )
+        }
+
+        val negatives = listOf(
+            "OYO酒店怎么订房",
+            "OYO怎么订房",
+            "0Y0 2.0 版本号有什么变化",
+            "固件型号 OY0 怎么升级",
+            "We stayed at a nice OYO hotel near the station.",
+            "OYO",
+        )
+        negatives.forEach { raw ->
+            val result = AsrContextCorrector.correct(
+                rawText = raw,
+                contextHints = "OAuth 2.0 鉴权 授权",
+                recentConversationContext = "刚才在讨论 OAuth 授权流程",
+                vocabularyEntries = seedEntries,
+            )
+            assertEquals("negative case must keep raw: $raw", raw, result.rawText)
+            assertEquals("negative case must not rewrite: $raw", raw, result.correctedText)
+            assertFalse(result.correctedText.contains("OAuth 2.0"))
+        }
+    }
+
+    @Test
     fun normalizesSpacedJucWithTechnicalContextWithoutTouchingTrueOrJack() {
         val seedEntries = loadSeed().entries
         val raw = "请讲讲 J U C 里的线程池和锁"

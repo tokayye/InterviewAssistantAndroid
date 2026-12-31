@@ -1617,6 +1617,7 @@ class InterviewViewModel internal constructor(
             AutoQuestionEventKind.HELD -> LiveDiagnosticEventKind.SUBMIT_BLOCKED
             AutoQuestionEventKind.DISPATCHED, AutoQuestionEventKind.RETRY_DISPATCHED,
             AutoQuestionEventKind.RECOVERED_AFTER_ERROR -> LiveDiagnosticEventKind.QUESTION_JUDGED
+            AutoQuestionEventKind.ORAL_CLASSIFIED -> LiveDiagnosticEventKind.QUESTION_JUDGED
             AutoQuestionEventKind.ANSWER_FAILED -> LiveDiagnosticEventKind.ANSWER_FAILED
             AutoQuestionEventKind.BASELINE -> null
         }
@@ -1625,10 +1626,10 @@ class InterviewViewModel internal constructor(
                 kind,
                 source = "QUESTION_QUEUE",
                 questionId = event.finalIndex,
-                elapsedMs = event.waitMs ?: event.sinceErrorMs,
-                outcome = event.decision?.name ?: event.blockedBy.name,
-                errorClass = event.reason?.name.orEmpty(),
-                chars = event.charCount,
+                elapsedMs = event.waitMs ?: event.sinceErrorMs ?: event.elapsedMs,
+                outcome = event.oralAction ?: event.decision?.name ?: event.blockedBy.name,
+                errorClass = event.reason?.name ?: event.oralReason.orEmpty(),
+                chars = event.charCount ?: event.qLen,
                 count = event.queueSize,
             )
         }
@@ -6091,7 +6092,7 @@ class InterviewViewModel internal constructor(
         )
     }
 
-    private fun resolveRawQuestionAndCorrections(correctedDisplayQuestion: String): Pair<String, List<AsrCorrectionSpan>> {
+    internal fun resolveRawQuestionAndCorrections(correctedDisplayQuestion: String): Pair<String, List<AsrCorrectionSpan>> {
         val recentFinals = TranscriptStore.state.value.finalized.takeLast(6).asReversed()
         val hints = normalizationHints()
         val recent = recentConversationContext()

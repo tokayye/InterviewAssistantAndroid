@@ -69,6 +69,7 @@ class OverlayWindowManager(
     private var securePrivacy = preferences.getBoolean("secure_privacy", false)
     private var answerUpdatesPaused = false
     private var answerUpdatesPending = false
+    private var pendingAnswerCount = 0
     private var latestAnswerRetryStatus = ""
     private var hasNewQuestion = false
     private var chineseVisible = if (preferences.contains("chinese_collapsed")) {
@@ -110,6 +111,8 @@ class OverlayWindowManager(
     private var newQuestionBanner: LinearLayout? = null
     private var newQuestionBannerText: TextView? = null
     private var newQuestionBannerAction: TextView? = null
+    private var bannerNormalBackground: GradientDrawable? = null
+    private var bannerPausedBackground: GradientDrawable? = null
     private var answerViewportView: FrameLayout? = null
 
     /**
@@ -375,7 +378,9 @@ class OverlayWindowManager(
             newQuestionBanner = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = roundedBackground(cardColor, borderColor)
+                bannerNormalBackground = roundedBackground(cardColor, borderColor)
+                bannerPausedBackground = roundedBackground(0x40FF9800, 0xCCFFB300.toInt())
+                background = bannerNormalBackground
                 setPadding(dp(8), dp(2), dp(4), dp(2))
                 isVisible = false
                 isClickable = true
@@ -900,7 +905,8 @@ class OverlayWindowManager(
     }
 
     private fun onBannerClicked() {
-        if (answerUpdatesPaused && answerUpdatesPending) {
+        onOverlayLogEvent?.invoke(OverlayLogEvent.CLICK_NEW_QUESTION_BANNER)
+        if (answerUpdatesPaused) {
             onPauseCallback?.invoke()
         } else {
             returnToLatestOrLive()
@@ -909,9 +915,19 @@ class OverlayWindowManager(
 
     private fun refreshNewQuestionBanner() {
         val banner = newQuestionBanner ?: return
-        if (answerUpdatesPaused && answerUpdatesPending) {
+        if (answerUpdatesPaused) {
             banner.isVisible = true
-            val text = context.getString(R.string.overlay_paused_pending_banner)
+            banner.background = bannerPausedBackground
+            newQuestionBannerText?.setTextColor(0xFFFFE0B2.toInt())
+            newQuestionBannerText?.setTypeface(newQuestionBannerText?.typeface, Typeface.BOLD)
+            newQuestionBannerText?.textSize = 12f
+            newQuestionBannerAction?.setTextColor(0xFFFFD180.toInt())
+            val count = pendingAnswerCount.coerceAtLeast(1)
+            val text = if (answerUpdatesPending || pendingAnswerCount > 0) {
+                context.getString(R.string.overlay_paused_pending_banner, count)
+            } else {
+                context.getString(R.string.overlay_paused_idle_banner)
+            }
             if (newQuestionBannerText?.text?.toString() != text) {
                 newQuestionBannerText?.text = text
             }
@@ -923,6 +939,11 @@ class OverlayWindowManager(
             newQuestionBannerAction?.contentDescription = action
             return
         }
+        banner.background = bannerNormalBackground
+        newQuestionBannerText?.setTextColor(0xFFF4F9FF.toInt())
+        newQuestionBannerText?.setTypeface(newQuestionBannerText?.typeface, Typeface.NORMAL)
+        newQuestionBannerText?.textSize = 11f
+        newQuestionBannerAction?.setTextColor(0xFFF4F9FF.toInt())
         val reviewing = isReviewingOld()
         val show = reviewing && hasNewQuestion
         banner.isVisible = show
@@ -1063,6 +1084,7 @@ class OverlayWindowManager(
         }
         refreshImmediateAnswerControl()
         refreshQuestionHeader()
+        refreshPauseAnswerUpdatesControl()
         refreshNewQuestionBanner()
         refreshFullAnswerEdgeButton()
         refreshChineseToggleState()
@@ -2053,14 +2075,23 @@ class OverlayWindowManager(
         else R.string.bil_overlay_expand_chinese,
     )
 
-    fun setAnswerUpdatesPaused(paused: Boolean, pending: Boolean) {
+    fun setAnswerUpdatesPaused(paused: Boolean, pending: Boolean, pendingCount: Int = 0) {
         answerUpdatesPaused = paused
         answerUpdatesPending = pending
-        val label = answerUpdatesLabel()
-        pauseAnswerUpdatesControl?.text = label
-        pauseAnswerUpdatesControl?.contentDescription = label
+        pendingAnswerCount = if (paused) pendingCount.coerceAtLeast(if (pending) 1 else 0) else 0
+        refreshPauseAnswerUpdatesControl()
         refreshNewQuestionBanner()
     }
+
+    private fun refreshPauseAnswerUpdatesControl() {
+        val label = answerUpdatesLabel()
+        if (pauseAnswerUpdatesControl?.text?.toString() != label) {
+            pauseAnswerUpdatesControl?.text = label
+        }
+        pauseAnswerUpdatesControl?.contentDescription = label
+    }
+
+    internal fun hasNewQuestionForLog(): Boolean = hasNewQuestion
 
     fun updateHistoryNavigation(index: Int?, total: Int) {
         historyIndex = OverlayCustomization.clampHistoryCursor(index, total)
@@ -2387,12 +2418,14 @@ class OverlayWindowManager(
     var onHistoryPreviousCallback: (() -> Unit)? = null
     var onHistoryNextCallback: (() -> Unit)? = null
     var onHistoryLatestCallback: (() -> Unit)? = null
+    internal var onOverlayLogEvent: ((OverlayLogEvent) -> Unit)? = null
 
-    private fun answerUpdatesLabel() = context.getString(
-        when (overlayAnswerUpdatesAction(answerUpdatesPaused, answerUpdatesPending)) {
-            OverlayAnswerUpdatesAction.PAUSE -> R.string.overlay_action_pause_answer_updates
-            OverlayAnswerUpdatesAction.RESUME -> R.string.overlay_action_resume_answer_updates
-            OverlayAnswerUpdatesAction.RESUME_PENDING -> R.string.overlay_action_paused_pending_answer_updates
-        },
-    )
+    private fun answerUpdatesLabel() = when (overlayAnswerUpdatesAction(answerUpdatesPaused, answerUpdatesPending || pendingAnswerCount > 0)) {
+        OverlayAnswerUpdatesAction.PAUSE -> context.getString(R.string.overlay_action_pause_answer_updates)
+        OverlayAnswerUpdatesAction.RESUME -> context.getString(R.string.overlay_action_resume_answer_updates)
+        OverlayAnswerUpdatesAction.RESUME_PENDING -> context.getString(
+            R.string.overlay_action_paused_pending_answer_updates,
+            pendingAnswerCount.coerceAtLeast(1),
+        )
+    }
 }

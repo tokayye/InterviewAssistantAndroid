@@ -48,8 +48,27 @@ internal object AsrContextCorrector {
             "内存安全|内存泄漏|所有权|垃圾回收|虚拟机|架构|框架|组件|后端|前端|移动端|客户端|服务端|排查|报错|性能|优化|延迟|吞吐|" +
             "向量|大模型|微调|推理|分词|召回|重排|检索|链路|引擎|管道|日志|监控|压测|容灾|高可用|扩容|降级|智能体|语音识别|转写|热词|词库|区别|差异|不同|对比|原理|底层|实现|问题|设计|方案|" +
             "database|partition|sharding|replica|table|schema|query|index|transaction|cache|concurrency|coroutine|goroutine|microservice|cluster|container|" +
-            "framework|compiler|memory|orm|dao|crud|api|sdk|jvm|k8s|sql|http|https|grpc|json|protobuf|backend|frontend|android|kotlin|java|redis|mysql|jwt|spring|oracle|postgresql|postgres" +
+            "framework|compiler|memory|orm|dao|crud|api|sdk|jvm|k8s|sql|http|https|grpc|json|protobuf|backend|frontend|android|kotlin|java|redis|mysql|jwt|spring|oracle|postgresql|postgres|" +
+            "oauth|oauth2|oidc|sso|saml|token|login|redirect|callback|authorization|authentication" +
             ")(?![A-Za-z0-9_])",
+    )
+
+    /**
+     * Explicit authentication/authorization cues for the conservative OYO/0Y0 -> OAuth 2.0 rule.
+     * Only same-sentence (or explicit conversation-context + tech cue) matches are rewritten;
+     * travel/hotel/version-number prose is rejected by [oyoNegativeCue] first.
+     */
+    private val oauthContextCue = Regex(
+        "(?i)(?<![A-Za-z0-9_])(" +
+            "鉴权|认证|授权|令牌|登录|单点登录|回调|重定向|权限|网关|" +
+            "怎么实现|如何实现|实现|原理|流程|" +
+            "oauth|oauth2|oauth\\s*2\\.0|oidc|sso|saml|jwt|token|spring\\s*security|openid|bearer|" +
+            "authentication|authorization|authorize|login|logout|redirect|callback|grant|scope|permission" +
+            ")(?![A-Za-z0-9_])",
+    )
+
+    private val oyoNegativeCue = Regex(
+        "(?i)(?<![A-Za-z0-9_])(?:hotel|resort|booking|version|firmware)(?![A-Za-z0-9_])|酒店|订房|预订|客房|旅游|出行|机票|版本号|固件|型号",
     )
 
     private val databaseContextCue = Regex(
@@ -86,6 +105,7 @@ internal object AsrContextCorrector {
         val requireContextCue: Regex? = null,
         val negativeSentenceCue: Regex? = null,
         val allowWithoutContextIfTechCueInSentence: Boolean = false,
+        val skipEnglishDeterminerGuard: Boolean = false,
     )
 
     private val mixedRules: List<MixedRule> = listOf(
@@ -360,6 +380,17 @@ internal object AsrContextCorrector {
             domainHintPattern = boundaryRegex("oauth|鉴权|令牌"),
             reason = AsrCorrectionReason.MIXED_HOTWORD,
             allowWithoutContextIfTechCueInSentence = true,
+        ),
+        // AI-170: ASR often transcribes "OAuth 2.0" as "OYO"/"0Y0"/"OY0"/"0YO".
+        // Context-gated: only rewrite with explicit auth/technical cues, never hotel/travel/version prose.
+        MixedRule(
+            pattern = boundaryRegex("oyo|0y0|oy0|0yo"),
+            canonical = "OAuth 2.0",
+            domainHintPattern = oauthContextCue,
+            reason = AsrCorrectionReason.CONTEXT_DISAMBIGUATION,
+            requireContextCue = oauthContextCue,
+            negativeSentenceCue = oyoNegativeCue,
+            skipEnglishDeterminerGuard = true,
         ),
         MixedRule(
             pattern = boundaryRegex("rest[ -]+full?"),
@@ -713,7 +744,7 @@ internal object AsrContextCorrector {
             }
 
             // Guard English-only prose preceded by ordinary determiners (e.g. "a post circle", "the sequel")
-            if (hasDeterminerBeforeInPureEnglish(sentence, localStart)) {
+            if (!rule.skipEnglishDeterminerGuard && hasDeterminerBeforeInPureEnglish(sentence, localStart)) {
                 continue
             }
 

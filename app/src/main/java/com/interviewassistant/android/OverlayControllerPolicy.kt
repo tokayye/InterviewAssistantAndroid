@@ -247,7 +247,63 @@ internal data class OverlayViewState(
     val frozenContentKey: String? = null,
     val frozenStatus: String? = null,
     val pending: Boolean = false,
+    /** Number of distinct new live answers/questions observed while paused (unread counter). */
+    val pendingCount: Int = 0,
+    /** Internal identities of distinct live turns observed while paused; never logged raw. */
+    val pendingTurnIds: Set<String> = emptySet(),
 )
+
+/** Which always-visible banner the overlay should show above the question card. */
+internal enum class OverlayBannerKind { NONE, PAUSED_IDLE, PAUSED_PENDING, HISTORY_REVIEW_NEW_QUESTION, HISTORY_REVIEW }
+
+internal object OverlayBannerPolicy {
+    fun resolve(
+        paused: Boolean,
+        pending: Boolean,
+        pendingCount: Int,
+        reviewing: Boolean,
+        hasNewQuestion: Boolean,
+    ): OverlayBannerKind = when {
+        paused && pending -> OverlayBannerKind.PAUSED_PENDING
+        paused -> OverlayBannerKind.PAUSED_IDLE
+        reviewing && hasNewQuestion -> OverlayBannerKind.HISTORY_REVIEW_NEW_QUESTION
+        reviewing -> OverlayBannerKind.HISTORY_REVIEW
+        else -> OverlayBannerKind.NONE
+    }
+}
+
+/** Privacy-safe overlay state log enums: only control/event names, flags, counts and short hashes. */
+internal enum class OverlayLogEvent {
+    APPLY_PLAN, TOGGLE_PAUSE, HISTORY_PREV, HISTORY_NEXT, HISTORY_LATEST,
+    CLICK_PAUSE_CONTROL, CLICK_HISTORY_PREV, CLICK_HISTORY_NEXT, CLICK_HISTORY_LATEST, CLICK_NEW_QUESTION_BANNER,
+}
+
+internal data class OverlayLogState(
+    val paused: Boolean,
+    val pendingCount: Int,
+    val hasNewQuestion: Boolean,
+    val historyCount: Int,
+    val historyIndex: Int? = null,
+    val selectedHistoryTurnId: String? = null,
+    val liveQuestionId: Long? = null,
+) {
+    fun toLogLine(event: OverlayLogEvent): String = buildString {
+        append("event=").append(event.name)
+        append(" paused=").append(paused)
+        append(" pendingCount=").append(pendingCount)
+        append(" hasNewQuestion=").append(hasNewQuestion)
+        append(" historyCount=").append(historyCount)
+        append(" historyIndex=").append(historyIndex?.toString() ?: "-")
+        append(" historyKey=").append(shortHash(selectedHistoryTurnId))
+        append(" liveQ=").append(liveQuestionId?.toString() ?: "-")
+    }
+
+    companion object {
+        /** Never logs a raw turn id/question: only a stable 8-hex short hash or "-". */
+        fun shortHash(value: String?): String =
+            if (value.isNullOrBlank()) "-" else Integer.toHexString(value.hashCode()).padStart(8, '0')
+    }
+}
 
 internal data class OverlayViewPlan(
     val viewState: OverlayViewState,
@@ -277,20 +333,7 @@ internal object OverlayViewPlanner {
         val liveKey = overlayStateContentKey(liveState, status)
         val reconciledSelection = OverlayHistoryNavigator.reconcile(current.selectedHistoryTurnId, liveState.history)
         val updated = if (current.paused) {
-            if (current.frozenState == null) {
-                current.copy(
-                    selectedHistoryTurnId = reconciledSelection,
-                    frozenState = liveState,
-                    frozenContentKey = liveKey,
-                    frozenStatus = status,
-                    pending = false,
-                )
-            } else {
-                current.copy(
-                    selectedHistoryTurnId = reconciledSelection,
-                    pending = liveKey != current.frozenContentKey,
-                )
-            }
+            pausedState(current, liveState, liveKey, status, reconciledSelection)
         } else {
             current.copy(
                 selectedHistoryTurnId = reconciledSelection,
@@ -298,10 +341,44 @@ internal object OverlayViewPlanner {
                 frozenContentKey = liveKey,
                 frozenStatus = status,
                 pending = false,
+                pendingCount = 0,
+                pendingTurnIds = emptySet(),
             )
         }
         return buildPlan(updated, liveState, status)
     }
+
+    /**
+     * Keeps the frozen turn untouched while counting distinct new live turns as unread answers.
+     * Repeated updates to the same live turn (streaming tokens, transcript rows) never inflate the count.
+     */
+    private fun pausedState(
+        current: OverlayViewState,
+        liveState: InterviewState,
+        liveKey: String,
+        status: String,
+        reconciledSelection: String?,
+    ): OverlayViewState {
+        val hadFrozen = current.frozenState != null
+        val frozen = current.frozenState ?: liveState
+        val frozenKey = if (hadFrozen) current.frozenContentKey ?: overlayStateContentKey(frozen) else liveKey
+        val frozenStatus = if (hadFrozen) current.frozenStatus ?: frozen.answerStatus else status
+        val pendingNow = liveKey != frozenKey
+        val ids = if (pendingNow) current.pendingTurnIds + pendingTurnIdentity(liveState) else emptySet()
+        return current.copy(
+            selectedHistoryTurnId = reconciledSelection,
+            frozenState = frozen,
+            frozenContentKey = frozenKey,
+            frozenStatus = frozenStatus,
+            pending = pendingNow,
+            pendingCount = if (pendingNow) ids.size else 0,
+            pendingTurnIds = ids,
+        )
+    }
+
+    private fun pendingTurnIdentity(state: InterviewState): String =
+        state.activeQuestionId?.let { "q$it" }
+            ?: "h${(state.activeQuestion + "\u0000" + state.activeQuestionRaw).hashCode()}"
 
     fun setPaused(
         current: OverlayViewState,
@@ -327,13 +404,17 @@ internal object OverlayViewPlanner {
                 } else {
                     status
                 }
+                val pendingNow = liveKey != frozenKey
+                val ids = if (pendingNow) setOf(pendingTurnIdentity(liveState)) else emptySet()
                 current.copy(
                     paused = true,
                     selectedHistoryTurnId = reconciledSelection,
                     frozenState = frozen,
                     frozenContentKey = frozenKey,
                     frozenStatus = frozenStatus,
-                    pending = liveKey != frozenKey,
+                    pending = pendingNow,
+                    pendingCount = ids.size,
+                    pendingTurnIds = ids,
                 )
             }
         } else {
@@ -344,6 +425,8 @@ internal object OverlayViewPlanner {
                 frozenContentKey = liveKey,
                 frozenStatus = status,
                 pending = false,
+                pendingCount = 0,
+                pendingTurnIds = emptySet(),
             )
         }
         return buildPlan(updated, liveState, status)
@@ -358,15 +441,7 @@ internal object OverlayViewPlanner {
         val liveKey = overlayStateContentKey(liveState, status)
         val reconciledSelection = OverlayHistoryNavigator.reconcile(current.selectedHistoryTurnId, liveState.history)
         val updated = if (current.paused) {
-            val frozen = current.frozenState ?: liveState
-            val frozenKey = current.frozenContentKey ?: overlayStateContentKey(frozen)
-            current.copy(
-                selectedHistoryTurnId = reconciledSelection,
-                frozenState = frozen,
-                frozenContentKey = frozenKey,
-                frozenStatus = current.frozenStatus ?: frozen.answerStatus,
-                pending = liveKey != frozenKey,
-            )
+            pausedState(current, liveState, liveKey, status, reconciledSelection)
         } else {
             current.copy(
                 selectedHistoryTurnId = reconciledSelection,
@@ -374,6 +449,8 @@ internal object OverlayViewPlanner {
                 frozenContentKey = liveKey,
                 frozenStatus = status,
                 pending = false,
+                pendingCount = 0,
+                pendingTurnIds = emptySet(),
             )
         }
         return buildPlan(updated, liveState, status)

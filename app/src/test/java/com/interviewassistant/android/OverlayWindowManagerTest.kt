@@ -156,10 +156,89 @@ class OverlayWindowManagerTest {
 
     @Test
     fun overlayState_distinguishesAnswerUpdatePauseFromCapturePause() {
-        val state = OverlayState(answerUpdatesPaused = true, hasPendingAnswer = true)
+        val state = OverlayState(answerUpdatesPaused = true, hasPendingAnswer = true, pendingAnswerCount = 2)
 
         assertTrue(state.answerUpdatesPaused)
         assertTrue(state.hasPendingAnswer)
+        assertEquals(2, state.pendingAnswerCount)
+    }
+
+    @Test
+    fun pausedAnswerUpdatesCountDistinctNewAnswersAndResetOnResume() {
+        val turnA = InterviewState(activeQuestion = "Question A", activeQuestionId = 7L, answer = "Answer A")
+        val paused = OverlayViewPlanner.setPaused(OverlayViewState(), paused = true, liveState = turnA)
+        assertTrue(paused.viewState.paused)
+        assertEquals(0, paused.viewState.pendingCount)
+        assertFalse(paused.viewState.pending)
+
+        val turnB = InterviewState(activeQuestion = "Question B", activeQuestionId = 8L, answer = "Answer B")
+        val firstPending = OverlayViewPlanner.planUpdate(paused.viewState, turnB)
+        assertTrue(firstPending.viewState.pending)
+        assertEquals(1, firstPending.viewState.pendingCount)
+        // Streaming updates to the same turn must never inflate the unread count.
+        val bStreaming = OverlayViewPlanner.planUpdate(firstPending.viewState, turnB.copy(answer = "Answer B more"))
+        assertTrue(bStreaming.viewState.pending)
+        assertEquals(1, bStreaming.viewState.pendingCount)
+
+        val turnC = InterviewState(activeQuestion = "Question C", activeQuestionId = 9L, answer = "Answer C")
+        val secondPending = OverlayViewPlanner.planUpdate(bStreaming.viewState, turnC)
+        assertEquals(2, secondPending.viewState.pendingCount)
+
+        val resumed = OverlayViewPlanner.setPaused(secondPending.viewState, paused = false, liveState = turnC)
+        assertFalse(resumed.viewState.paused)
+        assertFalse(resumed.viewState.pending)
+        assertEquals(0, resumed.viewState.pendingCount)
+        assertTrue(resumed.viewState.pendingTurnIds.isEmpty())
+        assertEquals("Question C", resumed.contentState.activeQuestion)
+        assertEquals("Answer C", resumed.contentState.answer)
+    }
+
+    @Test
+    fun bannerPolicyAlwaysSurfacesPauseAndHistoryReviewHints() {
+        assertEquals(
+            OverlayBannerKind.PAUSED_IDLE,
+            OverlayBannerPolicy.resolve(paused = true, pending = false, pendingCount = 0, reviewing = false, hasNewQuestion = false),
+        )
+        assertEquals(
+            OverlayBannerKind.PAUSED_PENDING,
+            OverlayBannerPolicy.resolve(paused = true, pending = true, pendingCount = 2, reviewing = false, hasNewQuestion = false),
+        )
+        assertEquals(
+            OverlayBannerKind.HISTORY_REVIEW_NEW_QUESTION,
+            OverlayBannerPolicy.resolve(paused = false, pending = false, pendingCount = 0, reviewing = true, hasNewQuestion = true),
+        )
+        assertEquals(
+            OverlayBannerKind.HISTORY_REVIEW,
+            OverlayBannerPolicy.resolve(paused = false, pending = false, pendingCount = 0, reviewing = true, hasNewQuestion = false),
+        )
+        assertEquals(
+            OverlayBannerKind.NONE,
+            OverlayBannerPolicy.resolve(paused = false, pending = false, pendingCount = 0, reviewing = false, hasNewQuestion = false),
+        )
+    }
+
+    @Test
+    fun overlayStateLogCarriesOnlyEnumsCountsAndShortHashes() {
+        val secretTurnId = "PRIVATE_RESUME_QUESTION turn-123"
+        val line = OverlayLogState(
+            paused = true,
+            pendingCount = 3,
+            hasNewQuestion = true,
+            historyCount = 12,
+            historyIndex = 4,
+            selectedHistoryTurnId = secretTurnId,
+            liveQuestionId = 88L,
+        ).toLogLine(OverlayLogEvent.TOGGLE_PAUSE)
+
+        assertTrue(line.startsWith("event=TOGGLE_PAUSE paused=true pendingCount=3 hasNewQuestion=true historyCount=12"))
+        assertTrue(line.contains("historyIndex=4"))
+        assertTrue(line.contains("historyKey=" + OverlayLogState.shortHash(secretTurnId)))
+        assertTrue(line.contains("liveQ=88"))
+        assertFalse(line.contains("PRIVATE_RESUME"))
+        assertFalse(line.contains("turn-123"))
+        assertEquals(1, line.lines().size)
+        assertEquals("-", OverlayLogState.shortHash(null))
+        assertTrue(Regex("[0-9a-f]{8}").matches(OverlayLogState.shortHash(secretTurnId)))
     }
 
     @Test

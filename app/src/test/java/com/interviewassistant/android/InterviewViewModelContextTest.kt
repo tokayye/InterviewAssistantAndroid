@@ -983,4 +983,34 @@ class InterviewViewModelContextTest {
             harness.close()
         }
     }
+
+    @Test
+    fun oyoOauthCorrectionKeepsRawQuestionForViewModelResolution() {
+        val prefs = prefsWithResumeAndRemote()
+        val requester: LiveAnswerRequester = { _, _, _, _, _ -> null }
+        val harness = Harness(tempFolder, prefs, emptyList(), null, requester)
+        try {
+            TranscriptStore.clear()
+            val generation = TranscriptStore.begin()
+            val raw = "OYO怎么实现？"
+            TranscriptStore.appendFinalized(
+                id = generation,
+                confirmed = listOf(raw),
+                speaker = SpeakerIdentity.OTHER,
+                source = TranscriptEntrySource.DOUBAO_ASR,
+                partial = "",
+                stage = AssistPipelineStage.WAITING_FOR_SPEECH,
+            )
+            val corrected = harness.viewModel.correctionResultFor(raw)
+            assertEquals(raw, corrected.rawText)
+            assertEquals("OAuth 2.0怎么实现？", corrected.correctedText)
+            assertTrue(corrected.spans.any { it.replacement == "OAuth 2.0" })
+
+            val (resolvedRaw, spans) = harness.viewModel.resolveRawQuestionAndCorrections(corrected.correctedText.trim())
+            assertEquals(raw, resolvedRaw)
+            assertTrue(spans.any { it.replacement == "OAuth 2.0" && it.reason == AsrCorrectionReason.CONTEXT_DISAMBIGUATION })
+        } finally {
+            harness.close()
+        }
+    }
 }
