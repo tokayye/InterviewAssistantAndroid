@@ -88,6 +88,49 @@ internal object AsrContextCorrector {
             ")(?![A-Za-z0-9_])",
     )
 
+    /**
+     * AI-170 hotword polish: "Spring Gateway" is occasionally transcribed as "Spring Getaway".
+     * Same-sentence technical cue required; travel/holiday prose is rejected first so
+     * "planned a spring getaway to the beach" is never rewritten.
+     */
+    private val springGatewayCue = Regex(
+        "(?i)(?<![A-Za-z0-9_])(" +
+            "gateway|gateways|spring|spring\\s+cloud|spring\\s+boot|microservices?|nginx|zuul|routing|route|proxy|" +
+            "load\\s+balanc\\w*|backend|architecture|framework|design|discuss|explain|difference|compare|interview|works?|vs|" +
+            "网关|微服务|路由|转发|代理|负载均衡|架构|框架|后端|服务|接口|认证|鉴权|授权|结合|接入|集成|对接|" +
+            "怎么|如何|什么|为什么|区别|原理|面试|聊一聊|聊聊|讲一讲|讲讲|说说|介绍" +
+            ")(?![A-Za-z0-9_])",
+    )
+
+    private val springGetawayNegativeCue = Regex(
+        "(?i)(?<![A-Za-z0-9_])(?:" +
+            "vacation|vacations|trip|trips|beach|beaches|hotel|hotels|holiday|holidays|weekend|weekends|" +
+            "travel|travels|traveling|travelling|planned|plan|plans" +
+            ")(?![A-Za-z0-9_])|旅游|度假|春游|周末|假期|酒店|旅行|行程|出游|景点",
+    )
+
+    /**
+     * AI-170 hotword polish: "OAuth 2.0" is occasionally transcribed as "Also Too" in mixed
+     * zh/en integration questions. Strictly same-sentence gated on integration/auth/framework
+     * cues so ordinary English such as "He is also too busy" / "It is also too slow" is untouched.
+     */
+    private val alsoTooCue = Regex(
+        "(?i)(?<![A-Za-z0-9_])(" +
+            "spring|spring\\s+boot|spring\\s+cloud|spring\\s+security|gateway|zuul|" +
+            "oauth|oauth2|oauth\\s*2\\.0|oidc|sso|saml|jwt|token|tokens|login|logout|sign[- ]?in|" +
+            "auth|authentication|authorization|authorize|integrat(?:e|es|ed|ing|ion)|" +
+            "结合|接入|集成|对接|鉴权|授权|登录|认证|单点登录|令牌|网关" +
+            ")(?![A-Za-z0-9_])",
+    )
+
+    private val alsoTooOrdinaryEnglishNegativeCue = Regex(
+        "(?i)(?<![A-Za-z0-9_])also[ \\t]+too[ \\t]+(?:" +
+            "busy|slow|fast|hard|easy|much|many|late|early|small|big|large|long|short|" +
+            "expensive|cheap|old|new|young|hot|cold|heavy|light|weak|strong|low|high|" +
+            "noisy|quiet|complex|complicated|simple|difficult|far|close|often|rarely" +
+            ")(?![A-Za-z0-9_])",
+    )
+
     private val pointerContextNegativeCue = Regex(
         "(?i)(?<![A-Za-z0-9_])(" +
             "c\\+\\+|cpp|c\\s+language|dereferenc\\w*|linked[ -]+list|linkedlist|" +
@@ -436,6 +479,29 @@ internal object AsrContextCorrector {
             reason = AsrCorrectionReason.CONTEXT_DISAMBIGUATION,
             requireSameSentenceCue = oauthIntegrationCue,
             negativeSentenceCue = pointerContextNegativeCue,
+            skipEnglishDeterminerGuard = true,
+        ),
+        // AI-170 hotword polish: "Spring Getaway" -> "Spring Gateway" (case-insensitive, horizontal
+        // whitespace only between words, same-sentence technical cue required, travel prose rejected).
+        MixedRule(
+            pattern = boundaryRegex("spring[ \\t]+getaway"),
+            canonical = "Spring Gateway",
+            domainHintPattern = springGatewayCue,
+            reason = AsrCorrectionReason.CONTEXT_DISAMBIGUATION,
+            requireSameSentenceCue = springGatewayCue,
+            negativeSentenceCue = springGetawayNegativeCue,
+            skipEnglishDeterminerGuard = true,
+        ),
+        // AI-170 hotword polish: "Also Too" -> "OAuth 2.0" (case-insensitive, horizontal whitespace
+        // only between words, same-sentence integration/auth/framework cue required, ordinary
+        // English "also too <adjective>" rejected).
+        MixedRule(
+            pattern = boundaryRegex("also[ \\t]+too"),
+            canonical = "OAuth 2.0",
+            domainHintPattern = alsoTooCue,
+            reason = AsrCorrectionReason.CONTEXT_DISAMBIGUATION,
+            requireSameSentenceCue = alsoTooCue,
+            negativeSentenceCue = alsoTooOrdinaryEnglishNegativeCue,
             skipEnglishDeterminerGuard = true,
         ),
         MixedRule(

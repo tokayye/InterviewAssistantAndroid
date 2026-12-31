@@ -244,6 +244,86 @@ class AsrContextCorrectorTest {
     }
 
     @Test
+    fun correctsSpringGetawayAndAlsoTooOnlyInTechnicalContextAndPreservesRawText() {
+        val seedEntries = loadSeed().entries
+        val positives = mapOf(
+            "Spring Getaway 怎么和 Also Too 结合？" to "Spring Gateway 怎么和 OAuth 2.0 结合？",
+            "聊一聊 Spring Getaway" to "聊一聊 Spring Gateway",
+            "spring getaway 怎么和 also too 结合" to "Spring Gateway 怎么和 OAuth 2.0 结合",
+            "Spring\tGetaway 怎么和 Also\tToo 结合？" to "Spring Gateway 怎么和 OAuth 2.0 结合？",
+            "How does Spring Getaway route requests in Spring Cloud?" to "How does Spring Gateway route requests in Spring Cloud?",
+            "How to integrate Also Too with Spring?" to "How to integrate OAuth 2.0 with Spring?",
+            "请说明 Also Too 鉴权流程" to "请说明 OAuth 2.0 鉴权流程",
+        )
+        positives.forEach { (raw, expected) ->
+            val result = AsrContextCorrector.correct(
+                rawText = raw,
+                contextHints = "Spring Gateway OAuth 2.0",
+                vocabularyEntries = seedEntries,
+            )
+            assertEquals("raw text must stay untouched: $raw", raw, result.rawText)
+            assertEquals(expected, result.correctedText)
+            assertTrue("expected changes for $raw", result.hasChanges)
+            if (raw.contains("getaway", ignoreCase = true)) {
+                assertTrue(
+                    "expected Spring Gateway span for $raw",
+                    result.spans.any {
+                        it.original.replace(Regex("[ \\t]+"), " ").equals("Spring Getaway", ignoreCase = true) &&
+                            it.replacement == "Spring Gateway" &&
+                            it.reason == AsrCorrectionReason.CONTEXT_DISAMBIGUATION
+                    },
+                )
+            }
+            if (raw.contains("also too", ignoreCase = true)) {
+                assertTrue(
+                    "expected OAuth 2.0 span for $raw",
+                    result.spans.any {
+                        it.original.replace(Regex("[ \\t]+"), " ").equals("Also Too", ignoreCase = true) &&
+                            it.replacement == "OAuth 2.0" &&
+                            it.reason == AsrCorrectionReason.CONTEXT_DISAMBIGUATION
+                    },
+                )
+            }
+        }
+
+        val negatives = listOf(
+            // Travel/holiday prose must never rewrite Spring Getaway.
+            "We planned a spring getaway to the beach",
+            "Our weekend trip was a relaxing spring getaway near the hotel",
+            "聊一聊 Spring Getaway 旅游度假行程",
+            // Ordinary English "also too <adjective>" must never rewrite.
+            "He is also too busy to attend",
+            "It is also too slow",
+            "Spring is also too slow",
+            // Line breaks inside either phrase must never be matched or borrow next-line cues.
+            "Spring\nGetaway 怎么和 Also\nToo 结合",
+            "聊一聊 Spring\nGetaway",
+            // Isolated English prose without a technical cue stays untouched.
+            "We had a spring getaway last month",
+            "He is also too busy to attend",
+            "It is also too slow",
+        )
+        negatives.forEach { raw ->
+            val result = AsrContextCorrector.correct(
+                rawText = raw,
+                contextHints = "Spring Gateway OAuth 2.0 鉴权 授权",
+                recentConversationContext = "刚才在讨论 Spring Gateway 和 OAuth 2.0 集成",
+                vocabularyEntries = seedEntries,
+            )
+            assertEquals("negative case must keep raw: $raw", raw, result.rawText)
+            assertEquals("negative case must not rewrite: $raw", raw, result.correctedText)
+            assertFalse(
+                "negative case must not produce Spring Gateway: $raw",
+                result.spans.any { it.replacement == "Spring Gateway" },
+            )
+            assertFalse(
+                "negative case must not produce OAuth 2.0: $raw",
+                result.spans.any { it.replacement == "OAuth 2.0" },
+            )
+        }
+    }
+
+    @Test
     fun normalizesSpacedJucWithTechnicalContextWithoutTouchingTrueOrJack() {
         val seedEntries = loadSeed().entries
         val raw = "请讲讲 J U C 里的线程池和锁"

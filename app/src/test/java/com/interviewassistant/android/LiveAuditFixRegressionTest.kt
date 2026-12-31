@@ -1296,6 +1296,17 @@ class LiveAuditFixRegressionTest {
             val allowedHotwords = listOf(
                 "OAuth", "OAuth 2.0", "OIDC", "SSO", "JWT", "Redis",
                 "Kafka", "Spring Boot", "Kubernetes", "MySQL", "GraphQL", "gRPC",
+                "Spring Gateway", "Spring Cloud", "Gateway", "Nginx", "Docker", "Elasticsearch",
+                "RocketMQ", "RabbitMQ", "PostgreSQL", "MongoDB", "JVM", "Netty", "Dubbo", "Nacos",
+                "Sentinel", "ZooKeeper", "Prometheus", "WebSocket", "HTTP/2", "TLS", "CI/CD",
+                "React", "Vue", "TypeScript", "Android", "Kotlin", "Compose", "Coroutines",
+                "Microservices",
+            )
+            assertEquals("hotword allowlist must stay around 40 generic technical terms", 41, allowedHotwords.size)
+            val genericTechnicalPattern = Regex("^[A-Za-z0-9 ./+\\-]+$")
+            assertTrue(
+                "hotword allowlist must contain only generic technical terms with zero private data",
+                allowedHotwords.all { it.isNotBlank() && it.length <= 20 && genericTechnicalPattern.matches(it) },
             )
             listOf(auto, zh, en).forEach { init ->
                 val request = init.getJSONObject("request")
