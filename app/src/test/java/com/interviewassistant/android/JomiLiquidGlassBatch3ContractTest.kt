@@ -230,10 +230,10 @@ class JomiLiquidGlassBatch3ContractTest {
 
         val zhReadme = readme("README.md")
         val enReadme = readme("README.en.md")
-        listOf("液态玻璃极简版", "v0.2.0", "4 Tab", "首页 / 工具 / 历史 / 设置", "深色专注面试", "双机阅读", "`0.1.0`", "versionCode `43`").forEach { marker ->
+        listOf("液态玻璃极简版", "v0.2.0", "4 Tab", "首页 / 工具 / 历史 / 设置", "深色专注面试", "双机阅读", "`0.2.0`", "versionCode `44`").forEach { marker ->
             assertTrue("README.md missing $marker", zhReadme.contains(marker))
         }
-        listOf("Liquid Glass Minimal", "v0.2.0", "4-tab shell", "Home / Tools / History / Settings", "deep-focus dark live", "dual-phone reading", "`0.1.0`", "versionCode `43`").forEach { marker ->
+        listOf("Liquid Glass Minimal", "v0.2.0", "4-tab shell", "Home / Tools / History / Settings", "deep-focus dark live", "dual-phone reading", "`0.2.0`", "versionCode `44`").forEach { marker ->
             assertTrue("README.en.md missing $marker", enReadme.contains(marker))
         }
         // Batch 3 must not fabricate release links or change the shipped version identity.

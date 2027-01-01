@@ -361,16 +361,16 @@ class LiveCompactActionBarTest {
     fun releaseV010ReadmesMatchBuildAndCoverFiveHighlights() {
         val gradle = listOf(File("build.gradle.kts"), File("app/build.gradle.kts"))
             .firstOrNull { it.isFile }?.readText() ?: error("build.gradle.kts not found")
-        assertTrue(gradle.contains("versionCode = 43"))
-        assertTrue(gradle.contains("versionName = \"0.1.0\""))
-        assertEquals(43, BuildConfig.VERSION_CODE)
-        assertEquals("0.1.0", BuildConfig.VERSION_NAME)
+        assertTrue(gradle.contains("versionCode = 44"))
+        assertTrue(gradle.contains("versionName = \"0.2.0\""))
+        assertEquals(44, BuildConfig.VERSION_CODE)
+        assertEquals("0.2.0", BuildConfig.VERSION_NAME)
 
         val zh = readme("README.md")
         val en = readme("README.en.md")
         listOf(zh, en).forEach { text ->
-            assertTrue(text.contains("`0.1.0`"))
-            assertTrue(text.contains("versionCode `43`"))
+            assertTrue(text.contains("`0.2.0`"))
+            assertTrue(text.contains("versionCode `44`"))
             listOf("58ec97ab", "3B1F64E8WTX7MNPN", "22081212C", "K50U", "PJZ110", "Redmi", "OnePlus").forEach { forbidden ->
                 assertFalse(
                     "README must not contain device identifier $forbidden",
