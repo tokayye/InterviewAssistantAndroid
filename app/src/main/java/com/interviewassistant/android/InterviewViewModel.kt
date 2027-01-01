@@ -1645,6 +1645,7 @@ class InterviewViewModel internal constructor(
         gate = answerRequests,
     )
     private var observedTranscriptCount = TranscriptStore.state.value.finalizedCount
+    private var pendingTriggerSubmission: TriggerDecision? = null
     private var recordedTimelineCount = TranscriptStore.state.value.finalizedCount
     private var lastProcessedTimelineSeq = TranscriptStore.state.value.finalizedCount
     private val timelineConsumerId: Long = TranscriptStore.registerTimelineConsumer(lastProcessedTimelineSeq)
@@ -3382,6 +3383,15 @@ class InterviewViewModel internal constructor(
     }
 
     private fun handleTriggerDecision(decision: TriggerDecision) {
+        pendingTriggerSubmission = if (
+            decision.submitted &&
+            decision.source != "manual" &&
+            decision.matchedTrigger.isNotBlank()
+        ) {
+            decision
+        } else {
+            null
+        }
         val manual = decision.source == "manual"
         val status = when {
             decision.submitted -> if (manual) "已提交问题：${decision.question.take(48)}"
@@ -4082,7 +4092,13 @@ class InterviewViewModel internal constructor(
         request?.cancel()
         request = null
         clearTranslationRetryContext()
-        val matchedRaw = resolveRawQuestionAndCorrections(displayQuestion)
+        val triggerSubmission = pendingTriggerSubmission?.takeIf { !manualRequest && it.question == question }
+        pendingTriggerSubmission = null
+        val matchedRaw = resolveRawQuestionAndCorrections(
+            correctedDisplayQuestion = displayQuestion,
+            fromSpokenTrigger = triggerSubmission != null,
+            triggerWords = mutable.value.spokenTriggerWords,
+        )
         // AI-170: confirmed interviewer question still streaming when a follow-up arrives. Its
         // partial answer is never treated as a completed/confirmed candidate answer.
         val pendingStreamingQuestion = if (
@@ -6092,39 +6108,64 @@ class InterviewViewModel internal constructor(
         )
     }
 
-    internal fun resolveRawQuestionAndCorrections(correctedDisplayQuestion: String): Pair<String, List<AsrCorrectionSpan>> {
-        val recentFinals = TranscriptStore.state.value.finalized.takeLast(6).asReversed()
+    internal fun resolveRawQuestionAndCorrections(
+        correctedDisplayQuestion: String,
+        fromSpokenTrigger: Boolean = false,
+        triggerWords: List<String> = mutable.value.spokenTriggerWords,
+    ): Pair<String, List<AsrCorrectionSpan>> {
+        val transcript = TranscriptStore.state.value
         val hints = normalizationHints()
         val recent = recentConversationContext()
         val entries = technicalVocabulary().state.value.entries
-        val evaluatedFinals = recentFinals.map { raw ->
+        // Keep raw text from the aligned finalizedRaw slot so an online review overwrite of the
+        // display text can never erase the original ASR words or shift correction spans.
+        val startIndex = (transcript.finalized.size - 6).coerceAtLeast(0)
+        val evaluatedFinals = (startIndex until transcript.finalized.size).map { index ->
+            val raw = transcript.rawFinalizedAt(index).trim().ifBlank { transcript.finalized[index].trim() }
             raw to AsrContextCorrector.correct(raw, hints, recent, entries)
-        }
+        }.asReversed()
+        // 1) Exact single-final match has the highest priority.
         for ((raw, result) in evaluatedFinals) {
             if (result.correctedText.trim() == correctedDisplayQuestion) {
                 return raw.trim() to result.spans
             }
         }
-        // Spoken-trigger submissions strip the trigger prefix from the question (e.g. "好，X" -> "X"),
-        // so the submitted display question can be a suffix of the corrected final. Recover the
-        // original raw final instead of leaving rawQuestion blank.
-        if (correctedDisplayQuestion.isNotBlank()) {
-            for ((raw, result) in evaluatedFinals) {
-                if (result.correctedText.contains(correctedDisplayQuestion)) {
-                    return raw.trim() to result.spans
-                }
-            }
-        }
-        // Check joined two-fragment tail if merged across adjacent finals (matching QuestionQueue.smartJoinFragments)
-        if (recentFinals.size >= 2) {
+        // 2) Exact joined two-fragment match (matching QuestionQueue.smartJoinFragments) comes next,
+        // before any trigger-prefix fallback, so an unrelated suffix can never shadow it.
+        for (i in 0 until evaluatedFinals.size - 1) {
+            val olderRaw = evaluatedFinals[i + 1].first
+            val newerRaw = evaluatedFinals[i].first
             val candidateJoins = listOf(
-                smartJoinFragments(recentFinals[1], recentFinals[0]),
-                recentFinals[1].trimEnd('。', '.', '，', ',') + recentFinals[0].trim(),
+                smartJoinFragments(olderRaw, newerRaw),
+                olderRaw.trimEnd('。', '.', '，', ',') + newerRaw.trim(),
             ).distinct()
             for (joinedRaw in candidateJoins) {
                 val joinedResult = AsrContextCorrector.correct(joinedRaw, hints, recent, entries)
                 if (joinedResult.correctedText.trim() == correctedDisplayQuestion) {
                     return joinedRaw.trim() to joinedResult.spans
+                }
+            }
+        }
+        // 3) Spoken-trigger submissions strip the trigger prefix from the question (e.g. "好，X" -> "X").
+        // Only recover this for a real trigger-path submission from a voice-source final, and only
+        // when parsing the corrected final with the configured trigger words actually strips a
+        // trigger prefix down to the submitted display question. Manual typed short questions never qualify.
+        if (
+            fromSpokenTrigger &&
+            correctedDisplayQuestion.isNotBlank() &&
+            transcript.source != TranscriptEntrySource.MANUAL_INPUT
+        ) {
+            val expected = correctedDisplayQuestion.trim()
+            for ((raw, result) in evaluatedFinals) {
+                val parsed = SpokenTriggerParser.parse(result.correctedText, triggerWords)
+                if (!parsed.triggered || parsed.falseTriggerReason.isNotBlank()) continue
+                if (parsed.matchedTrigger.isBlank() || !SpokenTriggerParser.isMeaningfulRemainder(parsed.remainder)) continue
+                val remainder = parsed.remainder.trim()
+                    .replace(Regex("^[\\s,，.。、;；:：!！?？~～-]+"), "")
+                    .replace(Regex("\\s+"), " ")
+                    .trim()
+                if (remainder == expected) {
+                    return raw.trim() to result.spans
                 }
             }
         }

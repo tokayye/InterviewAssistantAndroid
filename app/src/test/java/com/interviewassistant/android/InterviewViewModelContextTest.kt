@@ -1045,4 +1045,166 @@ class InterviewViewModelContextTest {
             harness.close()
         }
     }
+
+    @Test
+    fun manualShortQuestionDoesNotInheritOlderTurnRawOrSpans() {
+        val prefs = prefsWithResumeAndRemote().apply {
+            values["remote_question_enabled"] = false
+        }
+        val harness = Harness(tempFolder, prefs, emptyList(), null) { _, _, _, _, _ -> null }
+        try {
+            TranscriptStore.clear()
+            val generation = TranscriptStore.begin()
+            TranscriptStore.appendFinalized(
+                id = generation,
+                confirmed = listOf("Oth2.0怎么用？"),
+                speaker = SpeakerIdentity.OTHER,
+                source = TranscriptEntrySource.DOUBAO_ASR,
+                partial = "",
+                stage = AssistPipelineStage.WAITING_FOR_SPEECH,
+            )
+            val (oldRaw, oldSpans) = harness.viewModel.resolveRawQuestionAndCorrections("OAuth 2.0怎么用？")
+            assertEquals("Oth2.0怎么用？", oldRaw)
+            assertTrue(oldSpans.any { it.replacement == "OAuth 2.0" })
+
+            // Manual typed short question has no source final and must not inherit the old turn.
+            val (manualRaw, manualSpans) = harness.viewModel.resolveRawQuestionAndCorrections("怎么用？")
+            assertEquals("", manualRaw)
+            assertTrue(manualSpans.isEmpty())
+
+            // Even an explicit trigger-path flag cannot bypass the real trigger-prefix-strip check.
+            val (mismatchRaw, mismatchSpans) = harness.viewModel.resolveRawQuestionAndCorrections(
+                "怎么用？",
+                fromSpokenTrigger = true,
+            )
+            assertEquals("", mismatchRaw)
+            assertTrue(mismatchSpans.isEmpty())
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun crossTurnShortQuestionUsesNewestFinalInsteadOfOlderOthRawAndSpans() {
+        val prefs = prefsWithResumeAndRemote().apply {
+            values["remote_question_enabled"] = false
+        }
+        val harness = Harness(tempFolder, prefs, emptyList(), null) { _, _, _, _, _ -> null }
+        try {
+            TranscriptStore.clear()
+            val generation = TranscriptStore.begin()
+            TranscriptStore.appendFinalized(
+                id = generation,
+                confirmed = listOf("Oth2.0怎么用？"),
+                speaker = SpeakerIdentity.OTHER,
+                source = TranscriptEntrySource.DOUBAO_ASR,
+                partial = "",
+                stage = AssistPipelineStage.WAITING_FOR_SPEECH,
+            )
+            TranscriptStore.appendFinalized(
+                id = generation,
+                confirmed = listOf("怎么用？"),
+                speaker = SpeakerIdentity.OTHER,
+                source = TranscriptEntrySource.DOUBAO_ASR,
+                partial = "",
+                stage = AssistPipelineStage.WAITING_FOR_SPEECH,
+            )
+            val (resolvedRaw, spans) = harness.viewModel.resolveRawQuestionAndCorrections("怎么用？")
+            assertEquals("怎么用？", resolvedRaw)
+            assertTrue(spans.isEmpty())
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun exactDoubleFragmentMergeWinsBeforeTriggerPrefixFallback() {
+        val prefs = prefsWithResumeAndRemote().apply {
+            values["remote_question_enabled"] = false
+        }
+        val harness = Harness(tempFolder, prefs, emptyList(), null) { _, _, _, _, _ -> null }
+        try {
+            TranscriptStore.clear()
+            val generation = TranscriptStore.begin()
+            TranscriptStore.appendFinalized(
+                id = generation,
+                confirmed = listOf("好，OAuth 2.0怎么用？"),
+                speaker = SpeakerIdentity.SELF,
+                source = TranscriptEntrySource.DOUBAO_ASR,
+                partial = "",
+                stage = AssistPipelineStage.WAITING_FOR_SPEECH,
+            )
+            TranscriptStore.appendFinalized(
+                id = generation,
+                confirmed = listOf("Oth2.0"),
+                speaker = SpeakerIdentity.OTHER,
+                source = TranscriptEntrySource.DOUBAO_ASR,
+                partial = "",
+                stage = AssistPipelineStage.WAITING_FOR_SPEECH,
+            )
+            TranscriptStore.appendFinalized(
+                id = generation,
+                confirmed = listOf("怎么用？"),
+                speaker = SpeakerIdentity.OTHER,
+                source = TranscriptEntrySource.DOUBAO_ASR,
+                partial = "",
+                stage = AssistPipelineStage.WAITING_FOR_SPEECH,
+            )
+            val (resolvedRaw, spans) = harness.viewModel.resolveRawQuestionAndCorrections(
+                "OAuth 2.0怎么用？",
+                fromSpokenTrigger = true,
+            )
+            assertEquals("Oth2.0怎么用？", resolvedRaw)
+            assertTrue(
+                spans.any {
+                    it.original == "Oth2.0" &&
+                        it.replacement == "OAuth 2.0" &&
+                        it.reason == AsrCorrectionReason.CONTEXT_DISAMBIGUATION
+                },
+            )
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun triggerPrefixStripRecoversFinalizedRawAndCorrectionSpans() {
+        val prefs = prefsWithResumeAndRemote().apply {
+            values["remote_question_enabled"] = false
+        }
+        val harness = Harness(tempFolder, prefs, emptyList(), null) { _, _, _, _, _ -> null }
+        try {
+            TranscriptStore.clear()
+            val generation = TranscriptStore.begin()
+            val raw = "好，Oth2.0怎么用？"
+            TranscriptStore.appendFinalized(
+                id = generation,
+                confirmed = listOf(raw),
+                speaker = SpeakerIdentity.SELF,
+                source = TranscriptEntrySource.DOUBAO_ASR,
+                partial = "",
+                stage = AssistPipelineStage.WAITING_FOR_SPEECH,
+            )
+            val sequence = TranscriptStore.state.value.finalizedCount
+            assertTrue(TranscriptStore.applyOnlineCorrection(sequence = sequence, correctedText = "好，OAuth 2.0怎么用？"))
+            val transcript = TranscriptStore.state.value
+            assertEquals("好，OAuth 2.0怎么用？", transcript.finalized.single())
+            assertEquals(raw, transcript.finalizedRaw.single())
+
+            val (resolvedRaw, spans) = harness.viewModel.resolveRawQuestionAndCorrections(
+                "OAuth 2.0怎么用？",
+                fromSpokenTrigger = true,
+            )
+            assertEquals(raw, resolvedRaw)
+            assertTrue(
+                spans.any {
+                    it.original == "Oth2.0" &&
+                        it.replacement == "OAuth 2.0" &&
+                        it.reason == AsrCorrectionReason.CONTEXT_DISAMBIGUATION
+                },
+            )
+        } finally {
+            harness.close()
+        }
+    }
 }
