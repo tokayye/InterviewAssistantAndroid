@@ -967,7 +967,7 @@
     <string name="history_copy_answer_empty">暂无可复制的回答</string>
     <string name="history_detail_meta_hint">点击标题可修改公司/轮次</string>
     <string name="settings_hub_title">设置</string>
-    <string name="settings_hub_version_pill">v0.1.0</string>
+    <string name="settings_hub_version_pill">v0.2.0</string>
     <string name="settings_hub_core_section">核心服务</string>
     <string name="settings_hub_ai_row_title">AI 模型配置</string>
     <string name="settings_hub_ai_row_summary_on">%1$s · 已配置</string>

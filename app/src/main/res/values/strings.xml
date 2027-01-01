@@ -967,7 +967,7 @@
     <string name="history_copy_answer_empty">No answer to copy yet</string>
     <string name="history_detail_meta_hint">Tap title to edit company/round</string>
     <string name="settings_hub_title">Settings</string>
-    <string name="settings_hub_version_pill">v0.1.0</string>
+    <string name="settings_hub_version_pill">v0.2.0</string>
     <string name="settings_hub_core_section">Core services</string>
     <string name="settings_hub_ai_row_title">AI model setup</string>
     <string name="settings_hub_ai_row_summary_on">%1$s · Configured</string>
