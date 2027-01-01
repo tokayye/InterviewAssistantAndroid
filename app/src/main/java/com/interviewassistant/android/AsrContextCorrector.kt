@@ -170,6 +170,29 @@ internal object AsrContextCorrector {
             ")(?![A-Za-z0-9_])[ \\t]*$",
     )
 
+    /**
+     * AI-170: operating-system semantics that must never be rewritten when the candidate is
+     * "OS" + version. Covers both Chinese and English OS/kernel/update prose so generic
+     * "OS 2.0"/"OS2.0" release or system questions stay untouched.
+     */
+    private val osVersionNegativeCue = Regex(
+        "(?i)(?<![A-Za-z0-9_])(" +
+            "操作系统|operating[ \\t]+system|内核|kernel|调度|进程|线程|文件系统|驱动|固件|刷机|系统更新|升级|" +
+            "桌面|手机系统|车载系统|发行版|bootloader|rom|耗电|发热|流畅度" +
+            ")(?![A-Za-z0-9_])",
+    )
+
+    /**
+     * AI-170: explicit auth/integration/backend usage cues required for spaced "OS 2.0"/
+     * "OS 二点零" so plain OS version questions are not rewritten to "OAuth 2.0".
+     */
+    private val osAuthContextCue = Regex(
+        "(?i)(?<![A-Za-z0-9_])(" +
+            "用过|使用|集成|接入|对接|鉴权|授权|登录|认证|单点|令牌|接口|后端|微服务|怎么实现|如何实现|原理|" +
+            "token|tokens|auth|authentication|authorization|authorize|sso|oidc|jwt|spring|gateway|backend|microservices?" +
+            ")(?![A-Za-z0-9_])",
+    )
+
     /** AI-170: recent-conversation OAuth cue used only for the no-"2.0" "osso" recovery. */
     private val recentOAuthConversationCue = Regex("(?i)oauth")
 
@@ -567,17 +590,46 @@ internal object AsrContextCorrector {
             appendTrailingSpaceBeforeWord = true,
             skipEnglishDeterminerGuard = true,
         ),
-        // AI-170 device corpus: "also / OS / OUS / 欧斯 / 欧奥斯 / 奥斯" + optional horizontal
+        // AI-170 device corpus: "also / OUS / 欧斯 / 欧奥斯 / 奥斯" + optional horizontal
         // whitespace + "2.0"/"二点零" -> "OAuth 2.0". Word-boundary anchored and never fired
         // when preceded by a system/product name (Harmony/鸿蒙/Windows/Android/Chrome/Mac/i/...).
         MixedRule(
             pattern = Regex(
-                "(?i)(?<![A-Za-z0-9_])(?:also|ous|os|欧奥斯|欧斯|奥斯)[ \\t]*(?:2\\.0|二点零)(?![A-Za-z0-9_])",
+                "(?i)(?<![A-Za-z0-9_])(?:also|ous|欧奥斯|欧斯|奥斯)[ \\t]*(?:2\\.0|二点零)(?![A-Za-z0-9_])",
             ),
             canonical = "OAuth 2.0",
             domainHintPattern = boundaryRegex("oauth|鉴权|认证|授权"),
             reason = AsrCorrectionReason.CONTEXT_DISAMBIGUATION,
             unconditional = true,
+            skipWhenSystemNameBefore = true,
+            skipEnglishDeterminerGuard = true,
+        ),
+        // AI-170 device corpus: compact "OS2.0"/"OS二点零" (no space) stays recoverable when no
+        // system/product name precedes it and the sentence has no operating-system semantics.
+        MixedRule(
+            pattern = Regex(
+                "(?i)(?<![A-Za-z0-9_])os(?:2\\.0|二点零)(?![A-Za-z0-9_])",
+            ),
+            canonical = "OAuth 2.0",
+            domainHintPattern = boundaryRegex("oauth|鉴权|认证|授权"),
+            reason = AsrCorrectionReason.CONTEXT_DISAMBIGUATION,
+            unconditional = true,
+            skipWhenSystemNameBefore = true,
+            negativeSentenceCue = osVersionNegativeCue,
+            skipEnglishDeterminerGuard = true,
+        ),
+        // AI-170 device corpus: spaced "OS 2.0"/"OS 二点零" is ambiguous with operating-system
+        // versions, so require no OS semantics and an explicit same-sentence auth/integration/
+        // backend usage cue; plain OS version questions stay untouched.
+        MixedRule(
+            pattern = Regex(
+                "(?i)(?<![A-Za-z0-9_])os[ \\t]+(?:2\\.0|二点零)(?![A-Za-z0-9_])",
+            ),
+            canonical = "OAuth 2.0",
+            domainHintPattern = osAuthContextCue,
+            reason = AsrCorrectionReason.CONTEXT_DISAMBIGUATION,
+            requireSameSentenceCue = osAuthContextCue,
+            negativeSentenceCue = osVersionNegativeCue,
             skipWhenSystemNameBefore = true,
             skipEnglishDeterminerGuard = true,
         ),
