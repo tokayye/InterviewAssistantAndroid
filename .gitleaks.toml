@@ -25,6 +25,7 @@ regexes = ['''146ddc53d0b2ac3afe6e2cd69646f365e3188b8b36186a9b80741fea94390c76''
 [[allowlists]]
 description = "The synthetic unit-test sentinels ACTUAL_UNIQUE_MARKER_170 and AI_UNIQUE_MARKER_170 in ConversationContextResolverTest are test fixtures, not credentials."
 condition = "AND"
-paths = ['''app/src/test/java/com/interviewassistant/android/ConversationContextResolverTest\.kt$''']
+commits = ["94173843008bd6dbee217b8e02376abb3fe49ca3"]
+paths = ['''^app/src/test/java/com/interviewassistant/android/ConversationContextResolverTest\.kt$''']
 regexTarget = "match"
-regexes = ['''ACTUAL_UNIQUE_MARKER_170''', '''AI_UNIQUE_MARKER_170''']
+regexes = ['''^secretActual = "ACTUAL_UNIQUE_MARKER_170 $''', '''^secretAi = "AI_UNIQUE_MARKER_170 $''']
