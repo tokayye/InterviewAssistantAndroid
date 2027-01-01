@@ -6097,10 +6097,22 @@ class InterviewViewModel internal constructor(
         val hints = normalizationHints()
         val recent = recentConversationContext()
         val entries = technicalVocabulary().state.value.entries
-        for (raw in recentFinals) {
-            val result = AsrContextCorrector.correct(raw, hints, recent, entries)
+        val evaluatedFinals = recentFinals.map { raw ->
+            raw to AsrContextCorrector.correct(raw, hints, recent, entries)
+        }
+        for ((raw, result) in evaluatedFinals) {
             if (result.correctedText.trim() == correctedDisplayQuestion) {
                 return raw.trim() to result.spans
+            }
+        }
+        // Spoken-trigger submissions strip the trigger prefix from the question (e.g. "好，X" -> "X"),
+        // so the submitted display question can be a suffix of the corrected final. Recover the
+        // original raw final instead of leaving rawQuestion blank.
+        if (correctedDisplayQuestion.isNotBlank()) {
+            for ((raw, result) in evaluatedFinals) {
+                if (result.correctedText.contains(correctedDisplayQuestion)) {
+                    return raw.trim() to result.spans
+                }
             }
         }
         // Check joined two-fragment tail if merged across adjacent finals (matching QuestionQueue.smartJoinFragments)

@@ -183,6 +183,16 @@ internal object AsrContextCorrector {
     )
 
     /**
+     * AI-170: object-storage semantics that must keep "OSS 2.0"/"oss2.0" untouched
+     * (e.g. Alibaba Cloud OSS object storage version questions).
+     */
+    private val objectStorageNegativeCue = Regex(
+        "(?i)(?<![A-Za-z0-9_])(" +
+            "阿里云|对象存储|云存储|存储桶|buckets?|分片|上传|下载|七牛|cos|s3|minio|cdn" +
+            ")(?![A-Za-z0-9_])",
+    )
+
+    /**
      * AI-170: explicit auth/integration/backend usage cues required for spaced "OS 2.0"/
      * "OS 二点零" so plain OS version questions are not rewritten to "OAuth 2.0".
      */
@@ -590,12 +600,12 @@ internal object AsrContextCorrector {
             appendTrailingSpaceBeforeWord = true,
             skipEnglishDeterminerGuard = true,
         ),
-        // AI-170 device corpus: "also / OUS / 欧斯 / 欧奥斯 / 奥斯" + optional horizontal
-        // whitespace + "2.0"/"二点零" -> "OAuth 2.0". Word-boundary anchored and never fired
-        // when preceded by a system/product name (Harmony/鸿蒙/Windows/Android/Chrome/Mac/i/...).
+        // AI-170 device corpus: "also / OUS / Oth / OOth / OSOS / 欧斯 / 欧奥斯 / 奥斯" + optional
+        // horizontal whitespace + "2.0"/"二点零" -> "OAuth 2.0". Word-boundary anchored and never
+        // fired when preceded by a system/product name (Harmony/鸿蒙/Windows/Android/Chrome/Mac/i/...).
         MixedRule(
             pattern = Regex(
-                "(?i)(?<![A-Za-z0-9_])(?:also|ous|欧奥斯|欧斯|奥斯)[ \\t]*(?:2\\.0|二点零)(?![A-Za-z0-9_])",
+                "(?i)(?<![A-Za-z0-9_])(?:also|ous|oth|ooth|osos|欧奥斯|欧斯|奥斯)[ \\t]*(?:2\\.0|二点零)(?![A-Za-z0-9_])",
             ),
             canonical = "OAuth 2.0",
             domainHintPattern = boundaryRegex("oauth|鉴权|认证|授权"),
@@ -633,14 +643,17 @@ internal object AsrContextCorrector {
             skipWhenSystemNameBefore = true,
             skipEnglishDeterminerGuard = true,
         ),
-        // AI-170 device corpus: "OSS 2.0"/"OSS 二点零" only with a same-sentence auth/integration
-        // cue; standalone OSS (e.g. 阿里云 OSS) is never rewritten.
+        // AI-170 device corpus: "OSS 2.0"/"OSS 二点零" is recovered when the same sentence has no
+        // object-storage semantics and no system/product name precedes it; standalone OSS and
+        // Alibaba Cloud OSS/object-storage prose (bucket/分片/上传/下载/...) stay untouched.
         MixedRule(
             pattern = Regex("(?i)(?<![A-Za-z0-9_])oss[ \\t]*(?:2\\.0|二点零)(?![A-Za-z0-9_])"),
             canonical = "OAuth 2.0",
-            domainHintPattern = oauthIntegrationCue,
+            domainHintPattern = boundaryRegex("oauth|鉴权|认证|授权"),
             reason = AsrCorrectionReason.CONTEXT_DISAMBIGUATION,
-            requireSameSentenceCue = oauthIntegrationCue,
+            unconditional = true,
+            negativeSentenceCue = objectStorageNegativeCue,
+            skipWhenSystemNameBefore = true,
             skipEnglishDeterminerGuard = true,
         ),
         // AI-170 device corpus: bare "osso" (without "2.0") is left untouched by default; it is

@@ -79,6 +79,36 @@ class AsrRealDeviceRegressionCorpusTest {
                 expected = "OAuth 2.0 是怎么做鉴权的？",
                 expectedReplacementPrefixes = listOf("OAuth 2.0"),
             ),
+            PositiveCase(
+                raw = "Spring Gateway怎么和oss2.0结合？",
+                expected = "Spring Gateway怎么和OAuth 2.0结合？",
+                expectedReplacementPrefixes = listOf("OAuth 2.0"),
+            ),
+            PositiveCase(
+                raw = "你用过OSs2.0吗？",
+                expected = "你用过OAuth 2.0吗？",
+                expectedReplacementPrefixes = listOf("OAuth 2.0"),
+            ),
+            PositiveCase(
+                raw = "OSs2.0吗？",
+                expected = "OAuth 2.0吗？",
+                expectedReplacementPrefixes = listOf("OAuth 2.0"),
+            ),
+            PositiveCase(
+                raw = "Oth2.0吗？",
+                expected = "OAuth 2.0吗？",
+                expectedReplacementPrefixes = listOf("OAuth 2.0"),
+            ),
+            PositiveCase(
+                raw = "请介绍一下OSOS2.0的授权流程。",
+                expected = "请介绍一下OAuth 2.0的授权流程。",
+                expectedReplacementPrefixes = listOf("OAuth 2.0"),
+            ),
+            PositiveCase(
+                raw = "How does OOth 2.0 authorization work?",
+                expected = "How does OAuth 2.0 authorization work?",
+                expectedReplacementPrefixes = listOf("OAuth 2.0"),
+            ),
             // Existing OYO/0Y0 authentication-context cases stay intact.
             PositiveCase(
                 raw = "OYO怎么实现？",
@@ -120,6 +150,7 @@ class AsrRealDeviceRegressionCorpusTest {
         val negatives = listOf(
             "你用过oss吗？",
             "阿里云 OSS 怎么做分片上传？",
+            "阿里云 OSS 2.0 对象存储 bucket 分片上传怎么配置？",
             "鸿蒙 OS 2.0 有什么新特性？",
             "这个 OS 2.0 的内核调度怎么做的？",
             "OS 2.0 操作系统有什么新特性？",

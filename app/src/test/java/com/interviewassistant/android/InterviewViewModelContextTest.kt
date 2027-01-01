@@ -1013,4 +1013,36 @@ class InterviewViewModelContextTest {
             harness.close()
         }
     }
+
+    @Test
+    fun triggerSubmittedQuestionRecoversRawQuestionFromTriggerPrefixedFinal() {
+        val prefs = prefsWithResumeAndRemote().apply {
+            values["remote_question_enabled"] = false
+        }
+        val calls = mutableListOf<CapturedCall>()
+        val requester: LiveAnswerRequester = { _, prompt, question, onToken, onDone ->
+            calls += CapturedCall(question, prompt, onToken, onDone)
+            null
+        }
+        val harness = Harness(tempFolder, prefs, emptyList(), null, requester)
+        try {
+            TranscriptStore.clear()
+            val generation = TranscriptStore.begin()
+            harness.viewModel.setAutoAssist(true)
+            TranscriptStore.appendFinalized(
+                id = generation,
+                confirmed = listOf("好，多素材没有。"),
+                speaker = SpeakerIdentity.SELF,
+                source = TranscriptEntrySource.DOUBAO_ASR,
+                partial = "",
+                stage = AssistPipelineStage.WAITING_FOR_SPEECH,
+            )
+            assertEquals("trigger utterance should dispatch one answer", 1, calls.size)
+            assertEquals("多素材没有。", calls[0].question)
+            assertEquals("好，多素材没有。", harness.viewModel.state.value.activeQuestionRaw)
+            assertFalse(harness.viewModel.state.value.activeQuestionRaw.isBlank())
+        } finally {
+            harness.close()
+        }
+    }
 }
