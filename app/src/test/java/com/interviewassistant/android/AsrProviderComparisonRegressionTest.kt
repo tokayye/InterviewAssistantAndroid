@@ -706,15 +706,14 @@ class AsrProviderComparisonRegressionTest {
     fun doubaoSessionSendsGenericTechnicalHotwordsInCorpusContextForAllLanguages() {
         // Independent exact allowlist: guards the privacy boundary without referencing production data.
         val allowedHotwords = listOf(
-            "OAuth", "OAuth 2.0", "OIDC", "SSO", "JWT", "Redis",
-            "Kafka", "Spring Boot", "Kubernetes", "MySQL", "GraphQL", "gRPC",
-            "Spring Gateway", "Spring Cloud", "Gateway", "Nginx", "Docker", "Elasticsearch",
-            "RocketMQ", "RabbitMQ", "PostgreSQL", "MongoDB", "JVM", "Netty", "Dubbo", "Nacos",
-            "Sentinel", "ZooKeeper", "Prometheus", "WebSocket", "HTTP/2", "TLS", "CI/CD",
-            "React", "Vue", "TypeScript", "Android", "Kotlin", "Compose", "Coroutines",
-            "Microservices",
+            "OAuth 2.0", "OAuth", "Spring Gateway", "Spring Cloud", "Gateway", "JWT",
+            "SSO", "OIDC", "Redis", "Kafka", "MySQL", "Spring Boot",
+            "Kubernetes", "Android", "Kotlin", "Compose", "Coroutines", "Docker",
+            "Nginx", "Elasticsearch", "RocketMQ", "RabbitMQ", "PostgreSQL", "MongoDB",
+            "JVM", "Netty", "Dubbo", "Nacos", "Sentinel", "ZooKeeper",
+            "Prometheus", "WebSocket", "GraphQL", "gRPC", "HTTP/2", "TLS",
         )
-        assertEquals("hotword allowlist must stay around 40 generic technical terms", 41, allowedHotwords.size)
+        assertEquals("hotword allowlist must fit the conservative 80-token budget", 36, allowedHotwords.size)
         val genericTechnicalPattern = Regex("^[A-Za-z0-9 ./+\\-]+$")
         assertTrue(
             "hotword allowlist must contain only generic technical terms with zero private data",

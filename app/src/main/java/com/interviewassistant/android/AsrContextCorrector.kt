@@ -158,6 +158,21 @@ internal object AsrContextCorrector {
         "really", "just", "still", "always", "never", "again", "here", "there", "now", "please",
     )
 
+    /**
+     * AI-170: system/product names that may legitimately precede an "OS 2.0"/"OS2.0"
+     * version string ("HarmonyOS 2.0", "鸿蒙 OS 2.0", "Windows OS 2.0", "macOS 2.0", ...).
+     * A preceding ASCII letter is already blocked by the word-boundary lookbehind; this
+     * guard covers spaced/Chinese system names such as "鸿蒙 OS 2.0".
+     */
+    private val systemNameBeforeVersionCue = Regex(
+        "(?i)(?<![A-Za-z0-9_])(?:" +
+            "harmony(?:os)?|鸿蒙|华为|windows|android|chrome(?:os)?|mac(?:os)?|ios|i|linux|unix|ubuntu|web|os" +
+            ")(?![A-Za-z0-9_])[ \\t]*$",
+    )
+
+    /** AI-170: recent-conversation OAuth cue used only for the no-"2.0" "osso" recovery. */
+    private val recentOAuthConversationCue = Regex("(?i)oauth")
+
     private val pointerContextNegativeCue = Regex(
         "(?i)(?<![A-Za-z0-9_])(" +
             "c\\+\\+|cpp|c\\s+language|dereferenc\\w*|linked[ -]+list|linkedlist|" +
@@ -208,6 +223,14 @@ internal object AsrContextCorrector {
         val allowWithoutContextIfTechCueInSentence: Boolean = false,
         val skipEnglishDeterminerGuard: Boolean = false,
         val skipOrdinaryEnglishAlsoToo: Boolean = false,
+        /** AI-170: always apply after code/negative guards (no context/cue gate needed). */
+        val unconditional: Boolean = false,
+        /** AI-170: skip when the match is immediately preceded by a system/product name (e.g. 鸿蒙 OS 2.0). */
+        val skipWhenSystemNameBefore: Boolean = false,
+        /** AI-170: apply only when recent conversation context explicitly mentions the required cue. */
+        val requireRecentConversationCue: Regex? = null,
+        /** AI-170: append one space before a following letter/digit (e.g. "OAuth 二" -> "OAuth 2.0 是"). */
+        val appendTrailingSpaceBeforeWord: Boolean = false,
     )
 
     private val mixedRules: List<MixedRule> = listOf(
@@ -509,10 +532,11 @@ internal object AsrContextCorrector {
             negativeSentenceCue = pointerContextNegativeCue,
             skipEnglishDeterminerGuard = true,
         ),
-        // AI-170 hotword polish: "Spring Getaway" -> "Spring Gateway" (case-insensitive, horizontal
-        // whitespace only between words, same-sentence technical cue required, travel prose rejected).
+        // AI-170 hotword polish: "Spring Getaway" / "Spring Get Away" / "Spring Gate Way" /
+        // lowercase "Spring gateway" -> "Spring Gateway" (case-insensitive, horizontal whitespace
+        // only between words, same-sentence technical cue required, travel prose rejected).
         MixedRule(
-            pattern = boundaryRegex("spring[ \\t]+getaway"),
+            pattern = boundaryRegex("spring[ \\t]+(?:getaway|get[ \\t]+away|gate[ \\t]+way|gateway)"),
             canonical = "Spring Gateway",
             domainHintPattern = springGatewayCue,
             reason = AsrCorrectionReason.CONTEXT_DISAMBIGUATION,
@@ -531,6 +555,52 @@ internal object AsrContextCorrector {
             requireSameSentenceCue = alsoTooCue,
             skipEnglishDeterminerGuard = true,
             skipOrdinaryEnglishAlsoToo = true,
+        ),
+        // AI-170 device corpus: "OAuth 二" / "OAuth 2" (only when "二"/"2" immediately follows
+        // "OAuth" and is not already "2.0") -> "OAuth 2.0".
+        MixedRule(
+            pattern = Regex("(?i)(?<![A-Za-z0-9_])oauth[ \\t]*(?:二|2)(?![0-9.])"),
+            canonical = "OAuth 2.0",
+            domainHintPattern = boundaryRegex("oauth|鉴权|认证|授权"),
+            reason = AsrCorrectionReason.CONTEXT_DISAMBIGUATION,
+            unconditional = true,
+            appendTrailingSpaceBeforeWord = true,
+            skipEnglishDeterminerGuard = true,
+        ),
+        // AI-170 device corpus: "also / OS / OUS / 欧斯 / 欧奥斯 / 奥斯" + optional horizontal
+        // whitespace + "2.0"/"二点零" -> "OAuth 2.0". Word-boundary anchored and never fired
+        // when preceded by a system/product name (Harmony/鸿蒙/Windows/Android/Chrome/Mac/i/...).
+        MixedRule(
+            pattern = Regex(
+                "(?i)(?<![A-Za-z0-9_])(?:also|ous|os|欧奥斯|欧斯|奥斯)[ \\t]*(?:2\\.0|二点零)(?![A-Za-z0-9_])",
+            ),
+            canonical = "OAuth 2.0",
+            domainHintPattern = boundaryRegex("oauth|鉴权|认证|授权"),
+            reason = AsrCorrectionReason.CONTEXT_DISAMBIGUATION,
+            unconditional = true,
+            skipWhenSystemNameBefore = true,
+            skipEnglishDeterminerGuard = true,
+        ),
+        // AI-170 device corpus: "OSS 2.0"/"OSS 二点零" only with a same-sentence auth/integration
+        // cue; standalone OSS (e.g. 阿里云 OSS) is never rewritten.
+        MixedRule(
+            pattern = Regex("(?i)(?<![A-Za-z0-9_])oss[ \\t]*(?:2\\.0|二点零)(?![A-Za-z0-9_])"),
+            canonical = "OAuth 2.0",
+            domainHintPattern = oauthIntegrationCue,
+            reason = AsrCorrectionReason.CONTEXT_DISAMBIGUATION,
+            requireSameSentenceCue = oauthIntegrationCue,
+            skipEnglishDeterminerGuard = true,
+        ),
+        // AI-170 device corpus: bare "osso" (without "2.0") is left untouched by default; it is
+        // recovered only when the recent conversation context explicitly mentions OAuth.
+        MixedRule(
+            pattern = Regex("(?i)(?<![A-Za-z0-9_])osso(?![A-Za-z0-9_])"),
+            canonical = "OAuth 2.0",
+            domainHintPattern = recentOAuthConversationCue,
+            reason = AsrCorrectionReason.CONTEXT_DISAMBIGUATION,
+            unconditional = true,
+            requireRecentConversationCue = recentOAuthConversationCue,
+            skipEnglishDeterminerGuard = true,
         ),
         MixedRule(
             pattern = boundaryRegex("rest[ -]+full?"),
@@ -764,11 +834,11 @@ internal object AsrContextCorrector {
 
         for (rule in mixedRules) {
             if (TechnicalVocabularyValidator.canonicalKey(rule.canonical) in disabledKeys) continue
-            collectCandidatesForRule(workingText, rule, combinedContext, candidates)
+            collectCandidatesForRule(workingText, rule, combinedContext, recentConversationContext, candidates)
         }
         for (rule in dynamicSpacedRules) {
             if (TechnicalVocabularyValidator.canonicalKey(rule.canonical) in disabledKeys) continue
-            collectCandidatesForRule(workingText, rule, combinedContext, candidates)
+            collectCandidatesForRule(workingText, rule, combinedContext, recentConversationContext, candidates)
         }
         for ((pattern, canonical) in legacyCaseFixes) {
             if (TechnicalVocabularyValidator.canonicalKey(canonical) in disabledKeys) continue
@@ -862,6 +932,7 @@ internal object AsrContextCorrector {
         text: String,
         rule: MixedRule,
         combinedContext: String,
+        recentConversationContext: String,
         out: MutableList<ReplacementCandidate>,
     ) {
         for (match in rule.pattern.findAll(text)) {
@@ -879,6 +950,18 @@ internal object AsrContextCorrector {
                 continue
             }
 
+            if (rule.skipWhenSystemNameBefore &&
+                systemNameBeforeVersionCue.containsMatchIn(sentence.substring(0, localStart))
+            ) {
+                continue
+            }
+
+            if (rule.requireRecentConversationCue != null &&
+                !rule.requireRecentConversationCue.containsMatchIn(recentConversationContext)
+            ) {
+                continue
+            }
+
             if (rule.negativeSentenceCue != null && rule.negativeSentenceCue.containsMatchIn(sentence)) {
                 continue
             }
@@ -892,6 +975,27 @@ internal object AsrContextCorrector {
                 continue
             }
 
+            val candidateReplacement = if (rule.appendTrailingSpaceBeforeWord) {
+                val nextChar = text.getOrNull(end)
+                if (nextChar != null && nextChar.isLetterOrDigit()) "${rule.canonical} " else rule.canonical
+            } else {
+                rule.canonical
+            }
+
+            if (rule.unconditional) {
+                out.add(
+                    ReplacementCandidate(
+                        startIndex = start,
+                        endIndex = end,
+                        original = match.value,
+                        replacement = candidateReplacement,
+                        reason = rule.reason,
+                        evidence = listOf("device_corpus_rule"),
+                    ),
+                )
+                continue
+            }
+
             if (rule.requireSameSentenceCue != null) {
                 val hasCue = rule.requireSameSentenceCue.containsMatchIn(sentenceWithoutTarget)
                 if (!hasCue) continue
@@ -900,7 +1004,7 @@ internal object AsrContextCorrector {
                         startIndex = start,
                         endIndex = end,
                         original = match.value,
-                        replacement = rule.canonical,
+                        replacement = candidateReplacement,
                         reason = rule.reason,
                         evidence = listOf("sentence_integration_cue"),
                     ),
@@ -918,7 +1022,7 @@ internal object AsrContextCorrector {
                         startIndex = start,
                         endIndex = end,
                         original = match.value,
-                        replacement = rule.canonical,
+                        replacement = candidateReplacement,
                         reason = rule.reason,
                         evidence = listOf("context:${rule.canonical}", "sentence_domain_cue"),
                     ),
@@ -941,7 +1045,7 @@ internal object AsrContextCorrector {
                         startIndex = start,
                         endIndex = end,
                         original = match.value,
-                        replacement = rule.canonical,
+                        replacement = candidateReplacement,
                         reason = rule.reason,
                         evidence = listOf("context:${rule.canonical}"),
                     ),
@@ -960,7 +1064,7 @@ internal object AsrContextCorrector {
                         startIndex = start,
                         endIndex = end,
                         original = match.value,
-                        replacement = rule.canonical,
+                        replacement = candidateReplacement,
                         reason = rule.reason,
                         evidence = listOf(if (inSentence) "sentence_cue" else "conversation_context"),
                     ),
@@ -980,7 +1084,7 @@ internal object AsrContextCorrector {
                         startIndex = start,
                         endIndex = end,
                         original = match.value,
-                        replacement = rule.canonical,
+                        replacement = candidateReplacement,
                         reason = rule.reason,
                         evidence = evidence,
                     ),

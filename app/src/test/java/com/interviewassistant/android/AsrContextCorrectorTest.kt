@@ -357,4 +357,72 @@ class AsrContextCorrectorTest {
         assertEquals(ordinary, ordinaryResult.correctedText)
         assertFalse(ordinaryResult.correctedText.contains("JUC"))
     }
+
+    @Test
+    fun ai170DeviceVariantsGateOnBoundariesSystemNamesAndAuthContext() {
+        val seedEntries = loadSeed().entries
+        val positives = mapOf(
+            "你有用过also 2.0吗？" to "你有用过OAuth 2.0吗？",
+            "你用过OS 2.0吗？" to "你用过OAuth 2.0吗？",
+            "你用过OUS 2.0吗？" to "你用过OAuth 2.0吗？",
+            "你用过欧斯2.0吗？" to "你用过OAuth 2.0吗？",
+            "你用过欧奥斯 二点零吗？" to "你用过OAuth 2.0吗？",
+            "你用过奥斯二点零吗？" to "你用过OAuth 2.0吗？",
+            "你用过also二点零吗？" to "你用过OAuth 2.0吗？",
+            "OAuth 2 是怎么做鉴权的？" to "OAuth 2.0 是怎么做鉴权的？",
+            "OSS 2.0 怎么接入鉴权？" to "OAuth 2.0 怎么接入鉴权？",
+            "OSS 二点零 怎么集成登录？" to "OAuth 2.0 怎么集成登录？",
+            "聊一聊spring get away" to "聊一聊Spring Gateway",
+            "什么是spring gate way？" to "什么是Spring Gateway？",
+            "Spring gateway 怎么路由请求？" to "Spring Gateway 怎么路由请求？",
+        )
+        positives.forEach { (raw, expected) ->
+            val result = AsrContextCorrector.correct(
+                rawText = raw,
+                contextHints = "OAuth 2.0 Spring Gateway",
+                vocabularyEntries = seedEntries,
+            )
+            assertEquals("raw must stay verbatim: $raw", raw, result.rawText)
+            assertEquals(expected, result.correctedText)
+            assertTrue(
+                "expected CONTEXT_DISAMBIGUATION span for $raw",
+                result.spans.any { it.reason == AsrCorrectionReason.CONTEXT_DISAMBIGUATION },
+            )
+        }
+
+        val negatives = listOf(
+            "鸿蒙 OS 2.0 有什么新特性？",
+            "Harmony OS 2.0 release notes",
+            "Windows OS 2.0 is not a real release",
+            "Android OS 2.0 was ancient",
+            "Chrome OS 2.0 update",
+            "Mac OS 2.0 history",
+            "i OS 2.0 legacy",
+            "HarmonyOS 2.0",
+            "iOS 2.0",
+            "macOS 2.0",
+            "Web 2.0 是什么？",
+            "你用过oss吗？",
+            "阿里云 OSS 怎么做分片上传？",
+            "阿里云 OSS 2.0 怎么做分片上传？",
+            "OS\n2.0 有什么变化",
+            "also\r2.0 是什么",
+            "OAuth 2.0 是怎么做鉴权的？",
+            "OAuth 2.1 有什么变化？",
+            "OAuth 和 二是怎么做鉴权的？",
+            "Spring\nGetaway 怎么路由？",
+            "spring gate\nway 怎么路由？",
+        )
+        negatives.forEach { raw ->
+            val result = AsrContextCorrector.correct(
+                rawText = raw,
+                contextHints = "OAuth 2.0 Spring Gateway 鉴权 授权 集成 接入",
+                recentConversationContext = "刚才在讨论 OAuth 2.0 鉴权流程",
+                vocabularyEntries = seedEntries,
+            )
+            assertEquals("negative raw must stay verbatim: $raw", raw, result.rawText)
+            assertEquals("negative must stay unchanged: $raw", raw, result.correctedText)
+            assertTrue("negative must not emit spans: $raw -> ${result.spans}", result.spans.isEmpty())
+        }
+    }
 }

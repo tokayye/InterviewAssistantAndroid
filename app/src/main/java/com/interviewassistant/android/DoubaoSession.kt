@@ -527,28 +527,40 @@ internal class HandlerDoubaoStartupScheduler : DoubaoStartupScheduler {
  * AI-170: generic technical hotwords injected through the officially documented
  * `bigmodel_async` `request.corpus.context` JSON-string field (`{"hotwords":[{"word":"..."}]}`).
  * Direct hotwords take priority over a boosting table and bidirectional streaming supports
- * up to 100 tokens. Only generic technical terms are sent — never resume/JD/personal data.
+ * up to 100 tokens. [technicalHotwords] is selected greedily from [prioritizedTechnicalHotwords]
+ * within a conservative [MAX_HOTWORD_TOKEN_BUDGET] of 80 tokens (see [estimateHotwordTokens]),
+ * keeping high-value terms first and dropping low-value terms that do not fit.
+ * Only generic technical terms are sent — never resume/JD/personal data.
  */
 internal object DoubaoRequestContext {
-    internal val technicalHotwords: List<String> = listOf(
-        "OAuth",
+    internal const val MAX_HOTWORD_TOKEN_BUDGET = 80
+
+    /**
+     * Priority-ordered generic technical hotwords. Every ASCII word, digit segment and
+     * punctuation segment counts 1 token, every CJK character counts 1 token, and each hotword
+     * entry adds 1 overhead token. High-value terms are listed first; low-value terms at the tail
+     * are dropped when the conservative 80-token budget is exhausted.
+     */
+    internal val prioritizedTechnicalHotwords: List<String> = listOf(
         "OAuth 2.0",
-        "OIDC",
-        "SSO",
-        "JWT",
-        "Redis",
-        "Kafka",
-        "Spring Boot",
-        "Kubernetes",
-        "MySQL",
-        "GraphQL",
-        "gRPC",
-        // AI-170 hotword polish: generic architecture/backend/full-stack/mobile interview terms only.
+        "OAuth",
         "Spring Gateway",
         "Spring Cloud",
         "Gateway",
-        "Nginx",
+        "JWT",
+        "SSO",
+        "OIDC",
+        "Redis",
+        "Kafka",
+        "MySQL",
+        "Spring Boot",
+        "Kubernetes",
+        "Android",
+        "Kotlin",
+        "Compose",
+        "Coroutines",
         "Docker",
+        "Nginx",
         "Elasticsearch",
         "RocketMQ",
         "RabbitMQ",
@@ -562,18 +574,81 @@ internal object DoubaoRequestContext {
         "ZooKeeper",
         "Prometheus",
         "WebSocket",
+        "GraphQL",
+        "gRPC",
         "HTTP/2",
         "TLS",
         "CI/CD",
         "React",
         "Vue",
         "TypeScript",
-        "Android",
-        "Kotlin",
-        "Compose",
-        "Coroutines",
         "Microservices",
     )
+
+    /**
+     * Conservative token estimate: each ASCII word, digit run, or punctuation run counts 1,
+     * each CJK character counts 1, and every hotword entry adds 1 overhead token.
+     */
+    internal fun estimateHotwordTokens(word: String): Int {
+        var tokens = 1 // per-hotword overhead
+        var index = 0
+        while (index < word.length) {
+            val ch = word[index]
+            when {
+                isCjkChar(ch) -> {
+                    tokens += 1
+                    index += 1
+                }
+                ch.isWhitespace() -> index += 1
+                ch.isLetter() -> {
+                    tokens += 1
+                    while (index < word.length && word[index].isLetter() && !isCjkChar(word[index])) {
+                        index += 1
+                    }
+                }
+                ch.isDigit() -> {
+                    tokens += 1
+                    while (index < word.length && word[index].isDigit()) {
+                        index += 1
+                    }
+                }
+                else -> {
+                    tokens += 1
+                    while (index < word.length &&
+                        !word[index].isLetterOrDigit() &&
+                        !word[index].isWhitespace()
+                    ) {
+                        index += 1
+                    }
+                }
+            }
+        }
+        return tokens
+    }
+
+    private fun isCjkChar(ch: Char): Boolean =
+        ch in '\u3400'..'\u4DBF' || ch in '\u4E00'..'\u9FFF'
+
+    internal fun selectHotwordsWithinBudget(
+        candidates: List<String> = prioritizedTechnicalHotwords,
+        maxTokens: Int = MAX_HOTWORD_TOKEN_BUDGET,
+    ): List<String> {
+        val selected = ArrayList<String>()
+        var used = 0
+        for (word in candidates) {
+            val cost = estimateHotwordTokens(word)
+            if (used + cost > maxTokens) continue
+            selected.add(word)
+            used += cost
+        }
+        return selected
+    }
+
+    internal val technicalHotwords: List<String> =
+        selectHotwordsWithinBudget(prioritizedTechnicalHotwords, MAX_HOTWORD_TOKEN_BUDGET)
+
+    internal fun estimateHotwordListTokens(words: List<String> = technicalHotwords): Int =
+        words.sumOf { estimateHotwordTokens(it) }
 
     fun hotwordContextJson(): String {
         val hotwords = JSONArray()
