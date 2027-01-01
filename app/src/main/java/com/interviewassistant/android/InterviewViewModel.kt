@@ -4098,6 +4098,7 @@ class InterviewViewModel internal constructor(
             correctedDisplayQuestion = displayQuestion,
             fromSpokenTrigger = triggerSubmission != null,
             triggerWords = mutable.value.spokenTriggerWords,
+            sourceFinalIndex = triggerSubmission?.sourceFinalIndex,
         )
         // AI-170: confirmed interviewer question still streaming when a follow-up arrives. Its
         // partial answer is never treated as a completed/confirmed candidate answer.
@@ -6112,6 +6113,7 @@ class InterviewViewModel internal constructor(
         correctedDisplayQuestion: String,
         fromSpokenTrigger: Boolean = false,
         triggerWords: List<String> = mutable.value.spokenTriggerWords,
+        sourceFinalIndex: Long? = null,
     ): Pair<String, List<AsrCorrectionSpan>> {
         val transcript = TranscriptStore.state.value
         val hints = normalizationHints()
@@ -6156,7 +6158,21 @@ class InterviewViewModel internal constructor(
             transcript.source != TranscriptEntrySource.MANUAL_INPUT
         ) {
             val expected = correctedDisplayQuestion.trim()
-            for ((raw, result) in evaluatedFinals) {
+            // When the trigger decision names its exact source final, constrain the prefix-strip
+            // fallback to that final so a same-batch sibling final can never supply raw/spans.
+            val fallbackFinals = if (sourceFinalIndex != null) {
+                val offset = transcript.finalizedCount - sourceFinalIndex
+                if (offset in 0L until transcript.finalized.size.toLong()) {
+                    val index = transcript.finalized.size - 1 - offset.toInt()
+                    val raw = transcript.rawFinalizedAt(index).trim().ifBlank { transcript.finalized[index].trim() }
+                    listOf(raw to AsrContextCorrector.correct(raw, hints, recent, entries))
+                } else {
+                    emptyList()
+                }
+            } else {
+                evaluatedFinals
+            }
+            for ((raw, result) in fallbackFinals) {
                 val parsed = SpokenTriggerParser.parse(result.correctedText, triggerWords)
                 if (!parsed.triggered || parsed.falseTriggerReason.isNotBlank()) continue
                 if (parsed.matchedTrigger.isBlank() || !SpokenTriggerParser.isMeaningfulRemainder(parsed.remainder)) continue

@@ -429,6 +429,7 @@ class AsrContextCorrectorTest {
             "Alibaba Cloud OSS 2.0 setup",
             "OSS 2.0 storage bucket configuration",
             "How to use OSS 2.0 SDK?",
+            "How to use OSS2.0 SDK?",
             "OSS\n2.0 怎么结合？",
             "Oth\r2.0 吗？",
             "OS\n2.0 有什么变化",

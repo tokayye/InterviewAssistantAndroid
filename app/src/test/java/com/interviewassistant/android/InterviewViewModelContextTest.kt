@@ -1047,6 +1047,49 @@ class InterviewViewModelContextTest {
     }
 
     @Test
+    fun sameBatchDoubleFinalTriggerRecoversRawFromSourceFinalIndex() {
+        val prefs = prefsWithResumeAndRemote().apply {
+            values["remote_question_enabled"] = false
+        }
+        val calls = mutableListOf<CapturedCall>()
+        val requester: LiveAnswerRequester = { _, prompt, question, onToken, onDone ->
+            calls += CapturedCall(question, prompt, onToken, onDone)
+            null
+        }
+        val harness = Harness(tempFolder, prefs, emptyList(), null, requester)
+        try {
+            TranscriptStore.clear()
+            val generation = TranscriptStore.begin()
+            harness.viewModel.setAutoAssist(true)
+            TranscriptStore.appendFinalized(
+                id = generation,
+                confirmed = listOf("好，Oth2.0怎么用？", "好，Oth 2.0怎么用？"),
+                speaker = SpeakerIdentity.SELF,
+                source = TranscriptEntrySource.DOUBAO_ASR,
+                partial = "",
+                stage = AssistPipelineStage.WAITING_FOR_SPEECH,
+            )
+            assertEquals("same-batch trigger should dispatch one answer", 1, calls.size)
+            assertEquals("OAuth 2.0怎么用？", calls[0].question)
+            val state = harness.viewModel.state.value
+            assertEquals("好，Oth2.0怎么用？", state.activeQuestionRaw)
+            assertTrue(
+                state.activeQuestionCorrections.any {
+                    it.original == "Oth2.0" &&
+                        it.replacement == "OAuth 2.0" &&
+                        it.reason == AsrCorrectionReason.CONTEXT_DISAMBIGUATION
+                },
+            )
+            assertFalse(
+                "second same-batch final must not supply raw/spans",
+                state.activeQuestionCorrections.any { it.original == "Oth 2.0" },
+            )
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
     fun manualShortQuestionDoesNotInheritOlderTurnRawOrSpans() {
         val prefs = prefsWithResumeAndRemote().apply {
             values["remote_question_enabled"] = false

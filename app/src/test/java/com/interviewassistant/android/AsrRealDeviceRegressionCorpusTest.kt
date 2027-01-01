@@ -152,6 +152,7 @@ class AsrRealDeviceRegressionCorpusTest {
             "阿里云 OSS 怎么做分片上传？",
             "阿里云 OSS 2.0 对象存储 bucket 分片上传怎么配置？",
             "How do you use OSS 2.0 for object storage?",
+            "How to use OSS2.0 SDK?",
             "鸿蒙 OS 2.0 有什么新特性？",
             "这个 OS 2.0 的内核调度怎么做的？",
             "OS 2.0 操作系统有什么新特性？",

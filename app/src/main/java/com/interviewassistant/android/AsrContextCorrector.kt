@@ -190,7 +190,7 @@ internal object AsrContextCorrector {
         "(?i)(?<![A-Za-z0-9_])(" +
             "阿里云|对象存储|云存储|存储桶|buckets?|分片|上传|下载|七牛|cos|s3|minio|cdn|" +
             "object[ \\t]+storage|cloud[ \\t]+storage|blob[ \\t]+storage|multipart[ \\t]+upload|" +
-            "aliyun|alibaba[ \\t]+cloud|storage[ \\t]+bucket|oss(?:[ \\t]+(?:2\\.0|二点零))?[ \\t]+sdk" +
+            "aliyun|alibaba[ \\t]+cloud|storage[ \\t]+bucket|oss[ \\t]*(?:2\\.0|二点零)?[ \\t]+sdk" +
             ")(?![A-Za-z0-9_])",
     )
 
