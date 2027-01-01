@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
@@ -20,10 +21,13 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -46,6 +50,8 @@ import android.widget.Toast
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -57,6 +63,45 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+/**
+ * AI-156: pure filter-key mapping shared by the History tab and its offline state tests.
+ */
+internal fun historyKindFilterFor(key: String): InterviewSessionKind? = when (key) {
+    "live" -> InterviewSessionKind.LIVE
+    "mock" -> InterviewSessionKind.MOCK
+    else -> null
+}
+
+internal fun historySearchMatches(
+    sessions: List<InterviewHistorySession>,
+    query: String,
+    kindFilterKey: String,
+): List<HistorySearchMatch> = InterviewHistorySearch.search(
+    sessions = sessions,
+    query = query,
+    kindFilter = historyKindFilterFor(kindFilterKey),
+)
+
+/** Bounded visible-window model for LazyColumn; used by 0/100/500-session benchmark tests. */
+internal data class HistoryLazyWindow(
+    val startIndex: Int,
+    val endIndexExclusive: Int,
+    val renderedCount: Int,
+    val totalCount: Int,
+)
+
+internal fun historyLazyWindow(
+    totalCount: Int,
+    firstVisibleItemIndex: Int,
+    visibleItemCount: Int,
+): HistoryLazyWindow {
+    if (totalCount <= 0) return HistoryLazyWindow(0, 0, 0, 0)
+    val first = firstVisibleItemIndex.coerceIn(0, totalCount - 1)
+    val count = visibleItemCount.coerceAtLeast(1)
+    val end = (first + count).coerceAtMost(totalCount)
+    return HistoryLazyWindow(first, end, end - first, totalCount)
+}
 
 /**
  * Tab 3 ("History") main content inside Scheme B InterviewScreen.
@@ -83,14 +128,10 @@ internal fun HistoryTabContent(
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = searchExpanded) { searchExpanded = false }
 
-    val kindFilter = when (kindFilterKey) {
-        "live" -> InterviewSessionKind.LIVE
-        "mock" -> InterviewSessionKind.MOCK
-        else -> null
+    val matches = remember(historyState.sessions, query, kindFilterKey) {
+        historySearchMatches(historyState.sessions, query, kindFilterKey)
     }
-    val matches = remember(historyState.sessions, query, kindFilter) {
-        InterviewHistorySearch.search(historyState.sessions, query, kindFilter)
-    }
+    val listState = rememberLazyListState()
 
     if (editingActiveMeta) {
         val active = historyState.activeLiveSession
@@ -126,31 +167,41 @@ internal fun HistoryTabContent(
         )
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
+    val recentCutoffMs = remember(matches) { System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000 }
+    val recentMatches = remember(matches, recentCutoffMs) {
+        matches.filter { it.session.startedAtEpochMs >= recentCutoffMs }
+    }
+    val olderMatches = remember(matches, recentCutoffMs) {
+        matches.filter { it.session.startedAtEpochMs < recentCutoffMs }
+    }
+    val searchTitleDesc = stringResource(R.string.history_search_section_title)
+    val searchSummaryDesc = stringResource(R.string.history_search_section_summary)
+    LazyColumn(
+        modifier = modifier.fillMaxWidth(),
+        state = listState,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // 1. Slim search input
-        val searchTitleDesc = stringResource(R.string.history_search_section_title)
-        val searchSummaryDesc = stringResource(R.string.history_search_section_summary)
+        item(key = "history-search") {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(38.dp)
+                .heightIn(min = 52.dp)
                 .semantics {
                     contentDescription = searchTitleDesc
                     stateDescription = searchSummaryDesc
                 },
-            shape = RoundedCornerShape(12.dp),
-            color = palette.surfaceCard,
-            border = BorderStroke(1.dp, palette.borderHairline),
+            shape = RoundedCornerShape(16.dp),
+            color = JomiLiquidTokens.LightGlass,
+            border = BorderStroke(1.dp, JomiLiquidTokens.LightRim),
+            shadowElevation = 0.dp,
+            tonalElevation = 0.dp,
         ) {
             Row(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 12.dp),
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -159,7 +210,7 @@ internal fun HistoryTabContent(
                     onValueChange = { query = it },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         color = palette.inkPrimary,
                     ),
                     cursorBrush = SolidColor(palette.accentIris),
@@ -172,7 +223,7 @@ internal fun HistoryTabContent(
                             if (query.isEmpty()) {
                                 Text(
                                     text = stringResource(R.string.history_search_placeholder),
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
                                     color = palette.inkMuted,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -188,37 +239,45 @@ internal fun HistoryTabContent(
                         style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
                         color = palette.accentIris,
                         modifier = Modifier
+                            .heightIn(min = 48.dp)
                             .clickable { query = "" }
-                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                            .padding(horizontal = 4.dp),
                     )
                 }
             }
         }
+        }
 
         // 2. Filter chips: All (N) / Live / Mock
-        FlowRow(
+        item(key = "history-filters") {
+        Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             HistoryFilterPill(
                 label = stringResource(R.string.history_filter_all_count, historyState.sessions.size),
                 selected = kindFilterKey == "all",
                 onClick = { kindFilterKey = "all" },
+                modifier = Modifier.weight(1f),
             )
             HistoryFilterPill(
                 label = stringResource(R.string.history_filter_live),
                 selected = kindFilterKey == "live",
                 onClick = { kindFilterKey = "live" },
+                modifier = Modifier.weight(1f),
             )
             HistoryFilterPill(
                 label = stringResource(R.string.history_filter_mock),
                 selected = kindFilterKey == "mock",
                 onClick = { kindFilterKey = "mock" },
+                modifier = Modifier.weight(1f),
             )
+        }
         }
 
         // Compact entry points for active-session metadata and new live session
+        item(key = "history-actions") {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,
@@ -236,21 +295,25 @@ internal fun HistoryTabContent(
                 onClick = onStartNewLiveSession,
             )
         }
+        }
 
         // 3. Lightweight warnings only when needed
         if (!historyState.recordingEnabled) {
-            Surface(
+            item(key = "history-recording-off") {
+            JomiGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = palette.semanticWarningBg,
-                border = BorderStroke(1.dp, palette.semanticWarningBorder),
+                containerColor = palette.semanticWarningBg,
+                borderColor = palette.semanticWarningBorder,
+                shadowElevation = 0.dp,
+                contentPadding = PaddingValues(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
                     text = stringResource(R.string.history_recording_off_banner),
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.semanticWarning,
-                    modifier = Modifier.padding(10.dp),
                 )
+            }
             }
         }
         val needsRecoveryBar = historyState.historyLoadFailed ||
@@ -258,16 +321,15 @@ internal fun HistoryTabContent(
             historyState.hasPendingCleanup ||
             !historyState.lastError.isNullOrBlank()
         if (needsRecoveryBar) {
-            Surface(
+            item(key = "history-recovery") {
+            JomiGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = palette.semanticDangerBg,
-                border = BorderStroke(1.dp, palette.semanticDangerBorder),
+                containerColor = palette.semanticDangerBg,
+                borderColor = palette.semanticDangerBorder,
+                shadowElevation = 0.dp,
+                contentPadding = PaddingValues(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Column(
-                    modifier = Modifier.padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
                     if (!historyState.lastError.isNullOrBlank()) {
                         Text(
                             text = runtimeMessage(historyState.lastError!!),
@@ -293,56 +355,127 @@ internal fun HistoryTabContent(
                             onClick = { historyController.retryPendingCleanup() },
                         )
                     }
-                }
+            }
             }
         }
 
-        // 4. Clean session card stream
+        // 4. Clean session card stream (lazy with stable keys so 500 sessions stay bounded)
         if (matches.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 32.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(
-                        if (query.isNotBlank()) R.string.history_search_empty else R.string.history_empty_list,
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = palette.inkSecondary,
-                )
+            item(key = "history-empty") {
+                JomiGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(20.dp),
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (query.isNotBlank()) R.string.history_search_empty else R.string.history_empty_list,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.inkSecondary,
+                    )
+                }
             }
         } else {
-            matches.forEach { match ->
-                HistorySessionListCard(
-                    match = match,
-                    isActiveLive = match.session.id == historyState.activeLiveSessionId,
-                    onClick = { onOpenSession(match.session.id) },
-                )
+            if (recentMatches.isNotEmpty()) {
+                item(key = "history-group-recent") {
+                    HistoryGroupHeader(R.string.history_recent_group)
+                }
+                items(
+                    items = recentMatches,
+                    key = { match -> "history-session:${match.session.id}" },
+                ) { match ->
+                    HistorySessionListCard(
+                        match = match,
+                        isActiveLive = match.session.id == historyState.activeLiveSessionId,
+                        onClick = { onOpenSession(match.session.id) },
+                    )
+                }
+            }
+            if (olderMatches.isNotEmpty()) {
+                item(key = "history-group-older") {
+                    HistoryGroupHeader(R.string.history_older_group)
+                }
+                items(
+                    items = olderMatches,
+                    key = { match -> "history-session:${match.session.id}" },
+                ) { match ->
+                    HistorySessionListCard(
+                        match = match,
+                        isActiveLive = match.session.id == historyState.activeLiveSessionId,
+                        onClick = { onOpenSession(match.session.id) },
+                    )
+                }
             }
         }
 
         val combinedNotice = historyState.lastError ?: historyState.lastNotice ?: noticeText.takeIf(String::isNotBlank)
         if (!combinedNotice.isNullOrBlank() && !needsRecoveryBar) {
-            Surface(
-                color = if (historyState.lastError != null) palette.semanticDangerBg else palette.accentIrisSoft,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(
-                    1.dp,
-                    if (historyState.lastError != null) palette.semanticDangerBorder else palette.accentIrisBorder,
-                ),
+            item(key = "history-notice") {
+            JomiGlassCard(
+                containerColor = if (historyState.lastError != null) palette.semanticDangerBg else palette.accentIrisSoft,
+                borderColor = if (historyState.lastError != null) palette.semanticDangerBorder else palette.accentIrisBorder,
+                shadowElevation = 0.dp,
+                contentPadding = PaddingValues(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
                     text = runtimeMessage(combinedNotice),
-                    modifier = Modifier.padding(10.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (historyState.lastError != null) palette.semanticDangerInk else palette.inkPrimary,
                 )
             }
+            }
         }
-        Spacer(modifier = Modifier.height(12.dp))
+        item(key = "history-manage-link") {
+            HistoryCompactLink(
+                label = stringResource(R.string.history_manage_retention),
+                onClick = onOpenSettings,
+            )
+        }
+        item(key = "history-bottom-spacer") {
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun HistoryGroupHeader(titleRes: Int) {
+    Text(
+        text = stringResource(titleRes),
+        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+        fontWeight = FontWeight.Bold,
+        color = schemeBColors().inkMuted,
+        modifier = Modifier.padding(start = 2.dp, top = 4.dp),
+    )
+}
+
+@Composable
+private fun HistoryMetricColumn(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    val palette = schemeBColors()
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
+            fontWeight = FontWeight.Bold,
+            color = palette.inkPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+            color = palette.inkSecondary,
+            maxLines = 1,
+        )
     }
 }
 
@@ -351,24 +484,52 @@ private fun HistoryFilterPill(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val palette = schemeBColors()
+    val shape = RoundedCornerShape(14.dp)
+    val lightIceGlass = !selected && !palette.isDark
+    val iceGlassBrush = Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = 0.94f),
+            Color(0xFFF1F7FF).copy(alpha = 0.82f),
+        ),
+    )
     Surface(
-        modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(999.dp),
-        color = if (selected) palette.inkPrimary else palette.surfaceCard,
-        border = BorderStroke(1.dp, if (selected) palette.inkPrimary else palette.borderHairline),
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .clickable(role = androidx.compose.ui.semantics.Role.Tab, onClick = onClick),
+        shape = shape,
+        color = when {
+            selected -> palette.accentIrisSoft
+            palette.isDark -> JomiLiquidTokens.DarkGlass
+            else -> Color.Transparent
+        },
+        border = BorderStroke(
+            1.dp,
+            if (selected) palette.accentIris else if (palette.isDark) JomiLiquidTokens.DarkRim else JomiLiquidTokens.LightRim,
+        ),
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-            fontWeight = FontWeight.Bold,
-            color = if (selected) palette.onCta else palette.inkSecondary,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-            maxLines = 1,
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .then(if (lightIceGlass) Modifier.background(iceGlassBrush, shape) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
+                fontWeight = FontWeight.Bold,
+                color = if (selected) palette.accentIris else palette.inkSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
+        }
     }
 }
 
@@ -381,19 +542,27 @@ private fun HistoryCompactAction(
     val palette = schemeBColors()
     Surface(
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .clickable(enabled = enabled, onClick = onClick),
-        shape = RoundedCornerShape(999.dp),
-        color = palette.surfaceCard.copy(alpha = if (enabled) 1f else 0.5f),
-        border = BorderStroke(1.dp, palette.borderHairline),
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        color = if (enabled) Color.White.copy(alpha = 0.80f) else palette.surfaceSubtle,
+        border = BorderStroke(1.dp, if (enabled) JomiLiquidTokens.LightRim else palette.borderHairline),
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-            fontWeight = FontWeight.SemiBold,
-            color = if (enabled) palette.inkSecondary else palette.inkMuted,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-        )
+        Box(
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                fontWeight = FontWeight.SemiBold,
+                color = if (enabled) palette.inkPrimary else palette.inkMuted,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -409,8 +578,9 @@ private fun HistoryCompactLink(
         fontWeight = FontWeight.Bold,
         color = palette.accentIris,
         modifier = Modifier
-            .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
+            .heightIn(min = 48.dp)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .padding(vertical = 12.dp),
     )
 }
 
@@ -430,110 +600,99 @@ private fun HistorySessionListCard(
     val dateText = remember(session.startedAtEpochMs) {
         InterviewHistoryExporter.formatTimestamp(session.startedAtEpochMs, "yyyy-MM-dd HH:mm")
     }
-    val preview = session.turns.firstOrNull()?.let { turn ->
-        turn.question.ifBlank { turn.aiSuggestedAnswer.ifBlank { turn.candidateActualAnswer } }
-    }.orEmpty()
     val isMock = session.kind == InterviewSessionKind.MOCK
     val tagBg = if (isMock) palette.semanticSuccessBg else palette.accentIrisSoft
     val tagColor = if (isMock) palette.semanticSuccess else palette.accentIris
 
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(15.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(15.dp),
-        color = palette.surfaceCard,
-        border = BorderStroke(1.dp, palette.borderHairline),
+    JomiGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(JomiLiquidTokens.LightTint),
+                contentAlignment = Alignment.Center,
             ) {
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = tagBg,
+                JomiHistoryIcon(tint = palette.accentIris, size = 19.dp)
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = stringResource(if (isMock) R.string.history_kind_mock else R.string.history_kind_live),
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp),
                         fontWeight = FontWeight.Bold,
-                        color = tagColor,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        color = palette.inkPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
+                    if (isActiveLive) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .background(palette.accentIris, RoundedCornerShape(999.dp)),
+                        )
+                    }
                 }
                 Text(
                     text = "$dateText · ${stringResource(R.string.history_card_q_count, session.turns.size)}",
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                    color = palette.inkMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp),
-                    fontWeight = FontWeight.Bold,
-                    color = palette.inkPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (isActiveLive) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .background(palette.accentIris, RoundedCornerShape(999.dp)),
-                    )
-                }
-            }
-            if (preview.isNotBlank()) {
-                Text(
-                    text = preview,
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                     color = palette.inkSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-            }
-            if (match.matchCount > 0) {
-                val fieldLabels = match.matchedFields.map { field ->
-                    when (field) {
-                        HistorySearchField.METADATA -> stringResource(R.string.history_field_metadata)
-                        HistorySearchField.QUESTION -> stringResource(R.string.history_field_question)
-                        HistorySearchField.AI_SUGGESTION -> stringResource(R.string.history_field_ai_suggestion)
-                        HistorySearchField.CANDIDATE_ANSWER -> stringResource(R.string.history_field_candidate_answer)
-                        HistorySearchField.TRANSCRIPT -> stringResource(R.string.history_field_transcript)
-                        HistorySearchField.AI_REVIEW -> stringResource(R.string.history_field_ai_review)
-                    }
-                }.joinToString(" · ")
-                Text(
-                    text = "${stringResource(R.string.history_match_hits, match.matchCount)} · $fieldLabels",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                    color = palette.accentIris,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (match.snippet.isNotBlank()) {
+                if (match.matchCount > 0) {
+                    val fieldLabels = match.matchedFields.map { field ->
+                        when (field) {
+                            HistorySearchField.METADATA -> stringResource(R.string.history_field_metadata)
+                            HistorySearchField.QUESTION -> stringResource(R.string.history_field_question)
+                            HistorySearchField.AI_SUGGESTION -> stringResource(R.string.history_field_ai_suggestion)
+                            HistorySearchField.CANDIDATE_ANSWER -> stringResource(R.string.history_field_candidate_answer)
+                            HistorySearchField.TRANSCRIPT -> stringResource(R.string.history_field_transcript)
+                            HistorySearchField.AI_REVIEW -> stringResource(R.string.history_field_ai_review)
+                        }
+                    }.joinToString(" · ")
                     Text(
-                        text = match.snippet,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                        color = palette.inkMuted,
-                        maxLines = 1,
+                        text = "${stringResource(R.string.history_match_hits, match.matchCount)} · $fieldLabels",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                        color = palette.accentIris,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (match.snippet.isNotBlank()) {
+                        Text(
+                            text = match.snippet,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                            color = palette.inkMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
+            JomiTag(
+                text = stringResource(if (isMock) R.string.history_kind_mock else R.string.history_kind_live),
+                containerColor = tagBg,
+                contentColor = tagColor,
+            )
+            SchemeBChevronRightIcon(tint = palette.inkMuted, size = 18.dp)
         }
     }
 }
@@ -564,11 +723,11 @@ internal fun HistorySessionDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(historyState.lastError.orEmpty(), color = schemeBColors().semanticDangerInk)
-                SchemeBSecondaryButton(
+                JomiSecondaryButton(
                     text = stringResource(R.string.history_delete_confirm),
                     onClick = { historyController.deleteSession(sessionId) },
                 )
-                SchemeBSecondaryButton(text = stringResource(R.string.action_cancel), onClick = onBack)
+                JomiSecondaryButton(text = stringResource(R.string.action_cancel), onClick = onBack)
             }
         } else {
             onBack()
@@ -642,7 +801,7 @@ internal fun HistorySessionDetailScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.inkSecondary,
                     )
-                    SchemeBSecondaryButton(
+                    JomiSecondaryButton(
                         text = stringResource(R.string.history_export_markdown),
                         irisTint = true,
                         onClick = {
@@ -651,7 +810,7 @@ internal fun HistorySessionDetailScreen(
                         },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    SchemeBSecondaryButton(
+                    JomiSecondaryButton(
                         text = stringResource(R.string.history_export_pdf),
                         irisTint = true,
                         onClick = {
@@ -660,7 +819,7 @@ internal fun HistorySessionDetailScreen(
                         },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    SchemeBSecondaryButton(
+                    JomiSecondaryButton(
                         text = stringResource(R.string.history_export_json),
                         onClick = {
                             showExportDialog = false
@@ -712,7 +871,7 @@ internal fun HistorySessionDetailScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.bgCanvas)
+            .jomiLiquidBackground()
             .safeDrawingPadding()
             .imePadding()
             .padding(horizontal = 16.dp),
@@ -729,23 +888,41 @@ internal fun HistorySessionDetailScreen(
             trailing = {
                 Surface(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable { showExportDialog = true },
-                    shape = RoundedCornerShape(999.dp),
-                    color = palette.surfaceCard,
-                    border = BorderStroke(1.dp, palette.borderHairline),
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { showExportDialog = true },
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color.White.copy(alpha = 0.80f),
+                    border = BorderStroke(1.dp, JomiLiquidTokens.LightRim),
                 ) {
-                    Text(
-                        text = stringResource(R.string.history_action_export),
-                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                        fontWeight = FontWeight.Bold,
-                        color = palette.inkPrimary,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.history_action_export),
+                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                            fontWeight = FontWeight.Bold,
+                            color = palette.accentIris,
+                        )
+                    }
                 }
             },
         )
 
+        val favoritesCount = if (studyBookController != null) {
+            val studyState by studyBookController.state.collectAsState()
+            studyState.questions.count { question ->
+                question.sources.any { source ->
+                    source.type == StudySourceType.HISTORY &&
+                        source.sourceId.startsWith("${session.id}:")
+                }
+            }
+        } else {
+            0
+        }
         val detailDateLine = buildString {
             append(InterviewHistoryExporter.formatTimestamp(session.startedAtEpochMs, "MM-dd HH:mm"))
             append(" · ")
@@ -755,15 +932,6 @@ internal fun HistorySessionDetailScreen(
             append(" · ")
             append(stringResource(R.string.history_detail_meta_hint))
         }
-        Text(
-            text = detailDateLine,
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-            color = palette.inkMuted,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { showEditMeta = true }
-                .padding(bottom = 2.dp),
-        )
         val endedLine = session.endedAtEpochMs?.let { endedAt ->
             val parts = mutableListOf(
                 stringResource(
@@ -779,17 +947,63 @@ internal fun HistorySessionDetailScreen(
             }
             parts.joinToString(" · ")
         }
-        if (!endedLine.isNullOrBlank()) {
-            Text(
-                text = endedLine,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                color = palette.inkMuted,
-                modifier = Modifier.padding(bottom = 6.dp),
-            )
-        } else {
-            Spacer(modifier = Modifier.height(4.dp))
+        JomiTag(
+            text = InterviewHistoryExporter.formatTimestamp(session.startedAtEpochMs, "MM-dd HH:mm") +
+                " · " + stringResource(if (session.kind == InterviewSessionKind.MOCK) R.string.history_kind_mock else R.string.history_kind_live),
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineMedium.copy(fontSize = 24.sp, lineHeight = 30.sp),
+            fontWeight = FontWeight.Bold,
+            color = palette.inkPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = detailDateLine,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+            color = palette.inkSecondary,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clickable(role = androidx.compose.ui.semantics.Role.Button) { showEditMeta = true }
+                .padding(vertical = 12.dp),
+        )
+        JomiGlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                HistoryMetricColumn(
+                    value = session.durationMs?.let { InterviewHistoryExporter.formatDuration(it) } ?: "--",
+                    label = stringResource(R.string.history_metric_duration),
+                    modifier = Modifier.weight(1f),
+                )
+                HistoryMetricColumn(
+                    value = session.turns.size.toString(),
+                    label = stringResource(R.string.history_metric_questions),
+                    modifier = Modifier.weight(1f),
+                )
+                HistoryMetricColumn(
+                    value = favoritesCount.toString(),
+                    label = stringResource(R.string.history_metric_favorites),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (!endedLine.isNullOrBlank()) {
+                Text(
+                    text = endedLine,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                    color = palette.inkMuted,
+                )
+            }
         }
-        HorizontalDivider(color = palette.borderHairline)
+        HorizontalDivider(color = JomiLiquidTokens.LightLine)
 
         SchemeBSegmentedControl(
             options = listOf(
@@ -852,7 +1066,7 @@ private fun QuestionByQuestionSection(
 ) {
     val palette = schemeBColors()
     if (session.turns.isEmpty()) {
-        SchemeBCard {
+        JomiGlassCard {
             Text(
                 text = stringResource(R.string.history_q_empty),
                 style = MaterialTheme.typography.bodyMedium,
@@ -881,7 +1095,7 @@ private fun QuestionByQuestionSection(
         if (session.turns.size > 1) {
             SchemeBResponsiveTwoButtons(
                 first = { mod ->
-                    SchemeBSecondaryButton(
+                    JomiSecondaryButton(
                         text = stringResource(R.string.history_q_prev),
                         enabled = currentIndex > 0,
                         onClick = { onSelectIndex(currentIndex - 1) },
@@ -889,7 +1103,7 @@ private fun QuestionByQuestionSection(
                     )
                 },
                 second = { mod ->
-                    SchemeBSecondaryButton(
+                    JomiSecondaryButton(
                         text = stringResource(R.string.history_q_next),
                         enabled = currentIndex < session.turns.lastIndex,
                         onClick = { onSelectIndex(currentIndex + 1) },
@@ -924,14 +1138,16 @@ private fun QuestionByQuestionSection(
         HorizontalDivider(color = palette.borderHairline)
 
         // 1. AI Suggested Answer (strictly badged as AI suggestion, NOT candidate's actual answer)
-        Surface(
+        JomiGlassCard(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            color = palette.surfaceSubtle,
-            border = BorderStroke(1.dp, palette.borderHairline),
+            containerColor = palette.surfaceSubtle,
+            borderColor = palette.borderHairline,
+            shadowElevation = 0.dp,
+            contentPadding = PaddingValues(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Column(
-                modifier = Modifier.padding(12.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 FlowRow(
@@ -1008,17 +1224,16 @@ private fun QuestionByQuestionSection(
         }
 
         // 2. Candidate Actual Answer (strictly separated with evidence badge + manual supplement action)
-        Surface(
+        JomiGlassCard(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            color = if (turn.hasCandidateAnswerEvidence) palette.semanticSuccessBg else palette.semanticWarningBg,
-            border = BorderStroke(
-                1.dp,
-                if (turn.hasCandidateAnswerEvidence) palette.semanticSuccessBorder else palette.semanticWarningBorder,
-            ),
+            containerColor = if (turn.hasCandidateAnswerEvidence) palette.semanticSuccessBg else palette.semanticWarningBg,
+            borderColor = if (turn.hasCandidateAnswerEvidence) palette.semanticSuccessBorder else palette.semanticWarningBorder,
+            shadowElevation = 0.dp,
+            contentPadding = PaddingValues(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Column(
-                modifier = Modifier.padding(12.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 FlowRow(
@@ -1065,7 +1280,7 @@ private fun QuestionByQuestionSection(
                         color = palette.semanticWarning,
                     )
                 }
-                SchemeBSecondaryButton(
+                JomiSecondaryButton(
                     text = stringResource(
                         if (turn.hasCandidateAnswerEvidence) R.string.history_action_edit_candidate_answer
                         else R.string.history_action_add_candidate_answer,
@@ -1093,7 +1308,7 @@ private fun QuestionByQuestionSection(
                     modifier = Modifier.weight(1f),
                 )
             }
-            SchemeBSecondaryButton(
+            JomiSecondaryButton(
                 text = stringResource(R.string.history_copy_answer),
                 enabled = copyText.isNotBlank(),
                 onClick = {
@@ -1118,14 +1333,16 @@ private fun QuestionByQuestionSection(
 
         // 3. Per-question AI review feedback (if generated)
         if (qReview != null) {
-            Surface(
+            JomiGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = palette.accentIrisSoft,
-                border = BorderStroke(1.dp, palette.accentIrisBorder),
+                containerColor = palette.accentIrisSoft,
+                borderColor = palette.accentIrisBorder,
+                shadowElevation = 0.dp,
+                contentPadding = PaddingValues(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     FlowRow(
@@ -1197,7 +1414,7 @@ private fun WholeSessionReviewSection(
     val provider = selectedTextProvider(credentials)
     val missingCount = session.turns.size - session.recordedCandidateAnswerCount
 
-    SchemeBCard(
+    JomiSectionCard(
         title = stringResource(R.string.history_review_card_title),
         subtitle = stringResource(R.string.history_review_card_subtitle),
     ) {
@@ -1212,17 +1429,18 @@ private fun WholeSessionReviewSection(
         )
 
         if (session.turns.isNotEmpty() && missingCount > 0) {
-            Surface(
+            JomiGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = palette.semanticWarningBg,
-                border = BorderStroke(1.dp, palette.semanticWarningBorder),
+                containerColor = palette.semanticWarningBg,
+                borderColor = palette.semanticWarningBorder,
+                shadowElevation = 0.dp,
+                contentPadding = PaddingValues(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
                     text = stringResource(R.string.history_review_no_evidence_warning, missingCount, session.turns.size),
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.semanticWarning,
-                    modifier = Modifier.padding(10.dp),
                 )
             }
         }
@@ -1240,7 +1458,7 @@ private fun WholeSessionReviewSection(
                 modifier = Modifier.fillMaxWidth(),
             )
         } else {
-            SchemeBPrimaryButton(
+            JomiPrimaryButton(
                 text = stringResource(
                     if (session.aiReview == null) R.string.history_review_action_generate
                     else R.string.history_review_action_regenerate,
@@ -1261,7 +1479,7 @@ private fun WholeSessionReviewSection(
 
     val review = session.aiReview
     if (review == null) {
-        SchemeBCard {
+        JomiGlassCard {
             Text(
                 text = stringResource(R.string.history_review_empty),
                 style = MaterialTheme.typography.bodyMedium,
@@ -1269,14 +1487,16 @@ private fun WholeSessionReviewSection(
             )
         }
     } else {
-        SchemeBCard(title = stringResource(R.string.history_review_summary_heading)) {
-            Surface(
+        JomiSectionCard(title = stringResource(R.string.history_review_summary_heading)) {
+            JomiGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = palette.accentIrisSoft,
-                border = BorderStroke(1.dp, palette.accentIrisBorder),
+                containerColor = palette.accentIrisSoft,
+                borderColor = palette.accentIrisBorder,
+                shadowElevation = 0.dp,
+                contentPadding = PaddingValues(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         text = stringResource(R.string.history_review_evidence_heading),
                         style = MaterialTheme.typography.labelMedium,
@@ -1338,7 +1558,7 @@ private fun TranscriptTimelineSection(
     onOpenSettings: () -> Unit,
 ) {
     val palette = schemeBColors()
-    SchemeBCard(title = stringResource(R.string.history_timeline_card_title)) {
+    JomiSectionCard(title = stringResource(R.string.history_timeline_card_title)) {
         if (session.transcriptTimeline.isEmpty()) {
             Text(
                 text = stringResource(
@@ -1348,7 +1568,7 @@ private fun TranscriptTimelineSection(
                 style = MaterialTheme.typography.bodyMedium,
                 color = palette.inkSecondary,
             )
-            SchemeBSecondaryButton(
+            JomiSecondaryButton(
                 text = stringResource(R.string.history_timeline_open_settings),
                 irisTint = true,
                 onClick = onOpenSettings,
@@ -1411,6 +1631,7 @@ private fun TranscriptTimelineSection(
 /**
  * Full-screen History Privacy, Retention & Cross-Device Backup Settings screen (HIS-03, HIS-09, HIS-10).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HistorySettingsScreen(
     historyController: InterviewHistoryController,
@@ -1527,14 +1748,14 @@ internal fun HistorySettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.bgCanvas)
+            .jomiLiquidBackground()
             .safeDrawingPadding()
             .imePadding()
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         SchemeBSubPageTopBar(
-            title = stringResource(R.string.history_settings_title),
+            title = stringResource(R.string.jomi_settings_privacy),
             backLabel = stringResource(R.string.history_detail_back),
             onBack = onBack,
         )
@@ -1548,14 +1769,16 @@ internal fun HistorySettingsScreen(
         ) {
             // Explicit error banner + recovery/cleanup retry controls (P1-1, P1-2, P1-4, P2-3)
             if (!state.lastError.isNullOrBlank() || state.restoreRecoveryPending || state.historyLoadFailed || state.hasPendingCleanup) {
-                Surface(
+                JomiGlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    color = palette.semanticDangerBg,
-                    border = BorderStroke(1.dp, palette.semanticDangerBorder),
+                    containerColor = palette.semanticDangerBg,
+                    borderColor = palette.semanticDangerBorder,
+                    shadowElevation = 0.dp,
+                    contentPadding = PaddingValues(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         if (!state.lastError.isNullOrBlank()) {
@@ -1566,7 +1789,7 @@ internal fun HistorySettingsScreen(
                             )
                         }
                         if (state.historyLoadFailed) {
-                            SchemeBSecondaryButton(
+                            JomiSecondaryButton(
                                 text = stringResource(R.string.history_action_retry_load_history),
                                 irisTint = true,
                                 onClick = { historyController.retryLoadHistory() },
@@ -1574,7 +1797,7 @@ internal fun HistorySettingsScreen(
                             )
                         }
                         if (state.restoreRecoveryPending) {
-                            SchemeBSecondaryButton(
+                            JomiSecondaryButton(
                                 text = stringResource(R.string.history_action_retry_restore_recovery),
                                 irisTint = true,
                                 onClick = { historyController.retryInterruptedRestoreRecovery() },
@@ -1582,7 +1805,7 @@ internal fun HistorySettingsScreen(
                             )
                         }
                         if (state.hasPendingCleanup && !state.restoreRecoveryPending) {
-                            SchemeBSecondaryButton(
+                            JomiSecondaryButton(
                                 text = stringResource(R.string.history_action_retry_pending_cleanup),
                                 irisTint = true,
                                 onClick = { historyController.retryPendingCleanup() },
@@ -1674,7 +1897,7 @@ internal fun HistorySettingsScreen(
                     )
                 }
                 if (state.hasPendingPrivacySettingsSync) {
-                    SchemeBSecondaryButton(
+                    JomiSecondaryButton(
                         text = stringResource(R.string.history_action_retry_privacy_sync),
                         onClick = { historyController.retryPendingPrivacySettingsSync() },
                         modifier = Modifier.fillMaxWidth(),
@@ -1705,30 +1928,37 @@ internal fun HistorySettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.inkSecondary,
                 )
-                SchemeBSegmentedControl(
-                    options = listOf(
-                        HistoryRetentionPolicy.DAYS_7.wireValue to stringResource(R.string.history_retention_7d),
-                        HistoryRetentionPolicy.DAYS_30.wireValue to stringResource(R.string.history_retention_30d),
-                        HistoryRetentionPolicy.DAYS_90.wireValue to stringResource(R.string.history_retention_90d),
-                        HistoryRetentionPolicy.FOREVER.wireValue to stringResource(R.string.history_retention_forever),
-                    ),
-                    selected = state.retentionPolicy.wireValue,
-                    onSelect = { wire ->
-                        val policy = HistoryRetentionPolicy.fromWire(wire)
-                        val outcome = historyController.setRetentionPolicy(policy)
-                        if (!outcome.isCompleteSuccess) {
-                            retentionNoticeIsError = true
-                            retentionNotice = outcome.errorMessage ?: "保留期限应用失败，请重试"
-                        } else {
-                            retentionNoticeIsError = false
-                            retentionNotice = if (outcome.purgedCount > 0) {
-                                purgedMsgTemplate.replace("0", outcome.purgedCount.toString())
-                            } else {
-                                updatedMsg
-                            }
-                        }
-                    },
-                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(
+                        HistoryRetentionPolicy.DAYS_7 to stringResource(R.string.history_retention_7d),
+                        HistoryRetentionPolicy.DAYS_30 to stringResource(R.string.history_retention_30d),
+                        HistoryRetentionPolicy.DAYS_90 to stringResource(R.string.history_retention_90d),
+                        HistoryRetentionPolicy.FOREVER to stringResource(R.string.history_retention_forever),
+                    ).forEach { (policy, label) ->
+                        HistoryRetentionPill(
+                            label = label,
+                            selected = state.retentionPolicy == policy,
+                            onClick = {
+                                val outcome = historyController.setRetentionPolicy(policy)
+                                if (!outcome.isCompleteSuccess) {
+                                    retentionNoticeIsError = true
+                                    retentionNotice = outcome.errorMessage ?: "保留期限应用失败，请重试"
+                                } else {
+                                    retentionNoticeIsError = false
+                                    retentionNotice = if (outcome.purgedCount > 0) {
+                                        purgedMsgTemplate.replace("0", outcome.purgedCount.toString())
+                                    } else {
+                                        updatedMsg
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
                 if (retentionNotice.isNotBlank()) {
                     Text(
                         text = retentionNotice,
@@ -1745,22 +1975,23 @@ internal fun HistorySettingsScreen(
                 expanded = backupExpanded,
                 onToggle = { backupExpanded = !backupExpanded },
             ) {
-                Surface(
+                JomiGlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    color = palette.semanticWarningBg,
-                    border = BorderStroke(1.dp, palette.semanticWarningBorder),
+                    containerColor = palette.semanticWarningBg,
+                    borderColor = palette.semanticWarningBorder,
+                    shadowElevation = 0.dp,
+                    contentPadding = PaddingValues(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
                         text = stringResource(R.string.history_backup_privacy_warning),
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.semanticWarning,
-                        modifier = Modifier.padding(10.dp),
                     )
                 }
                 SchemeBResponsiveTwoButtons(
                     first = { mod ->
-                        SchemeBSecondaryButton(
+                        JomiSecondaryButton(
                             text = stringResource(R.string.history_backup_action_export),
                             enabled = !restoreInProgress && !state.restoreRecoveryPending && !state.historyLoadFailed,
                             irisTint = true,
@@ -1769,7 +2000,7 @@ internal fun HistorySettingsScreen(
                         )
                     },
                     second = { mod ->
-                        SchemeBSecondaryButton(
+                        JomiSecondaryButton(
                             text = stringResource(R.string.history_backup_action_import),
                             enabled = !restoreInProgress && !state.restoreRecoveryPending && !state.historyLoadFailed,
                             onClick = onRequestBackupImport,
@@ -1785,7 +2016,60 @@ internal fun HistorySettingsScreen(
                     )
                 }
             }
+            JomiPrimaryButton(
+                text = stringResource(R.string.action_done),
+                onClick = onBack,
+                modifier = Modifier.fillMaxWidth(),
+            )
             Spacer(modifier = Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun HistoryRetentionPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val palette = schemeBColors()
+    val shape = RoundedCornerShape(14.dp)
+    val lightIceGlass = !selected && !palette.isDark
+    val iceGlassBrush = Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = 0.94f),
+            Color(0xFFF1F7FF).copy(alpha = 0.82f),
+        ),
+    )
+    Surface(
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .clickable(role = androidx.compose.ui.semantics.Role.Tab, onClick = onClick),
+        shape = shape,
+        color = when {
+            selected -> palette.accentIrisSoft
+            palette.isDark -> JomiLiquidTokens.DarkGlass
+            else -> Color.Transparent
+        },
+        border = BorderStroke(1.dp, if (selected) palette.accentIris else if (palette.isDark) JomiLiquidTokens.DarkRim else JomiLiquidTokens.LightRim),
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
+    ) {
+        Box(
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .then(if (lightIceGlass) Modifier.background(iceGlassBrush, shape) else Modifier)
+                .padding(horizontal = 16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
+                fontWeight = FontWeight.Bold,
+                color = if (selected) palette.accentIris else palette.inkSecondary,
+                maxLines = 1,
+            )
         }
     }
 }

@@ -37,7 +37,7 @@ internal data class AsrCorrectionResult(
  * - Strictly gates homophones and ambiguous Chinese/English confusions by technical cues and context.
  */
 internal object AsrContextCorrector {
-    private val sentenceDelimiters = charArrayOf('。', '.', '!', '?', '！', '？', ';', '；', '\n')
+    private val sentenceDelimiters = charArrayOf('。', '.', '!', '?', '！', '？', ';', '；', '\n', '\r')
 
     private val sentenceTechnicalCue = Regex(
         "(?i)(?<![A-Za-z0-9_])(" +
@@ -48,7 +48,176 @@ internal object AsrContextCorrector {
             "内存安全|内存泄漏|所有权|垃圾回收|虚拟机|架构|框架|组件|后端|前端|移动端|客户端|服务端|排查|报错|性能|优化|延迟|吞吐|" +
             "向量|大模型|微调|推理|分词|召回|重排|检索|链路|引擎|管道|日志|监控|压测|容灾|高可用|扩容|降级|智能体|语音识别|转写|热词|词库|区别|差异|不同|对比|原理|底层|实现|问题|设计|方案|" +
             "database|partition|sharding|replica|table|schema|query|index|transaction|cache|concurrency|coroutine|goroutine|microservice|cluster|container|" +
-            "framework|compiler|memory|orm|dao|crud|api|sdk|jvm|k8s|sql|http|https|grpc|json|protobuf|backend|frontend|android|kotlin|java|redis|mysql|jwt|spring|oracle|postgresql|postgres" +
+            "framework|compiler|memory|orm|dao|crud|api|sdk|jvm|k8s|sql|http|https|grpc|json|protobuf|backend|frontend|android|kotlin|java|redis|mysql|jwt|spring|oracle|postgresql|postgres|" +
+            "oauth|oauth2|oidc|sso|saml|token|login|redirect|callback|authorization|authentication" +
+            ")(?![A-Za-z0-9_])",
+    )
+
+    /**
+     * Explicit authentication/authorization cues for the conservative OYO/0Y0 -> OAuth 2.0 rule.
+     * Only same-sentence (or explicit conversation-context + tech cue) matches are rewritten;
+     * travel/hotel/version-number prose is rejected by [oyoNegativeCue] first.
+     */
+    private val oauthContextCue = Regex(
+        "(?i)(?<![A-Za-z0-9_])(" +
+            "鉴权|认证|授权|令牌|登录|单点登录|回调|重定向|权限|网关|" +
+            "怎么实现|如何实现|实现|原理|流程|" +
+            "oauth|oauth2|oauth\\s*2\\.0|oidc|sso|saml|jwt|token|spring\\s*security|openid|bearer|" +
+            "authentication|authorization|authorize|login|logout|redirect|callback|grant|scope|permission" +
+            ")(?![A-Za-z0-9_])",
+    )
+
+    private val oyoNegativeCue = Regex(
+        "(?i)(?<![A-Za-z0-9_])(?:hotel|resort|booking|version|firmware)(?![A-Za-z0-9_])|酒店|订房|预订|客房|旅游|出行|机票|版本号|固件|型号",
+    )
+
+    /**
+     * AI-170: "OAuth 2.0" is occasionally transcribed as "after pointer" in mixed zh/en
+     * technical interviews. This cue is deliberately narrow: it must appear in the same
+     * sentence as the mis-transcription and either describe integration work
+     * (integrate/implement/configure/setup/connect/接入/集成/对接) or explicit auth semantics
+     * (auth/login/token/sso/oidc/鉴权/授权/认证/登录). Generic words such as API/flow no
+     * longer pass the gate on their own.
+     */
+    private val oauthIntegrationCue = Regex(
+        "(?i)(?<![A-Za-z0-9_])(" +
+            "integrat(?:e|es|ed|ing|ion)|implement(?:s|ed|ing|ation)?|configure(?:s|d|ing)?|configuration|" +
+            "setup|set\\s+up|connect(?:s|ed|ing|ion)?|" +
+            "auth|authentication|authorization|authorize|login|sign[- ]?in|token|sso|oidc|jwt|oauth|oauth2|" +
+            "鉴权|授权|认证|登录|令牌|单点登录|接入|集成|对接" +
+            ")(?![A-Za-z0-9_])",
+    )
+
+    /**
+     * AI-170 hotword polish: "Spring Gateway" is occasionally transcribed as "Spring Getaway".
+     * Same-sentence technical cue required; travel/holiday prose is rejected first so
+     * "planned a spring getaway to the beach" is never rewritten.
+     */
+    private val springGatewayCue = Regex(
+        "(?i)(?<![A-Za-z0-9_])(" +
+            "gateway|gateways|spring\\s+cloud|spring\\s+boot|spring\\s+security|microservices?|nginx|zuul|routing|route|proxy|" +
+            "load\\s+balanc\\w*|backend|architecture|framework|auth|authentication|authorization|" +
+            "网关|微服务|路由|转发|代理|负载均衡|架构|框架|后端|服务|接口|认证|鉴权|授权|结合|接入|集成|对接|" +
+            "怎么|如何|什么|为什么|区别|原理|面试|聊一聊|聊聊|讲一讲|讲讲|说说|介绍" +
+            ")(?![A-Za-z0-9_])",
+    )
+
+    private val springGetawayNegativeCue = Regex(
+        "(?i)(?<![A-Za-z0-9_])(?:" +
+            "vacation|vacations|trip|trips|beach|beaches|hotel|hotels|holiday|holidays|weekend|weekends|" +
+            "travel|travels|traveling|travelling|planned|plan|plans|" +
+            "package|packages|deal|deals|offer|offers|resort|resorts|spa|spas|itinerary|itineraries|booking|bookings|sale|sales" +
+            ")(?![A-Za-z0-9_])|旅游|度假|春游|周末|假期|酒店|旅行|行程|出游|景点|套餐|特惠",
+    )
+
+    /**
+     * AI-170 hotword polish: "OAuth 2.0" is occasionally transcribed as "Also Too" in mixed
+     * zh/en integration questions. Strictly same-sentence gated on integration/auth/framework
+     * cues, with a per-match local guard so ordinary English such as "is also too busy/slow/
+     * confusing" is skipped without vetoing another genuine "Also Too" in the same sentence.
+     */
+    private val alsoTooCue = Regex(
+        "(?i)(?<![A-Za-z0-9_])(" +
+            "spring|spring\\s+boot|spring\\s+cloud|spring\\s+security|gateway|zuul|" +
+            "oauth|oauth2|oauth\\s*2\\.0|oidc|sso|saml|jwt|token|tokens|login|logout|sign[- ]?in|" +
+            "auth|authentication|authorization|authorize|integrat(?:e|es|ed|ing|ion)|" +
+            "结合|接入|集成|对接|鉴权|授权|登录|认证|单点登录|令牌|网关" +
+            ")(?![A-Za-z0-9_])",
+    )
+
+    /** Copula/auxiliary/adverb immediately before a single "also too" match (e.g. "is also too ..."). */
+    private val alsoTooCopulaOrAdverbBefore = Regex(
+        "(?i)(?<![A-Za-z0-9_])(?:" +
+            "is|was|are|were|be|been|being|am|seems?|feels?|becomes?|gets?|looks?|sounds?|" +
+            "has|have|had|do|does|did|can|could|will|would|should|may|might|must|" +
+            "very|really|quite|so|still|just|always|never" +
+            ")[ \\t]*$",
+    )
+
+    /**
+     * Explicit integration/auth verb or preposition before a single "also too" match, marking it
+     * as a technical object (e.g. "integrate Also Too directly with Spring", "with Also Too").
+     * When present, a following modifier/adverb such as "directly" must not skip the match.
+     */
+    private val alsoTooTechnicalObjectBefore = Regex(
+        "(?i)(?<![A-Za-z0-9_])(?:" +
+            "integrat(?:e|es|ed|ing|ion)|implement(?:s|ed|ing|ation)?|configure(?:s|d|ing)?|connect(?:s|ed|ing|ion)?|" +
+            "use|uses|used|using|with|via|enable(?:s|d)?|add|adds|added|adopt(?:s|ed)?|deploy(?:s|ed|ing)?|" +
+            "接入|集成|结合|对接|鉴权|授权|认证|登录|和|与" +
+            ")[ \\t]*\\z",
+    )
+
+    private val alsoTooFollowingWord = Regex("^[ \\t]+([A-Za-z][A-Za-z'-]*)(?![A-Za-z0-9_])")
+
+    private val alsoTooFollowingFunctionWord = setOf(
+        "with", "in", "on", "for", "to", "of", "by", "from", "into", "onto", "via", "using", "use",
+        "and", "or", "as", "at", "when", "if", "while", "that", "which", "who", "what", "how", "why", "where",
+        "the", "a", "an", "this", "these", "those", "is", "are", "was", "were", "be", "been", "being",
+        "can", "could", "will", "would", "should", "may", "might", "must", "do", "does", "did",
+        "has", "have", "had", "not", "no", "yes", "then", "than", "but", "also", "too", "very",
+        "really", "just", "still", "always", "never", "again", "here", "there", "now", "please",
+    )
+
+    /**
+     * AI-170: system/product names that may legitimately precede an "OS 2.0"/"OS2.0"
+     * version string ("HarmonyOS 2.0", "鸿蒙 OS 2.0", "Windows OS 2.0", "macOS 2.0", ...).
+     * A preceding ASCII letter is already blocked by the word-boundary lookbehind; this
+     * guard covers spaced/Chinese system names such as "鸿蒙 OS 2.0".
+     */
+    private val systemNameBeforeVersionCue = Regex(
+        "(?i)(?<![A-Za-z0-9_])(?:" +
+            "harmony(?:os)?|鸿蒙|华为|windows|android|chrome(?:os)?|mac(?:os)?|ios|i|linux|unix|ubuntu|web|os" +
+            ")(?![A-Za-z0-9_])[ \\t]*$",
+    )
+
+    /**
+     * AI-170: operating-system semantics that must never be rewritten when the candidate is
+     * "OS" + version. Covers both Chinese and English OS/kernel/update prose so generic
+     * "OS 2.0"/"OS2.0" release or system questions stay untouched.
+     */
+    private val osVersionNegativeCue = Regex(
+        "(?i)(?<![A-Za-z0-9_])(" +
+            "操作系统|operating[ \\t]+system|内核|kernel|调度|进程|线程|文件系统|驱动|固件|刷机|系统更新|升级|" +
+            "桌面|手机系统|车载系统|发行版|bootloader|rom|耗电|发热|流畅度" +
+            ")(?![A-Za-z0-9_])",
+    )
+
+    /**
+     * AI-170: object-storage semantics that must keep "OSS 2.0"/"oss2.0" untouched
+     * (e.g. Alibaba Cloud OSS object storage version questions).
+     */
+    private val objectStorageNegativeCue = Regex(
+        "(?i)(?<![A-Za-z0-9_])(" +
+            "阿里云|对象存储|云存储|存储桶|buckets?|分片|上传|下载|七牛|cos|s3|minio|cdn|" +
+            "object[ \\t]+storage|cloud[ \\t]+storage|blob[ \\t]+storage|multipart[ \\t]+upload|" +
+            "aliyun|alibaba[ \\t]+cloud|storage[ \\t]+bucket|oss[ \\t]*(?:2\\.0|二点零)?[ \\t]+sdk" +
+            ")(?![A-Za-z0-9_])",
+    )
+
+    /**
+     * AI-170: explicit auth/integration/backend usage cues required for spaced "OS 2.0"/
+     * "OS 二点零" so plain OS version questions are not rewritten to "OAuth 2.0".
+     */
+    private val osAuthContextCue = Regex(
+        "(?i)(?<![A-Za-z0-9_])(" +
+            "用过|使用|集成|接入|对接|鉴权|授权|登录|认证|单点|令牌|接口|后端|微服务|怎么实现|如何实现|原理|" +
+            "token|tokens|auth|authentication|authorization|authorize|sso|oidc|jwt|spring|gateway|backend|microservices?" +
+            ")(?![A-Za-z0-9_])",
+    )
+
+    /** AI-170: recent-conversation OAuth cue used only for the no-"2.0" "osso" recovery. */
+    private val recentOAuthConversationCue = Regex("(?i)oauth")
+
+    private val pointerContextNegativeCue = Regex(
+        "(?i)(?<![A-Za-z0-9_])(" +
+            "c\\+\\+|cpp|c\\s+language|dereferenc\\w*|linked[ -]+list|linkedlist|" +
+            "node|nodes|struct|structs|malloc|calloc|realloc|free|null|nullptr|" +
+            "address|addresses|iterator|iterators|array|arrays|memory|stack|heap|" +
+            "tree|trees|head|tail|next|prev|previous|swap|traverse|traversal|" +
+            "arithmetic|offset|offsets|raw[ -]+pointer|smart[ -]+pointer|pointer[ -]+to|pointer[ -]+type|" +
+            "pointer[ -]?(?:capture|events?|lock|down|up|mov(?:e|es|ing|ement)|enter|leave|over|out|cancel|rawupdate|position|coords?|coordinates?)|" +
+            "pointer[ -]+(?:increment|decrement|arithmetic|offsets?|comparison|assignment|cast|conversion|aliasing|advance|shift|deref(?:erence|erencing|erenced)?)|" +
+            "setpointercapture|releasepointercapture|pointer-events" +
             ")(?![A-Za-z0-9_])",
     )
 
@@ -84,8 +253,19 @@ internal object AsrContextCorrector {
         val requireBothDomainAndNearbyCue: Boolean = false,
         val requireDomainAndSentenceCue: Regex? = null,
         val requireContextCue: Regex? = null,
+        val requireSameSentenceCue: Regex? = null,
         val negativeSentenceCue: Regex? = null,
         val allowWithoutContextIfTechCueInSentence: Boolean = false,
+        val skipEnglishDeterminerGuard: Boolean = false,
+        val skipOrdinaryEnglishAlsoToo: Boolean = false,
+        /** AI-170: always apply after code/negative guards (no context/cue gate needed). */
+        val unconditional: Boolean = false,
+        /** AI-170: skip when the match is immediately preceded by a system/product name (e.g. 鸿蒙 OS 2.0). */
+        val skipWhenSystemNameBefore: Boolean = false,
+        /** AI-170: apply only when recent conversation context explicitly mentions the required cue. */
+        val requireRecentConversationCue: Regex? = null,
+        /** AI-170: append one space before a following letter/digit (e.g. "OAuth 二" -> "OAuth 2.0 是"). */
+        val appendTrailingSpaceBeforeWord: Boolean = false,
     )
 
     private val mixedRules: List<MixedRule> = listOf(
@@ -361,6 +541,134 @@ internal object AsrContextCorrector {
             reason = AsrCorrectionReason.MIXED_HOTWORD,
             allowWithoutContextIfTechCueInSentence = true,
         ),
+        // AI-170: ASR often transcribes "OAuth 2.0" as "OYO"/"0Y0"/"OY0"/"0YO".
+        // Context-gated: only rewrite with explicit auth/technical cues, never hotel/travel/version prose.
+        MixedRule(
+            pattern = boundaryRegex("oyo|0y0|oy0|0yo"),
+            canonical = "OAuth 2.0",
+            domainHintPattern = oauthContextCue,
+            reason = AsrCorrectionReason.CONTEXT_DISAMBIGUATION,
+            requireContextCue = oauthContextCue,
+            negativeSentenceCue = oyoNegativeCue,
+            skipEnglishDeterminerGuard = true,
+        ),
+        // AI-170: Doubao ASR sometimes transcribes "OAuth 2.0" as "after pointer" /
+        // "after pointer 2.0" / "after pointer 2" in mixed zh/en integration questions. Only
+        // rewrite when the same sentence contains an integration/auth cue (including Chinese
+        // 接入/集成/对接/鉴权/认证/授权/登录) and no C++/pointer/UI-pointer context.
+        MixedRule(
+            // Horizontal whitespace only between "after pointer" and an optional "2"/"2.0" suffix,
+            // so a line break + next-line number (e.g. "after pointer\n2 Configure ...") is never swallowed.
+            pattern = boundaryRegex("after[ -]+pointer(?:[ \\t]*2(?:\\.0)?)?"),
+            canonical = "OAuth 2.0",
+            domainHintPattern = oauthIntegrationCue,
+            reason = AsrCorrectionReason.CONTEXT_DISAMBIGUATION,
+            requireSameSentenceCue = oauthIntegrationCue,
+            negativeSentenceCue = pointerContextNegativeCue,
+            skipEnglishDeterminerGuard = true,
+        ),
+        // AI-170 hotword polish: "Spring Getaway" / "Spring Get Away" / "Spring Gate Way" /
+        // lowercase "Spring gateway" -> "Spring Gateway" (case-insensitive, horizontal whitespace
+        // only between words, same-sentence technical cue required, travel prose rejected).
+        MixedRule(
+            pattern = boundaryRegex("spring[ \\t]+(?:getaway|get[ \\t]+away|gate[ \\t]+way|gateway)"),
+            canonical = "Spring Gateway",
+            domainHintPattern = springGatewayCue,
+            reason = AsrCorrectionReason.CONTEXT_DISAMBIGUATION,
+            requireSameSentenceCue = springGatewayCue,
+            negativeSentenceCue = springGetawayNegativeCue,
+            skipEnglishDeterminerGuard = true,
+        ),
+        // AI-170 hotword polish: "Also Too" -> "OAuth 2.0" (case-insensitive, horizontal whitespace
+        // only between words, same-sentence integration/auth/framework cue required, ordinary
+        // English "also too <adjective>" rejected).
+        MixedRule(
+            pattern = boundaryRegex("also[ \\t]+too"),
+            canonical = "OAuth 2.0",
+            domainHintPattern = alsoTooCue,
+            reason = AsrCorrectionReason.CONTEXT_DISAMBIGUATION,
+            requireSameSentenceCue = alsoTooCue,
+            skipEnglishDeterminerGuard = true,
+            skipOrdinaryEnglishAlsoToo = true,
+        ),
+        // AI-170 device corpus: "OAuth 二" / "OAuth 2" (only when "二"/"2" immediately follows
+        // "OAuth" and is not already "2.0") -> "OAuth 2.0".
+        MixedRule(
+            pattern = Regex("(?i)(?<![A-Za-z0-9_])oauth[ \\t]*(?:二|2)(?![0-9.])"),
+            canonical = "OAuth 2.0",
+            domainHintPattern = boundaryRegex("oauth|鉴权|认证|授权"),
+            reason = AsrCorrectionReason.CONTEXT_DISAMBIGUATION,
+            unconditional = true,
+            appendTrailingSpaceBeforeWord = true,
+            skipEnglishDeterminerGuard = true,
+        ),
+        // AI-170 device corpus: "also / OUS / Oth / OOth / OSOS / 欧斯 / 欧奥斯 / 奥斯" + optional
+        // horizontal whitespace + "2.0"/"二点零" -> "OAuth 2.0". Word-boundary anchored and never
+        // fired when preceded by a system/product name (Harmony/鸿蒙/Windows/Android/Chrome/Mac/i/...).
+        MixedRule(
+            pattern = Regex(
+                "(?i)(?<![A-Za-z0-9_])(?:also|ous|oth|ooth|osos|欧奥斯|欧斯|奥斯)[ \\t]*(?:2\\.0|二点零)(?![A-Za-z0-9_])",
+            ),
+            canonical = "OAuth 2.0",
+            domainHintPattern = boundaryRegex("oauth|鉴权|认证|授权"),
+            reason = AsrCorrectionReason.CONTEXT_DISAMBIGUATION,
+            unconditional = true,
+            skipWhenSystemNameBefore = true,
+            skipEnglishDeterminerGuard = true,
+        ),
+        // AI-170 device corpus: compact "OS2.0"/"OS二点零" (no space) stays recoverable when no
+        // system/product name precedes it and the sentence has no operating-system semantics.
+        MixedRule(
+            pattern = Regex(
+                "(?i)(?<![A-Za-z0-9_])os(?:2\\.0|二点零)(?![A-Za-z0-9_])",
+            ),
+            canonical = "OAuth 2.0",
+            domainHintPattern = boundaryRegex("oauth|鉴权|认证|授权"),
+            reason = AsrCorrectionReason.CONTEXT_DISAMBIGUATION,
+            unconditional = true,
+            skipWhenSystemNameBefore = true,
+            negativeSentenceCue = osVersionNegativeCue,
+            skipEnglishDeterminerGuard = true,
+        ),
+        // AI-170 device corpus: spaced "OS 2.0"/"OS 二点零" is ambiguous with operating-system
+        // versions, so require no OS semantics and an explicit same-sentence auth/integration/
+        // backend usage cue; plain OS version questions stay untouched.
+        MixedRule(
+            pattern = Regex(
+                "(?i)(?<![A-Za-z0-9_])os[ \\t]+(?:2\\.0|二点零)(?![A-Za-z0-9_])",
+            ),
+            canonical = "OAuth 2.0",
+            domainHintPattern = osAuthContextCue,
+            reason = AsrCorrectionReason.CONTEXT_DISAMBIGUATION,
+            requireSameSentenceCue = osAuthContextCue,
+            negativeSentenceCue = osVersionNegativeCue,
+            skipWhenSystemNameBefore = true,
+            skipEnglishDeterminerGuard = true,
+        ),
+        // AI-170 device corpus: "OSS 2.0"/"OSS 二点零" is recovered when the same sentence has no
+        // object-storage semantics and no system/product name precedes it; standalone OSS and
+        // Alibaba Cloud OSS/object-storage prose (bucket/分片/上传/下载/...) stay untouched.
+        MixedRule(
+            pattern = Regex("(?i)(?<![A-Za-z0-9_])oss[ \\t]*(?:2\\.0|二点零)(?![A-Za-z0-9_])"),
+            canonical = "OAuth 2.0",
+            domainHintPattern = boundaryRegex("oauth|鉴权|认证|授权"),
+            reason = AsrCorrectionReason.CONTEXT_DISAMBIGUATION,
+            unconditional = true,
+            negativeSentenceCue = objectStorageNegativeCue,
+            skipWhenSystemNameBefore = true,
+            skipEnglishDeterminerGuard = true,
+        ),
+        // AI-170 device corpus: bare "osso" (without "2.0") is left untouched by default; it is
+        // recovered only when the recent conversation context explicitly mentions OAuth.
+        MixedRule(
+            pattern = Regex("(?i)(?<![A-Za-z0-9_])osso(?![A-Za-z0-9_])"),
+            canonical = "OAuth 2.0",
+            domainHintPattern = recentOAuthConversationCue,
+            reason = AsrCorrectionReason.CONTEXT_DISAMBIGUATION,
+            unconditional = true,
+            requireRecentConversationCue = recentOAuthConversationCue,
+            skipEnglishDeterminerGuard = true,
+        ),
         MixedRule(
             pattern = boundaryRegex("rest[ -]+full?"),
             canonical = "RESTful",
@@ -593,11 +901,11 @@ internal object AsrContextCorrector {
 
         for (rule in mixedRules) {
             if (TechnicalVocabularyValidator.canonicalKey(rule.canonical) in disabledKeys) continue
-            collectCandidatesForRule(workingText, rule, combinedContext, candidates)
+            collectCandidatesForRule(workingText, rule, combinedContext, recentConversationContext, candidates)
         }
         for (rule in dynamicSpacedRules) {
             if (TechnicalVocabularyValidator.canonicalKey(rule.canonical) in disabledKeys) continue
-            collectCandidatesForRule(workingText, rule, combinedContext, candidates)
+            collectCandidatesForRule(workingText, rule, combinedContext, recentConversationContext, candidates)
         }
         for ((pattern, canonical) in legacyCaseFixes) {
             if (TechnicalVocabularyValidator.canonicalKey(canonical) in disabledKeys) continue
@@ -691,6 +999,7 @@ internal object AsrContextCorrector {
         text: String,
         rule: MixedRule,
         combinedContext: String,
+        recentConversationContext: String,
         out: MutableList<ReplacementCandidate>,
     ) {
         for (match in rule.pattern.findAll(text)) {
@@ -708,12 +1017,65 @@ internal object AsrContextCorrector {
                 continue
             }
 
+            if (rule.skipWhenSystemNameBefore &&
+                systemNameBeforeVersionCue.containsMatchIn(sentence.substring(0, localStart))
+            ) {
+                continue
+            }
+
+            if (rule.requireRecentConversationCue != null &&
+                !rule.requireRecentConversationCue.containsMatchIn(recentConversationContext)
+            ) {
+                continue
+            }
+
             if (rule.negativeSentenceCue != null && rule.negativeSentenceCue.containsMatchIn(sentence)) {
                 continue
             }
 
+            if (rule.skipOrdinaryEnglishAlsoToo && isOrdinaryEnglishAlsoToo(sentence, localStart, localEnd)) {
+                continue
+            }
+
             // Guard English-only prose preceded by ordinary determiners (e.g. "a post circle", "the sequel")
-            if (hasDeterminerBeforeInPureEnglish(sentence, localStart)) {
+            if (!rule.skipEnglishDeterminerGuard && hasDeterminerBeforeInPureEnglish(sentence, localStart)) {
+                continue
+            }
+
+            val candidateReplacement = if (rule.appendTrailingSpaceBeforeWord) {
+                val nextChar = text.getOrNull(end)
+                if (nextChar != null && nextChar.isLetterOrDigit()) "${rule.canonical} " else rule.canonical
+            } else {
+                rule.canonical
+            }
+
+            if (rule.unconditional) {
+                out.add(
+                    ReplacementCandidate(
+                        startIndex = start,
+                        endIndex = end,
+                        original = match.value,
+                        replacement = candidateReplacement,
+                        reason = rule.reason,
+                        evidence = listOf("device_corpus_rule"),
+                    ),
+                )
+                continue
+            }
+
+            if (rule.requireSameSentenceCue != null) {
+                val hasCue = rule.requireSameSentenceCue.containsMatchIn(sentenceWithoutTarget)
+                if (!hasCue) continue
+                out.add(
+                    ReplacementCandidate(
+                        startIndex = start,
+                        endIndex = end,
+                        original = match.value,
+                        replacement = candidateReplacement,
+                        reason = rule.reason,
+                        evidence = listOf("sentence_integration_cue"),
+                    ),
+                )
                 continue
             }
 
@@ -727,7 +1089,7 @@ internal object AsrContextCorrector {
                         startIndex = start,
                         endIndex = end,
                         original = match.value,
-                        replacement = rule.canonical,
+                        replacement = candidateReplacement,
                         reason = rule.reason,
                         evidence = listOf("context:${rule.canonical}", "sentence_domain_cue"),
                     ),
@@ -750,7 +1112,7 @@ internal object AsrContextCorrector {
                         startIndex = start,
                         endIndex = end,
                         original = match.value,
-                        replacement = rule.canonical,
+                        replacement = candidateReplacement,
                         reason = rule.reason,
                         evidence = listOf("context:${rule.canonical}"),
                     ),
@@ -769,7 +1131,7 @@ internal object AsrContextCorrector {
                         startIndex = start,
                         endIndex = end,
                         original = match.value,
-                        replacement = rule.canonical,
+                        replacement = candidateReplacement,
                         reason = rule.reason,
                         evidence = listOf(if (inSentence) "sentence_cue" else "conversation_context"),
                     ),
@@ -789,7 +1151,7 @@ internal object AsrContextCorrector {
                         startIndex = start,
                         endIndex = end,
                         original = match.value,
-                        replacement = rule.canonical,
+                        replacement = candidateReplacement,
                         reason = rule.reason,
                         evidence = evidence,
                     ),
@@ -824,6 +1186,23 @@ internal object AsrContextCorrector {
             )
         }
         return rules
+    }
+
+    /**
+     * Local per-match guard evaluated strictly inside the current sentence slice so a preceding
+     * line (e.g. "That is\rAlso Too with Spring?") can never leak a copula into this match.
+     */
+    private fun isOrdinaryEnglishAlsoToo(sentence: String, localStart: Int, localEnd: Int): Boolean {
+        val before = sentence.substring(0, localStart)
+        if (alsoTooCopulaOrAdverbBefore.containsMatchIn(before)) return true
+        // A clear integration/auth verb or preposition before the match marks it as a technical
+        // object, so a following adverb/modifier (e.g. "directly") must not skip the rewrite.
+        if (alsoTooTechnicalObjectBefore.containsMatchIn(before)) return false
+        val after = sentence.substring(localEnd)
+        val nextWord = alsoTooFollowingWord.find(after)?.groupValues?.get(1) ?: return false
+        if (nextWord.lowercase(Locale.US) in alsoTooFollowingFunctionWord) return false
+        if (alsoTooCue.containsMatchIn(nextWord)) return false
+        return true
     }
 
     private fun findSentenceBounds(text: String, start: Int, end: Int): Pair<Int, Int> {

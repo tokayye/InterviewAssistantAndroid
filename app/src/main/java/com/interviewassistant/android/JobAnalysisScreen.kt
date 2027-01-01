@@ -40,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -214,6 +215,7 @@ internal fun JobAnalysisScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .jomiLiquidBackground()
             .safeDrawingPadding()
             .imePadding()
             .verticalScroll(rememberScrollState())
@@ -226,7 +228,7 @@ internal fun JobAnalysisScreen(
             onBack = onBack,
         )
 
-        SchemeBCard {
+        JomiGlassCard(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = stringResource(
                     R.string.job_analysis_status_summary,
@@ -385,11 +387,8 @@ internal fun JobAnalysisScreen(
                     )
                 }
             } else {
-                Text(
-                    text = jobsTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = palette.inkPrimary,
+                JomiSectionHeader(
+                    title = jobsTitle,
                     modifier = Modifier.semantics { heading() },
                 )
                 state.jobs.forEach { job ->
@@ -555,18 +554,18 @@ private fun JobAccordionCard(
         if (expanded) R.string.job_analysis_job_expanded_state else R.string.job_analysis_job_collapsed_state,
     )
     val jdSummary = stringResource(R.string.job_analysis_job_jd_summary, job.jdText.length)
-    Surface(
+    JomiGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = palette.surfaceCard,
-        border = BorderStroke(1.dp, if (expanded) palette.accentIrisBorder else palette.borderHairline),
+        contentPadding = PaddingValues(0.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
+        borderColor = if (expanded) palette.accentIrisBorder else JomiLiquidTokens.LightRim,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Surface(
                 onClick = onHeaderClick,
                 enabled = !state.isBusy,
-                color = palette.surfaceCard,
-                shape = RoundedCornerShape(18.dp),
+                color = Color.Transparent,
+                shape = RoundedCornerShape(22.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics {
@@ -608,21 +607,7 @@ private fun JobAccordionCard(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = palette.accentIrisSoft,
-                                border = BorderStroke(1.dp, palette.accentIrisBorder),
-                            ) {
-                                Text(
-                                    text = jobStageLabel(job.stage),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = palette.accentIris,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                )
-                            }
+                            JomiTag(text = jobStageLabel(job.stage))
                             Text(
                                 text = jdSummary,
                                 style = MaterialTheme.typography.bodySmall,
@@ -867,18 +852,8 @@ private fun JobProfileTab(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            text = stringResource(R.string.job_analysis_unified_profile_title),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = palette.inkPrimary,
-        )
-        Text(
-            text = stringResource(R.string.job_analysis_autofill_title),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = palette.inkPrimary,
-        )
+        JomiSectionHeader(title = stringResource(R.string.job_analysis_unified_profile_title))
+        JomiSectionHeader(title = stringResource(R.string.job_analysis_autofill_title))
         OutlinedTextField(
             value = url,
             onValueChange = { url = it.take(JOB_AUTOFILL_MAX_URL_CHARS) },
@@ -892,14 +867,13 @@ private fun JobProfileTab(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            SchemeBSecondaryButton(
+            JomiSecondaryButton(
                 text = stringResource(R.string.job_analysis_autofill_url_action_short),
                 onClick = { onUrlAutoFill(url) },
                 enabled = editable && canUseAi,
-                irisTint = true,
                 modifier = Modifier.weight(1f),
             )
-            SchemeBSecondaryButton(
+            JomiSecondaryButton(
                 text = stringResource(R.string.job_analysis_autofill_screenshot_action_short),
                 onClick = onPickScreenshot,
                 enabled = editable,
@@ -1139,7 +1113,7 @@ private fun JobProfileTab(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (canImportSessionJd) {
-                    SchemeBSecondaryButton(
+                    JomiSecondaryButton(
                         text = stringResource(R.string.job_analysis_import_session_jd),
                         onClick = onImportSessionJd,
                         enabled = editable,
@@ -1147,11 +1121,10 @@ private fun JobProfileTab(
                     )
                 }
                 if (canSyncToSessionJd) {
-                    SchemeBSecondaryButton(
+                    JomiSecondaryButton(
                         text = stringResource(R.string.job_analysis_sync_session_jd),
                         onClick = onSyncToSessionJd,
                         enabled = editable,
-                        irisTint = true,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -1196,42 +1169,35 @@ private fun JobSectionTab(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            text = jobSectionTitle(section),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = palette.inkPrimary,
-        )
+        JomiSectionHeader(title = jobSectionTitle(section))
         Text(
             text = jobSectionSubtitle(section),
             style = MaterialTheme.typography.bodySmall,
             color = palette.inkSecondary,
         )
         if (section == JobAnalysisSection.STAR) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = palette.accentIrisSoft,
-                border = BorderStroke(1.dp, palette.accentIrisBorder),
+            JomiGlassCard(
                 modifier = Modifier.fillMaxWidth(),
+                containerColor = palette.accentIrisSoft,
+                borderColor = palette.accentIrisBorder,
+                shadowElevation = 0.dp,
             ) {
                 Text(
                     text = stringResource(R.string.job_analysis_star_notice),
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.inkPrimary,
-                    modifier = Modifier.padding(10.dp),
                 )
             }
         }
-        SchemeBPrimaryButton(
+        JomiPrimaryButton(
             text = stringResource(R.string.job_analysis_local_action),
             onClick = onAnalyzeLocal,
             enabled = !busy,
         )
-        SchemeBSecondaryButton(
+        JomiSecondaryButton(
             text = stringResource(R.string.job_analysis_ai_action),
             onClick = onAnalyzeAi,
             enabled = !busy && canUseAi,
-            irisTint = true,
             modifier = Modifier.fillMaxWidth(),
         )
         if (!canUseAi) {

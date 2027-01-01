@@ -156,10 +156,89 @@ class OverlayWindowManagerTest {
 
     @Test
     fun overlayState_distinguishesAnswerUpdatePauseFromCapturePause() {
-        val state = OverlayState(answerUpdatesPaused = true, hasPendingAnswer = true)
+        val state = OverlayState(answerUpdatesPaused = true, hasPendingAnswer = true, pendingAnswerCount = 2)
 
         assertTrue(state.answerUpdatesPaused)
         assertTrue(state.hasPendingAnswer)
+        assertEquals(2, state.pendingAnswerCount)
+    }
+
+    @Test
+    fun pausedAnswerUpdatesCountDistinctNewAnswersAndResetOnResume() {
+        val turnA = InterviewState(activeQuestion = "Question A", activeQuestionId = 7L, answer = "Answer A")
+        val paused = OverlayViewPlanner.setPaused(OverlayViewState(), paused = true, liveState = turnA)
+        assertTrue(paused.viewState.paused)
+        assertEquals(0, paused.viewState.pendingCount)
+        assertFalse(paused.viewState.pending)
+
+        val turnB = InterviewState(activeQuestion = "Question B", activeQuestionId = 8L, answer = "Answer B")
+        val firstPending = OverlayViewPlanner.planUpdate(paused.viewState, turnB)
+        assertTrue(firstPending.viewState.pending)
+        assertEquals(1, firstPending.viewState.pendingCount)
+        // Streaming updates to the same turn must never inflate the unread count.
+        val bStreaming = OverlayViewPlanner.planUpdate(firstPending.viewState, turnB.copy(answer = "Answer B more"))
+        assertTrue(bStreaming.viewState.pending)
+        assertEquals(1, bStreaming.viewState.pendingCount)
+
+        val turnC = InterviewState(activeQuestion = "Question C", activeQuestionId = 9L, answer = "Answer C")
+        val secondPending = OverlayViewPlanner.planUpdate(bStreaming.viewState, turnC)
+        assertEquals(2, secondPending.viewState.pendingCount)
+
+        val resumed = OverlayViewPlanner.setPaused(secondPending.viewState, paused = false, liveState = turnC)
+        assertFalse(resumed.viewState.paused)
+        assertFalse(resumed.viewState.pending)
+        assertEquals(0, resumed.viewState.pendingCount)
+        assertTrue(resumed.viewState.pendingTurnIds.isEmpty())
+        assertEquals("Question C", resumed.contentState.activeQuestion)
+        assertEquals("Answer C", resumed.contentState.answer)
+    }
+
+    @Test
+    fun bannerPolicyAlwaysSurfacesPauseAndHistoryReviewHints() {
+        assertEquals(
+            OverlayBannerKind.PAUSED_IDLE,
+            OverlayBannerPolicy.resolve(paused = true, pending = false, pendingCount = 0, reviewing = false, hasNewQuestion = false),
+        )
+        assertEquals(
+            OverlayBannerKind.PAUSED_PENDING,
+            OverlayBannerPolicy.resolve(paused = true, pending = true, pendingCount = 2, reviewing = false, hasNewQuestion = false),
+        )
+        assertEquals(
+            OverlayBannerKind.HISTORY_REVIEW_NEW_QUESTION,
+            OverlayBannerPolicy.resolve(paused = false, pending = false, pendingCount = 0, reviewing = true, hasNewQuestion = true),
+        )
+        assertEquals(
+            OverlayBannerKind.HISTORY_REVIEW,
+            OverlayBannerPolicy.resolve(paused = false, pending = false, pendingCount = 0, reviewing = true, hasNewQuestion = false),
+        )
+        assertEquals(
+            OverlayBannerKind.NONE,
+            OverlayBannerPolicy.resolve(paused = false, pending = false, pendingCount = 0, reviewing = false, hasNewQuestion = false),
+        )
+    }
+
+    @Test
+    fun overlayStateLogCarriesOnlyEnumsCountsAndShortHashes() {
+        val secretTurnId = "PRIVATE_RESUME_QUESTION turn-123"
+        val line = OverlayLogState(
+            paused = true,
+            pendingCount = 3,
+            hasNewQuestion = true,
+            historyCount = 12,
+            historyIndex = 4,
+            selectedHistoryTurnId = secretTurnId,
+            liveQuestionId = 88L,
+        ).toLogLine(OverlayLogEvent.TOGGLE_PAUSE)
+
+        assertTrue(line.startsWith("event=TOGGLE_PAUSE paused=true pendingCount=3 hasNewQuestion=true historyCount=12"))
+        assertTrue(line.contains("historyIndex=4"))
+        assertTrue(line.contains("historyKey=" + OverlayLogState.shortHash(secretTurnId)))
+        assertTrue(line.contains("liveQ=88"))
+        assertFalse(line.contains("PRIVATE_RESUME"))
+        assertFalse(line.contains("turn-123"))
+        assertEquals(1, line.lines().size)
+        assertEquals("-", OverlayLogState.shortHash(null))
+        assertTrue(Regex("[0-9a-f]{8}").matches(OverlayLogState.shortHash(secretTurnId)))
     }
 
     @Test
@@ -554,7 +633,7 @@ class OverlayWindowManagerTest {
 
         // 240dp narrow compact window: dropping the question-failed notice row frees question
         // budget without squeezing the 44dp answer floor.
-        val compactHeight = 220
+        val compactHeight = 260
         val density = 1f
         val noNoticeArea = OverlayCustomization.questionAreaMaxHeight(
             compactHeight, density, compact = true, reserveNotice = false,
@@ -844,24 +923,30 @@ class OverlayWindowManagerTest {
     @Test
     fun compactNarrowWindowCapsQuestionAreaAndKeepsAnswerAndRetryEntryUsable() {
         val density = 1f
-        val compactHeight = 220
+        val compactHeight = 260
         assertTrue(OverlayCustomization.isCompactOverlay(compactHeight, compactHeight, density))
-        assertTrue(OverlayCustomization.isCompactOverlay(560, 220, 2f))
+        assertTrue(OverlayCustomization.isCompactOverlay(560, 260, 2f))
         assertFalse(OverlayCustomization.isCompactOverlay(560, 900, density))
 
-        // V3: icon header keeps 44dp touch targets at every density, and the bottom bar is gone.
-        assertEquals(44, OverlayCustomization.compactHeaderHeight(density))
-        assertEquals(44, OverlayCustomization.compactImmediateHeight(density))
+        // AI-154: every key overlay control keeps 48dp touch targets; the bottom bar is gone.
+        assertEquals(48, OverlayCustomization.MIN_TOUCH_TARGET_DP)
+        assertEquals(260, OverlayCustomization.COMPACT_MIN_HEIGHT_DP)
+        assertEquals(48, OverlayCustomization.compactHeaderHeight(density))
+        assertEquals(48, OverlayCustomization.compactImmediateHeight(density))
         assertEquals(44, OverlayCustomization.compactAnswerMinHeight(density))
-        assertEquals(32, OverlayCustomization.compactNoticeReservedHeight(density))
+        assertEquals(48, OverlayCustomization.compactNoticeReservedHeight(density))
         assertEquals(0, OverlayCustomization.compactBottomControlsHeight(density))
-        assertEquals(88, OverlayCustomization.compactHeaderHeight(2f))
-        assertEquals(88, OverlayCustomization.compactImmediateHeight(2f))
+        assertEquals(96, OverlayCustomization.compactHeaderHeight(2f))
+        assertEquals(96, OverlayCustomization.compactImmediateHeight(2f))
         assertEquals(0, OverlayCustomization.compactBottomControlsHeight(2f))
-        assertEquals(32, OverlayCustomization.answerHeaderHeight(density, compact = true))
-        assertEquals(36, OverlayCustomization.answerHeaderHeight(density, compact = false))
+        assertEquals(48, OverlayCustomization.answerHeaderHeight(density, compact = true))
+        assertEquals(48, OverlayCustomization.answerHeaderHeight(density, compact = false))
         assertEquals(18, OverlayCustomization.questionHeaderHeight(density, compact = true))
         assertEquals(22, OverlayCustomization.questionHeaderHeight(density, compact = false))
+        assertTrue(
+            "header hot zones must fit the 240dp compact floor without overlap",
+            4 * OverlayCustomization.MIN_TOUCH_TARGET_DP <= OverlayCustomization.COMPACT_MIN_WIDTH_DP,
+        )
 
         val questionArea = OverlayCustomization.questionAreaMaxHeight(
             compactHeight, density, compact = true, reserveNotice = true,
@@ -870,9 +955,9 @@ class OverlayWindowManagerTest {
             compactHeight, density, compact = true, reserveNotice = true,
         )
         // Question card is capped and scrollable and never pushes answer/notice off the floor.
-        assertEquals(44, questionArea)
-        assertEquals(20, scrollMax)
-        val reserved = 8 + 44 + 4 + 32 + 8 + 44 + 36
+        assertEquals(48, questionArea)
+        assertEquals(24, scrollMax)
+        val reserved = 8 + 48 + 4 + 48 + 8 + 44 + 52
         assertEquals(compactHeight, reserved + questionArea)
         assertTrue(OverlayCustomization.compactAnswerMinHeight(density) >= 44)
 
@@ -886,7 +971,7 @@ class OverlayWindowManagerTest {
         )
         assertEquals(72, noNoticeArea)
         assertEquals(48, noNoticeScroll)
-        assertTrue(noNoticeArea <= compactHeight - (8 + 44 + 4 + 32 + 8 + 44))
+        assertTrue(noNoticeArea <= compactHeight - (8 + 48 + 4 + 48 + 8 + 44))
 
         // Expanding a long question grows the scrollable question card while keeping the answer
         // opener readable; maximized mode ignores the retired notice reserve.
@@ -903,13 +988,13 @@ class OverlayWindowManagerTest {
         )
         assertTrue(maximizedArea > questionArea)
 
-        // Density-scaled fixed narrow window keeps every cap in dp and within the 440px panel.
-        val scaledArea = OverlayCustomization.questionAreaMaxHeight(440, 2f, compact = true)
-        val scaledScroll = OverlayCustomization.questionScrollMaxHeight(440, 2f, compact = true)
-        assertEquals(88, scaledArea)
-        assertEquals(40, scaledScroll)
+        // Density-scaled fixed narrow window keeps every cap in dp and within the 520px panel.
+        val scaledArea = OverlayCustomization.questionAreaMaxHeight(520, 2f, compact = true)
+        val scaledScroll = OverlayCustomization.questionScrollMaxHeight(520, 2f, compact = true)
+        assertEquals(96, scaledArea)
+        assertEquals(48, scaledScroll)
         assertEquals(scaledArea - 48, scaledScroll)
-        assertTrue((8 + 44 + 4 + 32 + 8 + 44 + 36) * 2 + scaledArea <= 440)
+        assertTrue((8 + 48 + 4 + 48 + 8 + 44 + 52) * 2 + scaledArea <= 520)
 
         // Non-compact question area remains bounded but generous enough to scroll long questions.
         val regularArea = OverlayCustomization.questionAreaMaxHeight(560, density, compact = false)
@@ -1625,5 +1710,65 @@ class OverlayWindowManagerTest {
         assertEquals(12f, OverlayCustomization.resolveAnswerFontSizePreference(null, 8f).fontSizeSp)
         assertEquals(22f, OverlayCustomization.resolveAnswerFontSizePreference(null, 24f).fontSizeSp)
         assertEquals(22f, OverlayCustomization.resolveAnswerFontSizePreference(30f, null).fontSizeSp)
+    }
+
+    @Test
+    fun ai154OverlayKeyTouchTargetsStayAt48dpAndAvoidMisclickOverlap() {
+        assertEquals(48, OverlayCustomization.MIN_TOUCH_TARGET_DP)
+        assertEquals(240, OverlayCustomization.COMPACT_MIN_WIDTH_DP)
+        assertEquals(260, OverlayCustomization.COMPACT_MIN_HEIGHT_DP)
+        assertEquals(44, OverlayCustomization.COMPACT_ANSWER_MIN_HEIGHT_DP)
+        assertEquals(48, OverlayCustomization.compactHeaderHeight(1f))
+        assertEquals(48, OverlayCustomization.compactImmediateHeight(1f))
+        assertEquals(48, OverlayCustomization.compactNoticeReservedHeight(1f))
+        assertEquals(48, OverlayCustomization.answerHeaderHeight(1f, compact = true))
+        assertEquals(48, OverlayCustomization.answerHeaderHeight(1f, compact = false))
+        // Readable answer floor is separate from touch targets.
+        assertEquals(44, OverlayCustomization.compactAnswerMinHeight(1f))
+
+        val source = listOf(
+            java.io.File("src/main/java/com/interviewassistant/android/OverlayWindowManager.kt"),
+            java.io.File("app/src/main/java/com/interviewassistant/android/OverlayWindowManager.kt"),
+        ).first { it.isFile }.readText()
+        val panel = source.substringAfter("private fun createFullPanel(")
+            .substringBefore("private fun toggleMoreMenu(")
+        // Header: immediate answer shares the row with 48dp maximize/collapse/more controls.
+        assertTrue(panel.contains("val touch = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)"))
+        assertTrue(panel.contains("addView(immediateAnswerControl, LinearLayout.LayoutParams(0, touch, 1f))"))
+        assertTrue(panel.contains("addView(maximizeControl, LinearLayout.LayoutParams(touch, touch))"))
+        assertTrue(panel.contains("LinearLayout.LayoutParams(touch, touch))"))
+        // Compact overflow, review/raw, banner action and Chinese/full-answer toggles are all 48dp.
+        assertTrue(panel.contains("minHeight = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)"))
+        assertTrue(panel.contains("chineseToggleControl = control(chineseToggleLabel(), 48)"))
+        assertTrue(panel.contains("minWidth = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)"))
+        // The 20dp cap hint is no longer a clickable touch target (the whole question card handles taps).
+        val hint = panel.substringAfter("questionCapHint = TextView(context).apply {")
+            .substringBefore("questionHeader.addView(questionCapHint)")
+        assertFalse(hint.contains("setOnClickListener"))
+        assertFalse(hint.contains("isClickable"))
+        // No legacy sub-48dp touch-target constants remain in the overlay window manager.
+        listOf("dp(44)", "dp(42)", "dp(40)", "dp(36)", "dp(32)").forEach { legacy ->
+            assertFalse("Unexpected legacy touch size $legacy", source.contains(legacy))
+        }
+        // Helper controls and compact layout both derive from the shared 48dp minimum.
+        val control = source.substringAfter("private fun control(label: String")
+        assertTrue(control.contains("minHeight = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)"))
+        val icon = source.substringAfter("private fun iconControl(")
+        assertTrue(icon.contains("minWidth = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)"))
+        val compact = source.substringAfter("private fun applyCompactLayout(")
+            .substringBefore("private fun normalizedWidth(")
+        assertTrue(compact.contains("val target = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)"))
+        // Collapse/restore/pause/immediate/end stay on separate callbacks (no shared click handler).
+        assertTrue(panel.contains("updateCollapseState(true)"))
+        assertTrue(panel.contains("onPauseCallback?.invoke()"))
+        assertTrue(panel.contains("triggerImmediateAnswer()"))
+        assertTrue(panel.contains("onStopAssistCallback?.invoke()"))
+        assertTrue(panel.contains("onStopGenerationCallback?.invoke()"))
+        assertTrue(panel.contains("onCloseCallback?.invoke() ?: hide()"))
+        assertEquals(1, Regex("triggerImmediateAnswer\\(\\)").findAll(panel).count())
+        // The question card itself is the expand/collapse touch target; long-press is not hijacked.
+        val questionCard = panel.substringAfter("val questionCard = LinearLayout(context).apply {")
+            .substringBefore("questionCardView = questionCard")
+        assertTrue(questionCard.contains("setOnClickListener { toggleQuestionExpanded() }"))
     }
 }

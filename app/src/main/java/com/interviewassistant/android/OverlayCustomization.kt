@@ -74,6 +74,12 @@ internal object OverlayCustomization {
     const val MAX_FONT_SIZE_SP = 22f
     const val FONT_SIZE_PREF_KEY = "font_size_sp"
     const val LEGACY_FONT_SIZE_PREF_KEY = "answer_font_size"
+    /** AI-154: every key overlay control keeps at least a 48dp touch target. */
+    const val MIN_TOUCH_TARGET_DP = 48
+    const val COMPACT_MIN_WIDTH_DP = 240
+    const val COMPACT_MIN_HEIGHT_DP = 260
+    /** Readable answer floor (not a touch target) kept at two lines in the compact panel. */
+    const val COMPACT_ANSWER_MIN_HEIGHT_DP = 44
 
     data class FontSizePreferenceResolution(
         val fontSizeSp: Float,
@@ -221,26 +227,26 @@ internal object OverlayCustomization {
     }
 
     /**
-     * V3 icon header: every header action keeps a full 44dp touch target in default, compact
-     * 240dp narrow and maximized panels. The immediate-answer button shares this row.
+     * V3 icon header (AI-154): every header action keeps a full 48dp touch target in default,
+     * compact 240dp narrow and maximized panels. The immediate-answer button shares this row.
      */
     fun compactHeaderHeight(density: Float): Int =
-        (44f * density.coerceAtLeast(0.5f)).toInt().coerceAtLeast(1)
+        (MIN_TOUCH_TARGET_DP.toFloat() * density.coerceAtLeast(0.5f)).toInt().coerceAtLeast(1)
 
     fun compactImmediateHeight(density: Float): Int =
-        (44f * density.coerceAtLeast(0.5f)).toInt().coerceAtLeast(1)
+        (MIN_TOUCH_TARGET_DP.toFloat() * density.coerceAtLeast(0.5f)).toInt().coerceAtLeast(1)
 
     /** Readable English answer floor: about two lines at the default compact font size. */
     fun compactAnswerMinHeight(density: Float): Int =
-        (44f * density.coerceAtLeast(0.5f)).toInt().coerceAtLeast(1)
+        (COMPACT_ANSWER_MIN_HEIGHT_DP.toFloat() * density.coerceAtLeast(0.5f)).toInt().coerceAtLeast(1)
 
-    /** One compact translation-retry notice plus its top margin. */
+    /** One compact translation-retry notice (a 48dp touch target) plus its top margin. */
     fun compactNoticeReservedHeight(density: Float): Int =
-        (32f * density.coerceAtLeast(0.5f)).toInt().coerceAtLeast(1)
+        (MIN_TOUCH_TARGET_DP.toFloat() * density.coerceAtLeast(0.5f)).toInt().coerceAtLeast(1)
 
-    /** Answer card header holding the spoken-suggestion label and optional Chinese switch. */
+    /** Answer card header holding the spoken-suggestion label and 48dp Chinese switch. */
     fun answerHeaderHeight(density: Float, compact: Boolean): Int =
-        ((if (compact) 32f else 36f) * density.coerceAtLeast(0.5f)).toInt().coerceAtLeast(1)
+        (MIN_TOUCH_TARGET_DP.toFloat() * density.coerceAtLeast(0.5f)).toInt().coerceAtLeast(1)
 
     /** Question card header row holding the latest/history tag and cap hint. */
     fun questionHeaderHeight(density: Float, compact: Boolean): Int =

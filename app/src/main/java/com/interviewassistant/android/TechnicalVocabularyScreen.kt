@@ -288,6 +288,7 @@ internal fun TechnicalVocabularyScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .jomiLiquidBackground()
             .safeDrawingPadding()
             .imePadding()
             .padding(horizontal = 16.dp),
@@ -305,19 +306,23 @@ internal fun TechnicalVocabularyScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "overview") {
-                SchemeBCard(
-                    subtitle = stringResource(R.string.tech_vocab_subtitle),
-                ) {
-                    Surface(
-                        color = palette.accentIrisSoft,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, palette.accentIrisBorder),
+                JomiGlassCard(modifier = Modifier.fillMaxWidth()) {
+                    JomiSectionHeader(title = stringResource(R.string.tech_vocab_page_title))
+                    Text(
+                        text = stringResource(R.string.tech_vocab_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.inkSecondary,
+                    )
+                    JomiGlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = palette.accentIrisSoft,
+                        borderColor = palette.accentIrisBorder,
+                        shadowElevation = 0.dp,
                     ) {
                         Text(
                             text = stringResource(R.string.tech_vocab_local_notice),
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.accentIris,
-                            modifier = Modifier.padding(10.dp),
                         )
                     }
 
@@ -349,7 +354,7 @@ internal fun TechnicalVocabularyScreen(
                         }
                     }
 
-                    SchemeBPrimaryButton(
+                    JomiPrimaryButton(
                         text = stringResource(R.string.tech_vocab_action_add),
                         onClick = { showAddDialog = true },
                     )
@@ -400,7 +405,7 @@ internal fun TechnicalVocabularyScreen(
                                 )
                             },
                             second = { mod ->
-                                SchemeBSecondaryButton(
+                                JomiSecondaryButton(
                                     text = stringResource(R.string.tech_vocab_action_import),
                                     onClick = { showImportDialog = true },
                                     modifier = mod,
@@ -410,14 +415,14 @@ internal fun TechnicalVocabularyScreen(
 
                         SchemeBResponsiveTwoButtons(
                             first = { mod ->
-                                SchemeBSecondaryButton(
+                                JomiSecondaryButton(
                                     text = stringResource(R.string.tech_vocab_action_export),
                                     onClick = { showExportDialog = true },
                                     modifier = mod,
                                 )
                             },
                             second = { mod ->
-                                SchemeBSecondaryButton(
+                                JomiSecondaryButton(
                                     text = stringResource(
                                         if (showTesterCard) R.string.tech_vocab_action_hide_test_preview
                                         else R.string.tech_vocab_action_test_preview,
@@ -564,7 +569,7 @@ internal fun TechnicalVocabularyScreen(
             }
 
             item(key = "search_and_filter") {
-                SchemeBCard {
+                JomiGlassCard(modifier = Modifier.fillMaxWidth()) {
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it.take(64) },
@@ -605,7 +610,7 @@ internal fun TechnicalVocabularyScreen(
 
             if (filteredEntries.isEmpty()) {
                 item(key = "empty_list") {
-                    SchemeBCard {
+                    JomiGlassCard(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = stringResource(R.string.tech_vocab_empty_search),
                             style = MaterialTheme.typography.bodyMedium,

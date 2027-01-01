@@ -75,7 +75,11 @@ internal object RemoteQuestionLibrary {
 
     internal fun currentQuestion(question: String): String {
         val marker = Regex("(?s)^\\s*<spoken_background>.*?</spoken_background>\\s*Question:\\s*")
-        return question.replaceFirst(marker, "").trim().take(MAX_QUESTION_CHARS)
+        val spokenBackground = Regex("(?s)<\\s*spoken_background\\s*>.*?(?:<\\s*/\\s*spoken_background\\s*>|$)")
+        return stripLocalKnowledgeReferenceBlocks(question.replaceFirst(marker, ""))
+            .replace(spokenBackground, " ")
+            .trim()
+            .take(MAX_QUESTION_CHARS)
     }
 
     fun request(question: String, baseUrl: String): Request = Request.Builder()

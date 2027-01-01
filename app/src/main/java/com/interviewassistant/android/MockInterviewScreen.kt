@@ -12,6 +12,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -205,10 +206,10 @@ internal fun MockInterviewScreen(
         )
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize().jomiLiquidBackground()) {
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background,
+            color = Color.Transparent,
         ) {
             Column(
             modifier = Modifier
@@ -444,14 +445,15 @@ private fun MockInterviewTopBar(
 @Composable
 private fun SyntheticPreviewBanner() {
     val palette = mockSemanticColors()
-    Surface(
+    JomiGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = palette.warningContainer,
-        border = BorderStroke(1.dp, palette.warningAccent.copy(alpha = 0.35f)),
+        containerColor = palette.warningContainer,
+        borderColor = palette.warningAccent.copy(alpha = 0.35f),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        shadowElevation = 0.dp,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.Top,
         ) {
@@ -485,16 +487,17 @@ private fun MockInterviewErrorBanner(
     onOpenSettings: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    Surface(
+    JomiGlassCard(
         modifier = Modifier
             .fillMaxWidth()
             .semantics { liveRegion = LiveRegionMode.Polite },
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.errorContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+        containerColor = MaterialTheme.colorScheme.errorContainer,
+        borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f),
+        contentPadding = PaddingValues(16.dp),
+        shadowElevation = 0.dp,
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
@@ -578,17 +581,16 @@ private fun MockInterviewNoticeBanner(
     notice: String,
     onDismiss: () -> Unit,
 ) {
-    Surface(
+    JomiGlassCard(
         modifier = Modifier
             .fillMaxWidth()
             .semantics { liveRegion = LiveRegionMode.Polite },
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer,
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        contentPadding = PaddingValues(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
+        shadowElevation = 0.dp,
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1008,7 +1010,7 @@ private fun MockInterviewSetupContent(
             )
         }
 
-        SchemeBPrimaryButton(
+        JomiPrimaryButton(
             text = if (state.isSubmitting) {
                 stringResource(R.string.mock_interview_action_generating_busy)
             } else {
@@ -1057,14 +1059,11 @@ private fun MockInterviewProgressContent(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedButton(
+            JomiSecondaryButton(
+                text = stringResource(R.string.mock_interview_action_cancel_request),
                 onClick = onCancel,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp),
-            ) {
-                Text(stringResource(R.string.mock_interview_action_cancel_request))
-            }
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
@@ -1341,7 +1340,7 @@ private fun MockInterviewAnsweringContent(
 
             SchemeBResponsiveTwoButtons(
                 first = { mod ->
-                    SchemeBSecondaryButton(
+                    JomiSecondaryButton(
                         text = stringResource(R.string.mock_interview_action_prev_question),
                         enabled = state.safeQuestionIndex > 0 && !state.recording.isActive && !state.isSubmitting,
                         onClick = {
@@ -1352,7 +1351,7 @@ private fun MockInterviewAnsweringContent(
                     )
                 },
                 second = { mod ->
-                    SchemeBSecondaryButton(
+                    JomiSecondaryButton(
                         text = stringResource(R.string.mock_interview_action_next_question),
                         enabled = state.safeQuestionIndex < state.questions.lastIndex &&
                             !state.recording.isActive &&
@@ -1366,7 +1365,7 @@ private fun MockInterviewAnsweringContent(
                 },
             )
 
-            SchemeBPrimaryButton(
+            JomiPrimaryButton(
                 text = stringResource(
                     if (state.safeQuestionIndex < state.questions.lastIndex) {
                         R.string.mock_interview_action_confirm_and_next
@@ -1429,7 +1428,7 @@ private fun MockInterviewAnsweringContent(
             }
         }
 
-        SchemeBPrimaryButton(
+        JomiPrimaryButton(
             text = stringResource(
                 if (state.canEvaluate) R.string.mock_interview_action_finish_evaluate
                 else R.string.mock_interview_action_finish_session,
@@ -1737,14 +1736,13 @@ private fun VoiceDictationPanel(
             }
 
             if (belongsToQuestion && recording.hasTranscriptPreview) {
-                Surface(
+                JomiGlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    color = schemeB.surfaceCard,
-                    border = BorderStroke(1.dp, schemeB.borderHairline),
+                    contentPadding = PaddingValues(12.dp),
+                    shadowElevation = 0.dp,
                 ) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
@@ -1806,18 +1804,23 @@ private fun MockInterviewReportContent(
     val report = state.report
     if (report == null || !report.isValidated) {
         val schemeB = schemeBColors()
-        SchemeBCard(
-            title = stringResource(R.string.mock_interview_report_missing_title),
-            subtitle = stringResource(R.string.mock_interview_report_missing_body),
+        JomiGlassCard(
+            modifier = Modifier.fillMaxWidth(),
             containerColor = schemeB.semanticDangerBg,
             borderColor = schemeB.semanticDangerBorder,
         ) {
-            SchemeBPrimaryButton(
+            JomiSectionHeader(title = stringResource(R.string.mock_interview_report_missing_title))
+            Text(
+                text = stringResource(R.string.mock_interview_report_missing_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = schemeB.semanticDangerInk,
+            )
+            JomiPrimaryButton(
                 text = stringResource(R.string.mock_interview_action_re_evaluate),
                 enabled = !state.isSubmitting && state.settings.textProviderReady,
                 onClick = { onAction(MockInterviewAction.RequestReEvaluate) },
             )
-            SchemeBSecondaryButton(
+            JomiSecondaryButton(
                 text = stringResource(R.string.mock_interview_action_back_to_answers),
                 enabled = !state.isSubmitting,
                 onClick = { onAction(MockInterviewAction.ReturnToAnswering) },
@@ -1839,13 +1842,12 @@ private fun MockInterviewReportContent(
     }
 
     // Overall score & summary card
-    Card(
+    JomiGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        contentPadding = PaddingValues(18.dp),
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -2010,13 +2012,12 @@ private fun MockInterviewReportContent(
         var expanded by rememberSaveable(question.id) { mutableStateOf(false) }
         val itemScoreTone = itemReport?.let { scoreColors(it.score, palette) }
 
-        Card(
+        JomiGlassCard(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            contentPadding = PaddingValues(18.dp),
         ) {
             Column(
-                modifier = Modifier.padding(18.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(
@@ -2274,14 +2275,13 @@ private fun MockInterviewHistoryContent(
                         }
                     }
 
-                    Surface(
+                    JomiGlassCard(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant),
+                        contentPadding = PaddingValues(14.dp),
+                        shadowElevation = 0.dp,
                     ) {
                         Column(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Row(
@@ -2339,7 +2339,7 @@ private fun MockInterviewHistoryContent(
 
                             SchemeBResponsiveTwoButtons(
                                 first = { mod ->
-                                    SchemeBPrimaryButton(
+                                    JomiPrimaryButton(
                                         text = stringResource(
                                             if (item.hasReport) {
                                                 R.string.mock_interview_action_view_report
@@ -2542,10 +2542,15 @@ private fun MockSectionCard(
     subtitle: String,
     content: @Composable () -> Unit,
 ) {
-    SchemeBCard(
-        title = title,
-        subtitle = subtitle,
-    ) {
+    JomiGlassCard(modifier = Modifier.fillMaxWidth()) {
+        JomiSectionHeader(title = title)
+        if (subtitle.isNotBlank()) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         content()
     }
 }
@@ -3106,12 +3111,13 @@ internal fun MockInterviewInteractivePreview(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .jomiLiquidBackground(),
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 1.dp,
+            shadowElevation = 0.dp,
+            tonalElevation = 0.dp,
         ) {
             Row(
                 modifier = Modifier

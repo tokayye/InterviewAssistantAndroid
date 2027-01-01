@@ -25,6 +25,12 @@
     <string name="history_search_count">找到 %1$d 场匹配记录</string>
     <string name="history_search_empty">未找到包含该关键词的面试记录。</string>
     <string name="history_empty_list">暂无已保存的面试场次。开启记录后，实战面试和模拟面试会自动按场次保留在此。</string>
+    <string name="history_recent_group">最近 7 天</string>
+    <string name="history_older_group">更早</string>
+    <string name="history_manage_retention">管理保存时间</string>
+    <string name="history_metric_duration">时长</string>
+    <string name="history_metric_questions">题数</string>
+    <string name="history_metric_favorites">收藏</string>
     <string name="history_match_hits">命中 %1$d 处</string>
     <string name="history_field_metadata">场次信息</string>
     <string name="history_field_question">题目</string>

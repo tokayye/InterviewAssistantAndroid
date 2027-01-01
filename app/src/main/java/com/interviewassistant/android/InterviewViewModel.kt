@@ -3,7 +3,10 @@ package com.interviewassistant.android
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.Uri
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -1493,8 +1496,54 @@ internal class LiveHistorySaveCoordinator(
     }
 }
 
-class InterviewViewModel(application: Application) : AndroidViewModel(application) {
-    private val contextPrefs = application.getSharedPreferences("interview_context", Context.MODE_PRIVATE)
+internal class InterviewViewModelTestHooks(
+    val scope: CoroutineScope? = null,
+    val postMain: ((() -> Unit) -> Unit)? = null,
+    val backgroundDispatcher: CoroutineDispatcher? = null,
+    val initialHistory: List<InterviewTurn>? = null,
+    val historyController: InterviewHistoryController? = null,
+    val localKnowledgeController: LocalKnowledgeController? = null,
+    val projectDocuments: List<ProjectDocument>? = null,
+    val contextPrefs: SharedPreferences? = null,
+    val technicalVocabulary: TechnicalVocabularyController? = null,
+    val voiceprint: VoiceprintController? = null,
+)
+
+private data class PromptContextPlan(
+    val historyKey: String,
+    val accessRevision: Long?,
+    val safeResolved: ResolvedQuestionContext,
+    val safeHistory: List<InterviewTurn>,
+    val derivedProvenance: LocalKnowledgeHistoryGuard.DerivedProvenance,
+    val safeFollowUpNote: String,
+    val safeRetrievalQuery: String,
+    val queryChangedDuringRequest: Boolean,
+    val safeProjectContext: String,
+)
+
+private fun historyKeyOf(history: List<InterviewTurn>): String = history.joinToString("\u0001") { turn ->
+    listOf(
+        turn.id,
+        turn.question,
+        turn.answer,
+        turn.candidateActualAnswer,
+        turn.candidateAnswerSource.name,
+        turn.knowledgeProvenanceComplete.toString(),
+        turn.localKnowledgeSources.toString(),
+        turn.derivedKnowledgeSources.toString(),
+        turn.knowledgeLibraryIds.toString(),
+    ).joinToString("\u0002")
+}
+
+class InterviewViewModel internal constructor(
+    application: Application,
+    private val testHooks: InterviewViewModelTestHooks?,
+) : AndroidViewModel(application) {
+    /** Public entry point required by AndroidX AndroidViewModelFactory reflection. */
+    constructor(application: Application) : this(application, null)
+
+    private val contextPrefs = testHooks?.contextPrefs
+        ?: application.getSharedPreferences("interview_context", Context.MODE_PRIVATE)
     private val savedResumes = readResumes()
     private val projects = ProjectLibrary(application)
     private val mutable = MutableStateFlow(InterviewState(
@@ -1511,15 +1560,23 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
         spokenTriggerMode = SpokenTriggerMode.parse(contextPrefs.getString("spoken_trigger_mode", null)),
         spokenTriggerWords = SpokenTriggerWords.parse(contextPrefs.getString("spoken_trigger_words", null)),
         localMicTriggerConsent = contextPrefs.getBoolean("local_mic_trigger_consent", false),
+        history = testHooks?.initialHistory ?: emptyList(),
     ))
     internal val state = mutable.asStateFlow()
     private val settings = CredentialStore(application)
-    private val main = Handler(Looper.getMainLooper())
+    private val main: Handler by lazy { Handler(Looper.getMainLooper()) }
+    private val appScope: CoroutineScope get() = testHooks?.scope ?: viewModelScope
+    private val backgroundDispatcher: CoroutineDispatcher
+        get() = testHooks?.backgroundDispatcher ?: Dispatchers.Default
+    private fun postMain(block: () -> Unit) {
+        val hook = testHooks?.postMain
+        if (hook != null) hook(block) else main.post(block)
+    }
     private var request: Call? = null
     private var retrievalJob: kotlinx.coroutines.Job? = null
     private val localHighlightReveal = LocalHighlightRevealScheduler(
         schedule = { delayMs, block ->
-            val job = viewModelScope.launch {
+            val job = appScope.launch {
                 delay(delayMs)
                 block()
             }
@@ -1544,6 +1601,8 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
     private var resumeRequestId = 0L
     private val liveDiagnostics: LiveDiagnosticsRecorder?
         get() = (getApplication<Application>() as? InterviewApplication)?.liveDiagnostics
+    private val voiceLatency: VoiceLatencyTracker?
+        get() = (getApplication<Application>() as? InterviewApplication)?.voiceLatencyTracker
     private val questions = QuestionQueue().apply { baseline(TranscriptStore.state.value.finalizedCount) }
     private val oralSession = SpokenQuestionSession()
     private val transcriptQuestionDispatcher = TranscriptQuestionDispatcher(questions, diagnostics = { event ->
@@ -1558,6 +1617,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             AutoQuestionEventKind.HELD -> LiveDiagnosticEventKind.SUBMIT_BLOCKED
             AutoQuestionEventKind.DISPATCHED, AutoQuestionEventKind.RETRY_DISPATCHED,
             AutoQuestionEventKind.RECOVERED_AFTER_ERROR -> LiveDiagnosticEventKind.QUESTION_JUDGED
+            AutoQuestionEventKind.ORAL_CLASSIFIED -> LiveDiagnosticEventKind.QUESTION_JUDGED
             AutoQuestionEventKind.ANSWER_FAILED -> LiveDiagnosticEventKind.ANSWER_FAILED
             AutoQuestionEventKind.BASELINE -> null
         }
@@ -1566,10 +1626,10 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                 kind,
                 source = "QUESTION_QUEUE",
                 questionId = event.finalIndex,
-                elapsedMs = event.waitMs ?: event.sinceErrorMs,
-                outcome = event.decision?.name ?: event.blockedBy.name,
-                errorClass = event.reason?.name.orEmpty(),
-                chars = event.charCount,
+                elapsedMs = event.waitMs ?: event.sinceErrorMs ?: event.elapsedMs,
+                outcome = event.oralAction ?: event.decision?.name ?: event.blockedBy.name,
+                errorClass = event.reason?.name ?: event.oralReason.orEmpty(),
+                chars = event.charCount ?: event.qLen,
                 count = event.queueSize,
             )
         }
@@ -1577,13 +1637,15 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
         liveDiagnostics = { kind, index, chars, outcome, rawText, correctedText ->
             liveDiagnostics?.record(kind, source = "ORAL_TRANSCRIPT", questionId = index, chars = chars,
                 outcome = outcome, rawText = rawText, correctedText = correctedText)
-        })
+        },
+        voiceLatency = voiceLatency)
     private val oralAnswers = SpokenAnswerRequestCoordinator(
         session = oralSession,
         dispatcher = transcriptQuestionDispatcher,
         gate = answerRequests,
     )
     private var observedTranscriptCount = TranscriptStore.state.value.finalizedCount
+    private var pendingTriggerSubmission: TriggerDecision? = null
     private var recordedTimelineCount = TranscriptStore.state.value.finalizedCount
     private var lastProcessedTimelineSeq = TranscriptStore.state.value.finalizedCount
     private val timelineConsumerId: Long = TranscriptStore.registerTimelineConsumer(lastProcessedTimelineSeq)
@@ -1610,9 +1672,14 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
     private var stopAssistFinalSequence: Long? = null
     internal var answerRequesterForTest: LiveAnswerRequester? = null
     internal var translationRequesterForTest: LiveAnswerRequester? = null
+    private val conversationTopicTracker = ConversationTopicTracker()
     private var oralUsageReport: AnswerUsageReport? = null
     internal var retrievalSuspendHookForTest: (suspend () -> Unit)? = null
     internal var preSendHookForTest: (() -> Unit)? = null
+    internal var remoteQuestionCallFactoryForTest: Call.Factory? = null
+    internal var preRemoteRequestHookForTest: (() -> Unit)? = null
+    internal var latestAttemptGateForTest: AnswerAttemptAuthorizationGate? = null
+    private val remoteQuestionConfigVersion = java.util.concurrent.atomic.AtomicLong(0L)
     private class TurnTranslationScope(
         val turnId: String,
         val requestId: Long,
@@ -1791,7 +1858,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                 )
             }
         }
-        viewModelScope.launch {
+        appScope.launch {
             TranscriptStore.state.collect { transcript ->
                 // HIS-03: persist timestamped & source-attributed transcript timeline ONLY when explicitly authorized,
                 // surfacing storage failures / restore blocks for safe deduplicated retry instead of dropping silently.
@@ -2039,7 +2106,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
     fun importResume(uri: Uri) {
         if (mutable.value.importingResume || mutable.value.autoAssist) return
         mutable.value = mutable.value.copy(importingResume = true, notice = "")
-        viewModelScope.launch {
+        appScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching { ResumeImporter.read(getApplication(), uri) }
             }
@@ -2083,8 +2150,8 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
         resumeRequest = runCatching {
             InterviewNetwork.requestAnswer(secrets, resumeSummaryPrompt(), document.text.take(20_000),
                 purpose = AnswerPurpose.RESUME_SUMMARY,
-                onToken = { piece -> main.post { if (resumeRequestId == token) output += piece } },
-                onDone = { error -> main.post {
+                onToken = { piece -> postMain { if (resumeRequestId == token) output += piece } },
+                onDone = { error -> postMain {
                     if (resumeRequestId == token) {
                         resumeRequest = null
                         val result = runCatching {
@@ -2113,7 +2180,8 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
         mutable.value = mutable.value.copy(resumeAiError = "", notice = "已清除 AI 整理结果，原文已保留")
     }
 
-    private fun loadProjectDocuments(): List<ProjectDocument> = runCatching { projects.load() }.getOrDefault(emptyList())
+    private fun loadProjectDocuments(): List<ProjectDocument> =
+        testHooks?.projectDocuments ?: runCatching { projects.load() }.getOrDefault(emptyList())
 
     private fun normalizationHints(): String {
         val current = mutable.value
@@ -2141,16 +2209,21 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun technicalVocabulary(): TechnicalVocabularyController =
-        getApplication<InterviewApplication>().technicalVocabularyController
+        testHooks?.technicalVocabulary
+            ?: getApplication<InterviewApplication>().technicalVocabularyController
 
     private fun localKnowledgeControllerOrNull(): LocalKnowledgeController? =
-        (getApplication<Application>() as? InterviewApplication)?.localKnowledgeController
+        testHooks?.localKnowledgeController
+            ?: (getApplication<Application>() as? InterviewApplication)?.localKnowledgeController
 
     internal fun voiceprint(): VoiceprintController =
-        getApplication<InterviewApplication>().voiceprintController
+        testHooks?.voiceprint
+            ?: getApplication<InterviewApplication>().voiceprintController
 
     internal fun historyController(): InterviewHistoryController =
-        historyControllerOverrideForTest ?: getApplication<InterviewApplication>().historyController
+        historyControllerOverrideForTest
+            ?: testHooks?.historyController
+            ?: getApplication<InterviewApplication>().historyController
 
     internal fun setHistoryControllerForTest(controller: InterviewHistoryController?) {
         synchronized(historySyncLock) {
@@ -2185,7 +2258,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
     private fun observeHistoryController() {
         historyObserverJob?.cancel()
         val controller = runCatching { historyController() }.getOrNull() ?: return
-        historyObserverJob = viewModelScope.launch {
+        historyObserverJob = appScope.launch {
             controller.state.collect { historyState ->
                 syncWithHistoryState(historyState, controller)
             }
@@ -2213,6 +2286,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
 
         if (wasDeleted || switchedToDifferentActive || (epochAdvanced && !stopOwnsEpochAdvance)) {
             invalidateStopAssistPending()
+            conversationTopicTracker.clear()
             cancelActiveTranslations()
             answerRequests.invalidate()
             oralAnswers.clearDedupKey()
@@ -2530,10 +2604,10 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
         val requestId = ++jdOcrRequestId
         val images = selection.images
         mutable.value = mutable.value.copy(jdOcr = JdOcrState.Processing(0, 0, images))
-        jdOcrJob = viewModelScope.launch {
+        jdOcrJob = appScope.launch {
             try {
                 val text = LocalJdOcrEngine(getApplication<Application>().contentResolver).recognize(images.map { it.uri }) { completed, total ->
-                    main.post {
+                    postMain {
                         if (canApplyOcrResult(requestId, jdOcrRequestId, cancelled = false) &&
                             mutable.value.jdOcr is JdOcrState.Processing) {
                             mutable.value = mutable.value.copy(jdOcr = JdOcrState.Processing(completed, total, images))
@@ -2599,13 +2673,13 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
         jdAiCall = runCatching {
             InterviewNetwork.requestAnswer(secrets, jobDescriptionOrganizationPrompt(), sourceDraft,
                 purpose = AnswerPurpose.JD_ORGANIZE,
-                onToken = { token -> main.post {
+                onToken = { token -> postMain {
                     val current = mutable.value.jdOcr as? JdOcrState.Preview
                     if (requestCanUpdateJd(id, current, sourceDraft)) {
                         output += token
                         mutable.value = mutable.value.copy(jdOcr = current!!.copy(aiDraft = output))
                     }
-                } }, onDone = { error -> main.post {
+                } }, onDone = { error -> postMain {
                     val current = mutable.value.jdOcr as? JdOcrState.Preview
                     if (requestCanUpdateJd(id, current, sourceDraft)) {
                         jdAiCall = null
@@ -2643,10 +2717,10 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
         val images = selection.images
         val providerLabel = "${provider.name} · ${provider.model}"
         mutable.value = mutable.value.copy(jdOcr = JdOcrState.VisionProcessing(images, providerLabel))
-        jdOcrJob = viewModelScope.launch {
+        jdOcrJob = appScope.launch {
             try {
                 val payload = JdVisionImageEncoder(getApplication<Application>().contentResolver).encode(images.map { it.uri }) { done, total ->
-                    main.post {
+                    postMain {
                         val current = mutable.value.jdOcr as? JdOcrState.VisionProcessing
                         if (requestCanUpdateVision(id, current)) mutable.value = mutable.value.copy(
                             jdOcr = current!!.copy(completedSlices = done, totalSlices = total))
@@ -2657,13 +2731,13 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                     "请按系统要求读取这些招聘截图，并输出岗位 JD 正文。", payload)
                 val output = StringBuilder()
                 jdAiCall = InterviewNetwork.requestJdVision(request, provider,
-                    onToken = { piece -> main.post {
+                    onToken = { piece -> postMain {
                         val current = mutable.value.jdOcr as? JdOcrState.VisionProcessing
                         if (requestCanUpdateVision(id, current)) {
                             output.append(piece)
                             mutable.value = mutable.value.copy(jdOcr = current!!.copy(output = output.toString()))
                         }
-                    } }, onDone = { error -> main.post {
+                    } }, onDone = { error -> postMain {
                         val current = mutable.value.jdOcr as? JdOcrState.VisionProcessing
                         if (requestCanUpdateVision(id, current)) {
                             jdAiCall = null
@@ -2717,6 +2791,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             healthCheckJob?.cancel()
             healthCheckJob = null
         }
+        remoteQuestionConfigVersion.incrementAndGet()
         contextPrefs.edit().putBoolean("remote_question_enabled", enabled).apply()
         mutable.value = mutable.value.copy(remoteQuestionEnabled = enabled,
             remoteQuestionStatus = if (enabled) "" else "题库已关闭",
@@ -2726,6 +2801,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun setRemoteQuestionBaseUrl(baseUrl: String): Boolean {
         val normalized = if (baseUrl.isBlank()) "" else RemoteQuestionLibrary.normalizeBaseUrl(baseUrl) ?: return false
+        remoteQuestionConfigVersion.incrementAndGet()
         contextPrefs.edit().putString("remote_question_base_url", normalized).apply()
         mutable.value = mutable.value.copy(remoteQuestionBaseUrl = normalized)
         return true
@@ -2733,7 +2809,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun checkRemoteQuestionConnection() {
         if (!mutable.value.remoteQuestionEnabled || healthCheckJob?.isActive == true) return
-        healthCheckJob = viewModelScope.launch {
+        healthCheckJob = appScope.launch {
             mutable.value = mutable.value.copy(remoteHealthStatus = "正在连接题库…")
             val available = RemoteQuestionLibrary.checkHealthWithin(baseUrl = mutable.value.remoteQuestionBaseUrl) == true
             mutable.value = mutable.value.copy(remoteHealthStatus =
@@ -2767,7 +2843,8 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
         request = null
         val stoppedKey = oralAnswers.activeDedupKey
         oralAnswers.clearDedupKey()
-        if (stoppedKey != null) transcriptQuestionDispatcher.onAnswerStopped(stoppedKey)
+        transcriptQuestionDispatcher.onAnswerStopped(stoppedKey)
+        transcriptQuestionDispatcher.clearDispatchedQuestion()
         if (current.generating) mutable.value = current.copy(
             generating = false,
             answerRetryAttempt = 0,
@@ -2945,6 +3022,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                 liveDiagnostics?.record(LiveDiagnosticEventKind.SUBMIT_BLOCKED, source = "ORAL_SESSION",
                     questionId = action.record.id, revision = action.record.revision, outcome = "duplicate",
                     chars = action.record.rawText.length)
+                voiceLatency?.noteDuplicateRequest()
                 mutable.value = syncOralHistory(mutable.value.copy(notice = "已识别为同一问题，未重复请求"))
             }
             is OralSessionAction.Ignore -> {
@@ -2970,7 +3048,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
         if (oralPending) {
             val waitMs = ((oral?.pendingDeadlineMs ?: System.currentTimeMillis()) - System.currentTimeMillis() + 40L)
                 .coerceAtLeast(40L)
-            fragmentFlushJob = viewModelScope.launch {
+            fragmentFlushJob = appScope.launch {
                 delay(waitMs)
                 if (!mutable.value.autoAssist) return@launch
                 val actions = transcriptQuestionDispatcher.tickOral(
@@ -2999,7 +3077,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             }
             return
         }
-        fragmentFlushJob = viewModelScope.launch {
+        fragmentFlushJob = appScope.launch {
             delay(QuestionQueue.FRAGMENT_TIMEOUT_MS + 120L)
             if (!mutable.value.autoAssist) return@launch
             val flushed = transcriptQuestionDispatcher.flushExpiredFragments(
@@ -3132,7 +3210,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
     private fun triggerRecommendedBankDailyCheck() {
         if (recommendedBankCheckJob?.isActive == true) return
         val controller = localKnowledgeControllerOrNull() ?: return
-        recommendedBankCheckJob = viewModelScope.launch {
+        recommendedBankCheckJob = appScope.launch {
             runCatching { controller.checkRecommendedBankIfDue() }
         }
     }
@@ -3224,7 +3302,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             onStatus = { status ->
                 latestStatus.set(status)
                 recordLocalMicDiagnostic("channel_status", errorClass = localMicStatusClass(status))
-                main.post {
+                postMain {
                     if (!viewModelCleared && localMicTrigger === created) {
                         mutable.value = mutable.value.copy(
                             localMicTriggerStatus = status,
@@ -3234,7 +3312,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             },
             onUtterance = { text ->
-                main.post {
+                postMain {
                     if (!viewModelCleared && localMicTrigger === created && created?.isRunning() == true) {
                         handleLocalMicUtterance(text)
                     }
@@ -3242,7 +3320,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             },
             onExited = {
                 recordLocalMicDiagnostic("exited")
-                main.post {
+                postMain {
                     if (!viewModelCleared && localMicTrigger === created) {
                         localMicTrigger = null
                         if (localMicStartPending) {
@@ -3305,6 +3383,15 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun handleTriggerDecision(decision: TriggerDecision) {
+        pendingTriggerSubmission = if (
+            decision.submitted &&
+            decision.source != "manual" &&
+            decision.matchedTrigger.isNotBlank()
+        ) {
+            decision
+        } else {
+            null
+        }
         val manual = decision.source == "manual"
         val status = when {
             decision.submitted -> if (manual) "已提交问题：${decision.question.take(48)}"
@@ -3608,29 +3695,29 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
         val buffer = StringBuilder()
         val finished = java.util.concurrent.atomic.AtomicBoolean(false)
         val onTok: (String) -> Unit = { token ->
-            main.post {
-                if (finished.get() || !isTranslationRetryRequestValid(requestId, snapshot)) return@post
+            postMain {
+                if (finished.get() || !isTranslationRetryRequestValid(requestId, snapshot)) return@postMain
                 synchronized(buffer) { buffer.append(token) }
             }
         }
         val onDone: (String?) -> Unit = { error ->
-            main.post {
-                if (!finished.compareAndSet(false, true)) return@post
-                if (!isTranslationRetryRequestValid(requestId, snapshot)) return@post
+            postMain {
+                if (!finished.compareAndSet(false, true)) return@postMain
+                if (!isTranslationRetryRequestValid(requestId, snapshot)) return@postMain
                 if (!error.isNullOrBlank()) {
                     markQuestionTranslationRetryFailed(requestId, snapshot, error)
-                    return@post
+                    return@postMain
                 }
                 val raw = synchronized(buffer) { buffer.toString() }
                 val parsed = BilingualTranslation.parseQuestionChineseTranslationRetry(raw)
                 if (parsed.isBlank()) {
                     markQuestionTranslationRetryFailed(requestId, snapshot, "题目中文释义解析失败，请重试")
-                    return@post
+                    return@postMain
                 }
                 val consistency = BilingualTranslation.checkNumericConsistency(snapshot.displayQuestion, parsed)
                 if (!consistency.isConsistent) {
                     markQuestionTranslationRetryFailed(requestId, snapshot, "题目中文释义与英文数字或单位不一致，请重试")
-                    return@post
+                    return@postMain
                 }
                 applyQuestionTranslationRetrySuccess(requestId, snapshot, parsed)
             }
@@ -3762,15 +3849,15 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             val buffer = StringBuilder()
             val finished = java.util.concurrent.atomic.AtomicBoolean(false)
             val onTok: (String) -> Unit = { token ->
-                main.post {
-                    if (finished.get() || !isTranslationRetryRequestValid(requestId, snapshot)) return@post
+                postMain {
+                    if (finished.get() || !isTranslationRetryRequestValid(requestId, snapshot)) return@postMain
                     synchronized(lock) { buffer.append(token) }
                 }
             }
             val onDone: (String?) -> Unit = { error ->
-                main.post {
-                    if (!finished.compareAndSet(false, true)) return@post
-                    if (!isTranslationRetryRequestValid(requestId, snapshot)) return@post
+                postMain {
+                    if (!finished.compareAndSet(false, true)) return@postMain
+                    if (!isTranslationRetryRequestValid(requestId, snapshot)) return@postMain
                     val translated = synchronized(lock) { buffer.toString().trim() }
                     var validationError = ""
                     val ok = if (!error.isNullOrBlank()) {
@@ -3809,7 +3896,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                             lastError = errors.lastOrNull().orEmpty()
                         }
                     }
-                    if (!allDone) return@post
+                    if (!allDone) return@postMain
                     applyAnswerTranslationRetryCompleted(
                         requestId = requestId,
                         snapshot = snapshot,
@@ -3921,7 +4008,11 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
         // building prompt context so deleted Q&A turns can NEVER enter subsequent LLM requests.
         runCatching { syncWithHistoryState(historyController().state.value, historyController()) }
         val current = mutable.value
-        val dispatchedQuestion = transcriptQuestionDispatcher.currentDispatchedQuestion()?.takeIf { it.automatic }
+        val dispatchedQuestion = if (manualRequest) {
+            null
+        } else {
+            transcriptQuestionDispatcher.currentDispatchedQuestion()?.takeIf { it.automatic }
+        }
         val candidateOralId = if (oralQuestionIdParam != null) oralQuestionIdParam else dispatchedQuestion?.questionId
         val boundOralRevision = if (oralQuestionIdParam != null) oralRevisionParam else dispatchedQuestion?.revision ?: 1
         val requestCredentials = credentials()
@@ -3984,6 +4075,15 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             activeUiTurnTranslationScope = null
         }
         val turnStartedAt = System.currentTimeMillis()
+        if (effectiveOralQuestionId != null || dispatchedQuestion != null) {
+            voiceLatency?.noteSubmitted(
+                finalIndex = dispatchedQuestion?.finalIndex,
+                questionId = effectiveOralQuestionId,
+                atMs = turnStartedAt,
+            )
+        }
+        var firstBodyTokenNoted = false
+        var firstDisplayNoted = false
         val selectedResumeName = current.resumes.firstOrNull { it.id == current.selectedResumeId }?.name.orEmpty()
         var output = ""
         retrievalJob?.cancel()
@@ -3992,32 +4092,33 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
         request?.cancel()
         request = null
         clearTranslationRetryContext()
-        val matchedRaw = resolveRawQuestionAndCorrections(displayQuestion)
-        val historyAuthorizationController = localKnowledgeControllerOrNull()
-        val authorizedHistoryForRequest = LocalKnowledgeHistoryGuard.authorizedHistory(
-            current.history,
-            historyAuthorizationController,
+        val triggerSubmission = pendingTriggerSubmission?.takeIf { !manualRequest && it.question == question }
+        pendingTriggerSubmission = null
+        val matchedRaw = resolveRawQuestionAndCorrections(
+            correctedDisplayQuestion = displayQuestion,
+            fromSpokenTrigger = triggerSubmission != null,
+            triggerWords = mutable.value.spokenTriggerWords,
+            sourceFinalIndex = triggerSubmission?.sourceFinalIndex,
         )
-        val lastTurn = LocalKnowledgeHistoryGuard.followUpSourceTurn(
-            current.history,
-            historyAuthorizationController,
-        )
-        val hasUnauthorizedLastTurn = current.history.isNotEmpty() && lastTurn == null
-        val isFollowUp = lastTurn != null && FollowUpContextResolver.isShortFollowUp(displayQuestion, hasConversationContext = true)
-        val retrievalQuery = FollowUpContextResolver.buildRetrievalQuery(displayQuestion, lastTurn)
-        val baseFollowUpNote = FollowUpContextResolver.buildPromptFollowUpNote(displayQuestion, lastTurn)
-        val explicitInheritedContext = if (hasUnauthorizedLastTurn) {
-            ""
-        } else {
-            stripLocalKnowledgeReferenceBlocks(
-                dispatchedQuestion?.inheritedContext.orEmpty(),
-            )
+        // AI-170: confirmed interviewer question still streaming when a follow-up arrives. Its
+        // partial answer is never treated as a completed/confirmed candidate answer.
+        val pendingStreamingQuestion = if (
+            current.generating &&
+            current.activeQuestion.isNotBlank() &&
+            current.activeQuestion.trim() != displayQuestion.trim() &&
+            current.history.none { it.question.trim() == current.activeQuestion.trim() }
+        ) {
+            current.activeQuestion
+        } else null
+        val contextSessionId = requestSessionId ?: "live-session"
+        val boundQuestionId = effectiveOralQuestionId ?: dispatchedQuestion?.questionId
+        val boundDispatchedQuestion = dispatchedQuestion?.takeIf {
+            it.questionId == boundQuestionId && it.revision == boundOralRevision
         }
-        val followUpNote = if (explicitInheritedContext.isNotBlank()) {
-            "Related previous question context (current question first, use only as context): $explicitInheritedContext\n$baseFollowUpNote"
-        } else {
-            baseFollowUpNote
-        }
+        val boundInheritedContextRaw = boundQuestionId?.let { questionId ->
+            oralSession.recordFor(questionId)?.inheritedContext?.takeIf { it.isNotBlank() }
+                ?: boundDispatchedQuestion?.inheritedContext.orEmpty()
+        }.orEmpty()
         val preserveTerms = runCatching {
             technicalVocabulary().state.value.entries
                 .filter { it.isActive }
@@ -4050,7 +4151,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             activeQuestion = question,
             activeQuestionRaw = oralRecord?.rawText?.takeIf { it.isNotBlank() } ?: matchedRaw.first,
             activeQuestionCorrections = matchedRaw.second,
-            activeQuestionIsFollowUp = oralRecord?.isFollowUp == true || isFollowUp,
+            activeQuestionIsFollowUp = oralRecord?.isFollowUp == true,
             activeQuestionTranslation = if (preservePartial) current.activeQuestionTranslation else "",
             activeQuestionTranslationStatus = when {
                 !requestChineseTranslation -> BilingualTranslationStatus.NOT_NEEDED
@@ -4076,31 +4177,112 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                 else -> LiveHistorySaveStatus.IDLE
             },
         ))
-        // Reload project documents to ensure fresh retrieval
-        val activeProjects = loadProjectDocuments().filter { it.text.isNotBlank() }
-        val projectContext = ProjectRetrieval.retrieve(activeProjects, retrievalQuery, authorizedHistoryForRequest, topK = 3, maxChars = 6_000)
-        retrievalJob = viewModelScope.launch {
+        retrievalJob = appScope.launch {
             val localController = localKnowledgeControllerOrNull()
+            // Capture the authorization revision and live remote-question configuration BEFORE
+            // reading the authorized history snapshot / running retrieval. Any later change
+            // (revocation, toggle, address change) must block or discard the remote lookup.
+            val initialAccessRevision = localController?.state?.value?.accessRevision
+            val launchState = mutable.value
+            val initialRemoteEnabled = launchState.remoteQuestionEnabled
+            val initialRemoteBaseUrl = launchState.remoteQuestionBaseUrl
+            val initialRemoteConfigVersion = remoteQuestionConfigVersion.get()
+            val launchHistorySnapshot = current.history
+            // All history parsing/resolution runs on the background dispatcher, never on the main thread.
+            val launchHistoryKey = withContext(backgroundDispatcher) { historyKeyOf(launchHistorySnapshot) }
+            val authorizedHistoryForRequest = withContext(backgroundDispatcher) {
+                LocalKnowledgeHistoryGuard.authorizedHistory(launchHistorySnapshot, localController)
+            }
+            val lastTurn = withContext(backgroundDispatcher) {
+                LocalKnowledgeHistoryGuard.followUpSourceTurn(launchHistorySnapshot, localController)
+            }
+            val hasUnauthorizedLastTurn = current.history.isNotEmpty() && lastTurn == null
+            val explicitInheritedContext = if (hasUnauthorizedLastTurn) {
+                ""
+            } else {
+                stripLocalKnowledgeReferenceBlocks(boundInheritedContextRaw)
+            }
+            val inheritedQueueContextMeta = boundQuestionId?.let { questionId ->
+                InheritedQueueContextMeta(
+                    questionId = questionId,
+                    sessionId = contextSessionId,
+                    revision = boundOralRevision,
+                    text = explicitInheritedContext,
+                )
+            }?.takeIf { explicitInheritedContext.isNotBlank() }
+            fun resolveConversationContext(history: List<InterviewTurn>): ResolvedQuestionContext =
+                ConversationContextResolver.resolve(
+                    ConversationContextInput(
+                        sessionId = contextSessionId,
+                        currentQuestion = displayQuestion,
+                        authorizedHistory = history,
+                        previousTopicState = conversationTopicTracker.current(requestSessionId),
+                        inheritedQueueContext = explicitInheritedContext,
+                        inheritedQueueContextMeta = inheritedQueueContextMeta,
+                        language = current.language,
+                        pendingQuestionId = if (pendingStreamingQuestion != null) "pending-streaming-question" else null,
+                        pendingQuestion = pendingStreamingQuestion,
+                        currentQuestionId = boundQuestionId,
+                        currentQuestionRevision = boundOralRevision,
+                    ),
+                )
+            val resolvedContext = withContext(backgroundDispatcher) {
+                resolveConversationContext(authorizedHistoryForRequest)
+            }
+            val isFollowUp = resolvedContext.isFollowUp || resolvedContext.relation == QuestionRelation.UNCERTAIN
+            postMain {
+                if (answerRequests.isCurrent(id)) {
+                    mutable.update { stateNow ->
+                        if (stateNow.activeQuestionId == effectiveOralQuestionId &&
+                            stateNow.activeQuestion == question &&
+                            stateNow.activeQuestionRevision == boundOralRevision
+                        ) {
+                            stateNow.copy(activeQuestionIsFollowUp = isFollowUp)
+                        } else stateNow
+                    }
+                }
+            }
+            val retrievalQuery = resolvedContext.retrievalQuery.ifBlank { displayQuestion }
             val pendingLocalInjection = if (localController != null) {
-                withContext(Dispatchers.Default) {
+                withContext(backgroundDispatcher) {
                     KnowledgeAnswerInjectionResolver.retrieve(localController, retrievalQuery, topK = 5)
                 }
             } else KnowledgeAnswerInjection.EMPTY
-            // Local retrieval is normally <100ms, but points are held back for the anti-flicker
-            // delay (see LocalHighlightRevealScheduler) so fast AI replies never flash them.
-            val pendingHighlights = buildLocalAnswerHighlights(
-                pendingLocalInjection.outcome?.hits.orEmpty(),
-                query = retrievalQuery,
-            )
-            if (answerRequests.isCurrent(id)) {
-                localHighlightReveal.offer(pendingHighlights, localHighlightToken)
+            // Authorization and remote configuration must still match the captured baseline before
+            // any remote question-bank request leaves the device.
+            preRemoteRequestHookForTest?.invoke()
+            currentCoroutineContext().ensureActive()
+            fun remoteConfigUnchangedLive(): Boolean {
+                val live = mutable.value
+                return remoteQuestionConfigVersion.get() == initialRemoteConfigVersion &&
+                    live.remoteQuestionEnabled == initialRemoteEnabled &&
+                    live.remoteQuestionBaseUrl == initialRemoteBaseUrl
             }
-            val retrieved = if (current.remoteQuestionEnabled) {
-                RemoteQuestionLibrary.retrieveWithin(retrievalQuery, baseUrl = current.remoteQuestionBaseUrl)
+            fun remoteAuthorizationLive(): Boolean =
+                answerRequests.isCurrent(id) &&
+                    !isRequestSessionDeletedOrSwitched(requestSessionId, historyWriteToken) &&
+                    localController?.state?.value?.accessRevision == initialAccessRevision &&
+                    remoteConfigUnchangedLive()
+            val remoteAccessRevision = localController?.state?.value?.accessRevision
+            val remoteAuthorizedBeforeSend = initialRemoteEnabled &&
+                remoteAccessRevision == initialAccessRevision &&
+                remoteAuthorizationLive()
+            val remoteQuery = resolvedContext.remoteRetrievalQuery
+            val retrieved = if (remoteAuthorizedBeforeSend) {
+                val callFactory = remoteQuestionCallFactoryForTest
+                if (callFactory != null) {
+                    RemoteQuestionLibrary.retrieveWithin(
+                        remoteQuery,
+                        baseUrl = initialRemoteBaseUrl,
+                        callFactory = callFactory,
+                    )
+                } else {
+                    RemoteQuestionLibrary.retrieveWithin(remoteQuery, baseUrl = initialRemoteBaseUrl)
+                }
             } else null
             retrievalSuspendHookForTest?.invoke()
             currentCoroutineContext().ensureActive()
-            val remoteContext = retrieved?.context.orEmpty().take(6_000)
+            val remoteContextRaw = retrieved?.context.orEmpty().take(6_000)
             val sources = retrieved?.sources.orEmpty()
             // Authorization may have been revoked/changed while the remote question lookup was
             // suspended: re-validate against the controller's current access revision before use.
@@ -4116,24 +4298,13 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             )
             lateinit var attemptGate: AnswerAttemptAuthorizationGate
             lateinit var translationAuthGate: TranslationAuthorizationGate
-            if (!answerRequests.publishIfCurrent(id) {
-                    mutable.value = mutable.value.copy(
-                        remoteQuestionSources = sources,
-                        remoteQuestionStatus = when {
-                            !current.remoteQuestionEnabled -> "题库已关闭"
-                            remoteContext.isNotBlank() -> "题库引用 ${sources.size} 个来源"
-                            else -> "题库暂不可用或无匹配，使用本地资料继续回答"
-                        },
-                        localKnowledgeSources = localSources,
-                        localKnowledgeStatus = localStatus)
-                }) {
+            if (!answerRequests.publishIfCurrent(id) { }) {
                 cancelTurnTranslationScope(translationScope)
                 localHighlightReveal.cancel()
                 return@launch
             }
-            localHighlightReveal.offer(localHighlights, localHighlightToken)
             val onRetryCallback: (Int, Int, String) -> Unit = { retryAttempt, maxRetries, errorClass ->
-                main.post {
+                postMain {
                     val revokedOnRetry = isRequestSessionDeletedOrSwitched(requestSessionId, historyWriteToken)
                     if (answerRequests.isCurrent(id) && !revokedOnRetry) {
                         // Discard the failed attempt's partial stream so the retried attempt replaces
@@ -4187,82 +4358,178 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             }
             val liveStateBeforeRequest = mutable.value
             val rawHistoryBeforeRequest = liveStateBeforeRequest.history
+            val rawHistoryKey = withContext(backgroundDispatcher) { historyKeyOf(rawHistoryBeforeRequest) }
             val semanticGuard = if (manualRequest) false else oralRecord?.frame?.requiresSemanticCheck == true
+            val activeProjects = withContext(backgroundDispatcher) {
+                loadProjectDocuments().filter { it.text.isNotBlank() }
+            }
+            // Build both prompt plans on the background dispatcher OUTSIDE the controller
+            // authorization lock. The formal plan reuses the already computed authorization
+            // snapshot/resolution when nothing changed; the conservative fallback plan shares the
+            // formal resolution/project retrieval unless dropping provenance-bearing turns
+            // actually changes the history. Inside the lock only snapshots/revisions are read and
+            // the prompt is rendered from these precomputed plans.
+            val liveRevisionAtPlan = localController?.state?.value?.accessRevision
+            val canReusePrecomputed = liveRevisionAtPlan == initialAccessRevision && launchHistoryKey == rawHistoryKey
+            val planAccessRevision = liveRevisionAtPlan
+            val initialAuthorizedInput = if (canReusePrecomputed) {
+                authorizedHistoryForRequest
+            } else {
+                withContext(backgroundDispatcher) {
+                    LocalKnowledgeHistoryGuard.authorizedHistory(rawHistoryBeforeRequest, localController)
+                }
+            }
+            val initialPlan = withContext(backgroundDispatcher) {
+                val safeResolved = if (canReusePrecomputed) {
+                    resolvedContext
+                } else {
+                    resolveConversationContext(initialAuthorizedInput)
+                }
+                val derivedProvenance = LocalKnowledgeHistoryGuard.derivedProvenanceFor(
+                    if (safeResolved.relation == QuestionRelation.NEW_TOPIC) emptyList() else initialAuthorizedInput,
+                    localController,
+                    safeResolved.authorizationTurnIds,
+                )
+                val safeLastTurn = if (canReusePrecomputed) {
+                    lastTurn
+                } else {
+                    LocalKnowledgeHistoryGuard.followUpSourceTurn(rawHistoryBeforeRequest, localController)
+                }
+                val parts = PromptContextAssembler.assemble(
+                    question = displayQuestion,
+                    resolved = safeResolved,
+                    authorizedHistory = initialAuthorizedInput,
+                    lastTurn = safeLastTurn,
+                    retrievalQueryAtRetrieval = retrievalQuery,
+                    projectDocuments = activeProjects,
+                )
+                PromptContextPlan(
+                    historyKey = rawHistoryKey,
+                    accessRevision = planAccessRevision,
+                    safeResolved = safeResolved,
+                    safeHistory = parts.renderedHistory,
+                    derivedProvenance = derivedProvenance,
+                    safeFollowUpNote = parts.followUpNote,
+                    safeRetrievalQuery = parts.retrievalQuery,
+                    queryChangedDuringRequest = parts.queryChangedDuringRequest,
+                    safeProjectContext = parts.projectContext,
+                )
+            }
+            val fallbackPlan = withContext(backgroundDispatcher) {
+                val fallbackAuthorized = LocalKnowledgeHistoryGuard.authorizedHistory(rawHistoryBeforeRequest, null)
+                if (fallbackAuthorized == initialAuthorizedInput) {
+                    // Dropping provenance-bearing turns changed nothing: reuse the formal
+                    // resolution/provenance/note/query/project context without redoing work.
+                    initialPlan.copy(
+                        historyKey = rawHistoryKey,
+                        accessRevision = Long.MIN_VALUE,
+                        derivedProvenance = LocalKnowledgeHistoryGuard.DerivedProvenance(),
+                    )
+                } else {
+                    val safeResolved = resolveConversationContext(fallbackAuthorized)
+                    val safeLastTurn = LocalKnowledgeHistoryGuard.followUpSourceTurn(rawHistoryBeforeRequest, null)
+                    val parts = PromptContextAssembler.assemble(
+                        question = displayQuestion,
+                        resolved = safeResolved,
+                        authorizedHistory = fallbackAuthorized,
+                        lastTurn = safeLastTurn,
+                        retrievalQueryAtRetrieval = retrievalQuery,
+                        projectDocuments = activeProjects,
+                        reuseProjectContext = PromptContextParts(
+                            renderedHistory = initialPlan.safeHistory,
+                            followUpNote = initialPlan.safeFollowUpNote,
+                            retrievalQuery = initialPlan.safeRetrievalQuery,
+                            projectContext = initialPlan.safeProjectContext,
+                            queryChangedDuringRequest = initialPlan.queryChangedDuringRequest,
+                        ),
+                    )
+                    PromptContextPlan(
+                        historyKey = rawHistoryKey,
+                        accessRevision = Long.MIN_VALUE,
+                        safeResolved = safeResolved,
+                        safeHistory = parts.renderedHistory,
+                        derivedProvenance = LocalKnowledgeHistoryGuard.DerivedProvenance(),
+                        safeFollowUpNote = parts.followUpNote,
+                        safeRetrievalQuery = parts.retrievalQuery,
+                        queryChangedDuringRequest = parts.queryChangedDuringRequest,
+                        safeProjectContext = parts.projectContext,
+                    )
+                }
+            }
+            var latestPromptPlan: PromptContextPlan? = initialPlan
+            var latestResolvedContext = initialPlan.safeResolved
+            fun currentPlan(): PromptContextPlan {
+                val currentRevision = localController?.state?.value?.accessRevision
+                val cached = latestPromptPlan
+                if (cached != null && cached.historyKey == rawHistoryKey && cached.accessRevision == currentRevision) {
+                    return cached
+                }
+                // Never recompute history parsing/retrieval while holding the authorization lock.
+                // A rare revocation/authorization change falls back to the conservative plan that
+                // was precomputed on the background dispatcher without provenance-bearing history.
+                latestPromptPlan = fallbackPlan
+                return fallbackPlan
+            }
+            fun remoteResultUsable(plan: PromptContextPlan): Boolean {
+                if (remoteContextRaw.isBlank()) return false
+                if (plan.queryChangedDuringRequest) return false
+                if (plan.accessRevision != remoteAccessRevision) return false
+                if (!remoteAuthorizationLive()) return false
+                return true
+            }
+            fun remoteStatusFor(usable: Boolean): String = when {
+                !mutable.value.remoteQuestionEnabled -> "题库已关闭"
+                usable && remoteContextRaw.isNotBlank() -> "题库引用 ${sources.size} 个来源"
+                remoteContextRaw.isNotBlank() -> "题库结果已失效，使用本地资料继续回答"
+                else -> "题库暂不可用或无匹配，使用本地资料继续回答"
+            }
+            val latestUiInjection = java.util.concurrent.atomic.AtomicReference(KnowledgeAnswerInjection.EMPTY)
+            val latestUiRemoteUsable = java.util.concurrent.atomic.AtomicBoolean(false)
             // Render the prompt and its complete provenance together from the exact authorized
             // history window that interviewPrompt actually includes (takeLast 4) plus the exact
             // bounded local-knowledge injection. Called under the controller authorization lock
             // from the attempt gate so validation, rendering and enqueue are atomic.
             fun buildPromptWithLiveAuthorization(localInjection: KnowledgeAnswerInjection): RenderedAnswerPrompt {
-                val safeHistory = LocalKnowledgeHistoryGuard.authorizedHistory(
-                    rawHistoryBeforeRequest,
-                    localController,
-                )
-                val safeLastTurn = LocalKnowledgeHistoryGuard.followUpSourceTurn(
-                    rawHistoryBeforeRequest,
-                    localController,
-                )
-                val derivedProvenance = LocalKnowledgeHistoryGuard.derivedProvenanceFor(
-                    safeHistory,
-                    localController,
-                )
-                val safeBaseFollowUpNote = FollowUpContextResolver.buildPromptFollowUpNote(
-                    displayQuestion,
-                    safeLastTurn,
-                )
-                val safeExplicitInherited = if (rawHistoryBeforeRequest.isNotEmpty() && safeLastTurn == null) {
-                    ""
+                val plan = currentPlan()
+                latestResolvedContext = plan.safeResolved
+                val derivedProvenance = plan.derivedProvenance
+                val effectiveInjection = if (plan.queryChangedDuringRequest) {
+                    KnowledgeAnswerInjection.EMPTY
                 } else {
-                    explicitInheritedContext
+                    localInjection
                 }
-                val safeFollowUpNote = if (safeExplicitInherited.isNotBlank()) {
-                    "Related previous question context (current question first, use only as context): $safeExplicitInherited\n$safeBaseFollowUpNote"
-                } else {
-                    safeBaseFollowUpNote
-                }
-                val safeRetrievalQuery = FollowUpContextResolver.buildRetrievalQuery(
-                    displayQuestion,
-                    safeLastTurn,
-                )
-                val safeProjectContext = ProjectRetrieval.retrieve(
-                    activeProjects,
-                    safeRetrievalQuery,
-                    safeHistory,
-                    topK = 3,
-                    maxChars = 6_000,
-                )
+                val effectiveRemoteContext = if (remoteResultUsable(plan)) remoteContextRaw else ""
+                // Track exactly what this render actually injects so UI sources/highlights always
+                // match the request body produced by the same filtering logic.
+                latestUiInjection.set(effectiveInjection)
+                latestUiRemoteUsable.set(effectiveRemoteContext.isNotBlank())
                 val prompt = interviewPrompt(
                     liveStateBeforeRequest.resume,
                     liveStateBeforeRequest.jd,
                     effectiveAnswerLanguage,
-                    safeHistory,
-                    safeProjectContext,
-                    remoteContext,
-                    safeFollowUpNote,
+                    plan.safeHistory,
+                    plan.safeProjectContext,
+                    effectiveRemoteContext,
+                    plan.safeFollowUpNote,
                     requestChineseTranslation,
                     spokenStyleSnapshot,
                     preserveTerms,
                     semanticNonQuestionGuard = semanticGuard,
-                    localKnowledgeContext = localInjection.context,
+                    localKnowledgeContext = effectiveInjection.context,
                     answerStyle = requestAnswerStyle,
                     answerDuration = requestAnswerDuration,
                     customPrompt = requestCustomPrompt,
+                    conversationContext = plan.safeResolved.promptContext,
+                    excludeAnswerTurnIds = setOfNotNull(plan.safeResolved.selectedTurnId),
                 )
                 return RenderedAnswerPrompt(
                     prompt = prompt,
                     provenance = AnswerPromptProvenance(
-                        localKnowledgeSources = localInjection.sources,
+                        localKnowledgeSources = effectiveInjection.sources,
                         derivedKnowledgeSources = derivedProvenance.sources,
                         derivedKnowledgeLibraryIds = derivedProvenance.libraryIds,
                     ),
                 )
-            }
-            fun renderPromptWithLiveAuthorizationLocked(localInjection: KnowledgeAnswerInjection): RenderedAnswerPrompt {
-                val authorizationLock = localController?.authorizationLock
-                return if (authorizationLock != null) {
-                    synchronized(authorizationLock) { buildPromptWithLiveAuthorization(localInjection) }
-                } else {
-                    buildPromptWithLiveAuthorization(localInjection)
-                }
             }
             // BIL-05 & BIL-10: Incremental paragraph-by-paragraph Chinese follow-up coordinator for English turns.
             // Streams English first with zero blocking; translation failures NEVER block or overwrite English.
@@ -4468,8 +4735,8 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                     val paraBuffer = StringBuilder()
                     val paragraphFinished = java.util.concurrent.atomic.AtomicBoolean(false)
                     val onTrTok: (String) -> Unit = { trTok ->
-                        main.post {
-                            if (paragraphFinished.get() || !isTranslationStillValid()) return@post
+                        postMain {
+                            if (paragraphFinished.get() || !isTranslationStillValid()) return@postMain
                             val accepted = synchronized(translationScope.lock) {
                                 if (paragraphFinished.get() || translationScope.embeddedChineseWon || translationScope.embeddedChineseRejected) {
                                     false
@@ -4485,9 +4752,9 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                         }
                     }
                     val onTrDone: (String?) -> Unit = { trErr ->
-                        main.post {
-                            if (!paragraphFinished.compareAndSet(false, true)) return@post
-                            if (!isTranslationStillValid()) return@post
+                        postMain {
+                            if (!paragraphFinished.compareAndSet(false, true)) return@postMain
+                            if (!isTranslationStillValid()) return@postMain
                             var shouldPublish = false
                             var shouldPersist = false
                             synchronized(translationScope.lock) {
@@ -4573,7 +4840,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             }
 
             val onTokenCallback: (String) -> Unit = { token ->
-                main.post {
+                postMain {
                     val revokedWhileStreaming = isRequestSessionDeletedOrSwitched(requestSessionId, historyWriteToken)
                     if (answerRequests.isCurrent(id) && !revokedWhileStreaming) {
                         output += token
@@ -4585,7 +4852,11 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                         )
                         // LIVE-14: while a semantic-fallback skip marker is streaming, suppress all display
                         // updates so partial marker text never flickers into the answer area.
-                        if (parsed.awaitingMarker || parsed.isNonQuestion) return@post
+                        if (parsed.awaitingMarker || parsed.isNonQuestion) return@postMain
+                        if (parsed.answerBody.isNotBlank() && !firstBodyTokenNoted) {
+                            firstBodyTokenNoted = true
+                            voiceLatency?.noteFirstToken(effectiveOralQuestionId, System.currentTimeMillis())
+                        }
                         if (parsed.embeddedChineseAnswer.isNotBlank()) {
                             synchronized(translationScope.lock) { translationScope.embeddedChineseDetected = true }
                         }
@@ -4627,6 +4898,14 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                                 },
                             ))
                         }
+                        if (parsed.answerBody.isNotBlank() && !firstDisplayNoted) {
+                            firstDisplayNoted = true
+                            voiceLatency?.noteFirstDisplay(
+                                effectiveOralQuestionId,
+                                System.currentTimeMillis(),
+                                estimated = true,
+                            )
+                        }
                         if (isBilingualEnglishTurn && !parsed.waitingForHeaderLine && parsed.embeddedChineseAnswer.isBlank()) {
                             dispatchChineseParagraphs(parsed.answerBody, isPrimaryFinal = false)
                         }
@@ -4634,7 +4913,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             }
             val onDoneCallback: (String?) -> Unit = { error ->
-                main.post {
+                postMain {
                     val revokedBeforeDone = isRequestSessionDeletedOrSwitched(requestSessionId, historyWriteToken)
                     if (answerRequests.isCurrent(id)) {
                         localHighlightReveal.cancel()
@@ -4642,7 +4921,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                         if (revokedBeforeDone) {
                             cancelActiveTranslations()
                             runCatching { syncWithHistoryState(historyController().state.value, historyController()) }
-                            return@post
+                            return@postMain
                         }
                         val completed = mutable.value
                         if (error == null) {
@@ -4658,6 +4937,11 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                                 // leakage, no translation call, bounded diagnostics, stale-safe.
                                 cancelTurnTranslationScope(translationScope)
                                 clearTranslationRetryContext()
+                                voiceLatency?.noteOutcome(
+                                    effectiveOralQuestionId,
+                                    VoiceLatencyOutcome.SKIPPED,
+                                    finalIndex = dispatchedQuestion?.finalIndex,
+                                )
                                 val skippedAccepted = oralAnswers.skip(id, startedOralRequestId, "model_non_question")
                                 if (!skippedAccepted) {
                                     oralAnswers.clearActiveRequest()
@@ -4667,7 +4951,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                                         answerRetryMax = 0,
                                         answerRetryReason = "",
                                     ))
-                                    return@post
+                                    return@postMain
                                 }
                                 oralAnswers.clearActiveRequest()
                                 liveDiagnostics?.record(LiveDiagnosticEventKind.ANSWER_SKIPPED, source = "ANSWER",
@@ -4704,7 +4988,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                                     answerEarlyWarning = false,
                                 ))
                                 drain()
-                                return@post
+                                return@postMain
                             }
                             val finalBody = finalParsed.answerBody.ifBlank { output }
                             val rawEmbedded = finalParsed.embeddedChineseAnswer.trim()
@@ -4789,7 +5073,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                                     answerRetryMax = 0,
                                     answerRetryReason = "",
                                 ))
-                                return@post
+                                return@postMain
                             }
                             oralAnswers.clearActiveRequest()
                             transcriptQuestionDispatcher.onAnswerCompleted()
@@ -4885,6 +5169,16 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                             if (postActiveId != null) {
                                 boundLiveSessionId = postActiveId
                             }
+                            // AI-170: only a completed, still-current delivery may update topic memory.
+                            // Cancelled/failed/revoked/stale requests leave the previous topic state intact.
+                            if (answerRequests.isCurrent(id) && !isRequestSessionDeletedOrSwitched(requestSessionId, historyWriteToken)) {
+                                val deliveredSessionId = historyWriteToken?.sessionId ?: postActiveId ?: contextSessionId
+                                conversationTopicTracker.recordCompleted(
+                                    deliveredSessionId,
+                                    latestResolvedContext,
+                                    turnId,
+                                )
+                            }
                             liveDiagnostics?.record(LiveDiagnosticEventKind.ANSWER_COMPLETED, source = "ANSWER",
                                 questionId = effectiveOralQuestionId, requestId = id, revision = boundOralRevision,
                                 elapsedMs = System.currentTimeMillis() - turnStartedAt, outcome = "completed",
@@ -4893,6 +5187,11 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                         } else {
                             cancelTurnTranslationScope(translationScope)
                             clearTranslationRetryContext()
+                            voiceLatency?.noteOutcome(
+                                effectiveOralQuestionId,
+                                VoiceLatencyOutcome.FAILED,
+                                finalIndex = dispatchedQuestion?.finalIndex,
+                            )
                             oralAnswers.fail(id, dispatchedDedupKey, error)
                             liveDiagnostics?.record(LiveDiagnosticEventKind.ANSWER_FAILED, source = "ANSWER",
                                 questionId = effectiveOralQuestionId, requestId = id, revision = boundOralRevision,
@@ -4940,15 +5239,31 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
             } else {
                 buildPromptWithLiveAuthorization(finalLocalInjection)
             }
-            if (localController != null &&
-                (finalLocalInjection.context != localContext ||
-                    finalLocalInjection.sources != localSources ||
-                    finalLocalInjection.status != localStatus)
-            ) {
+            // UI sources/highlights are committed only after the safe rebuild succeeded and the
+            // request is still current/authorized; never before. The published local injection and
+            // remote usability are read from the exact values the render just used, so UI sources
+            // always match the actual request body (including queryChanged filtering).
+            val planForUi = latestPromptPlan ?: initialPlan
+            val effectiveLocalForUi = latestUiInjection.get()
+            val remoteUsableNow = latestUiRemoteUsable.get()
+            val requestStillValid = answerRequests.isCurrent(id) &&
+                !isRequestSessionDeletedOrSwitched(requestSessionId, historyWriteToken)
+            if (requestStillValid) {
+                val finalHighlights = if (planForUi.queryChangedDuringRequest) {
+                    emptyList()
+                } else {
+                    buildLocalAnswerHighlights(
+                        effectiveLocalForUi.outcome?.hits.orEmpty(),
+                        query = retrievalQuery,
+                    )
+                }
                 mutable.value = mutable.value.copy(
-                    localKnowledgeSources = finalLocalInjection.sources,
-                    localKnowledgeStatus = finalLocalInjection.status,
+                    remoteQuestionSources = if (remoteUsableNow) sources else emptyList(),
+                    remoteQuestionStatus = remoteStatusFor(remoteUsableNow),
+                    localKnowledgeSources = effectiveLocalForUi.sources,
+                    localKnowledgeStatus = effectiveLocalForUi.status,
                 )
+                localHighlightReveal.offer(finalHighlights, localHighlightToken)
             }
             val builtPrompt = initialRendered.prompt
             val attemptAuthorizationGate = AnswerAttemptAuthorizationGate(
@@ -4962,18 +5277,27 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                 renderPrompt = { nextInjection ->
                     buildPromptWithLiveAuthorization(nextInjection)
                 },
-                onInjectionChanged = { nextInjection ->
-                    main.post {
-                        if (answerRequests.isCurrent(id)) {
+                onInjectionChanged = { _ ->
+                    // Read the exact effective injection/remote usability set by the render that
+                    // just ran under the authorization lock.
+                    val effectiveInjection = latestUiInjection.get()
+                    val remoteUsable = latestUiRemoteUsable.get()
+                    postMain {
+                        if (answerRequests.isCurrent(id) &&
+                            !isRequestSessionDeletedOrSwitched(requestSessionId, historyWriteToken)
+                        ) {
                             mutable.value = mutable.value.copy(
-                                localKnowledgeSources = nextInjection.sources,
-                                localKnowledgeStatus = nextInjection.status,
+                                localKnowledgeSources = effectiveInjection.sources,
+                                localKnowledgeStatus = effectiveInjection.status,
+                                remoteQuestionSources = if (remoteUsable) sources else emptyList(),
+                                remoteQuestionStatus = remoteStatusFor(remoteUsable),
                             )
                         }
                     }
                 },
             )
             attemptGate = attemptAuthorizationGate
+            latestAttemptGateForTest = attemptAuthorizationGate
             translationAuthGate = TranslationAuthorizationGate(localController) {
                 attemptAuthorizationGate.currentProvenance()
             }
@@ -4997,7 +5321,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                             sameProviderRoute(liveFallback, fallbackSnapshot)
                     },
                     onEarlyWarning = {
-                        main.post {
+                        postMain {
                             if (answerRequests.isCurrent(id) &&
                                 !isRequestSessionDeletedOrSwitched(requestSessionId, historyWriteToken)
                             ) {
@@ -5006,7 +5330,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                         }
                     },
                     onHedgeStarted = {
-                        main.post {
+                        postMain {
                             if (answerRequests.isCurrent(id) &&
                                 !isRequestSessionDeletedOrSwitched(requestSessionId, historyWriteToken)
                             ) {
@@ -5052,6 +5376,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                 clearTranslationRetryContext()
                 localHighlightReveal.cancel()
                 if (manualRequest) transcriptQuestionDispatcher.onManualAnswerFailed()
+                voiceLatency?.noteOutcome(effectiveOralQuestionId, VoiceLatencyOutcome.CANCELLED)
                 runCatching { syncWithHistoryState(historyController().state.value, historyController()) }
                 return@launch
             }
@@ -5059,6 +5384,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
                 cancelTurnTranslationScope(translationScope)
                 clearTranslationRetryContext()
                 localHighlightReveal.cancel()
+                voiceLatency?.noteOutcome(effectiveOralQuestionId, VoiceLatencyOutcome.FAILED)
                 oralAnswers.fail(id, dispatchedDedupKey, "请求配置无效，请检查模型和凭证")
                 liveDiagnostics?.record(LiveDiagnosticEventKind.ANSWER_FAILED, source = "ANSWER",
                     questionId = effectiveOralQuestionId, requestId = id, revision = boundOralRevision,
@@ -5138,6 +5464,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
         val stoppedKey = oralAnswers.activeDedupKey
         oralAnswers.clearDedupKey()
         transcriptQuestionDispatcher.onAnswerStopped(stoppedKey)
+        transcriptQuestionDispatcher.clearDispatchedQuestion()
         retrievalJob?.cancel()
         retrievalJob = null
         localHighlightReveal.cancel()
@@ -5677,6 +6004,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun resetUiAfterStoppedAssist(notice: String, stopAssistHomeEventId: Long) {
+        conversationTopicTracker.clear()
         cancelActiveTranslations()
         answerRequests.invalidate()
         oralAnswers.cancelActiveRequest()
@@ -5781,27 +6109,79 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
         )
     }
 
-    private fun resolveRawQuestionAndCorrections(correctedDisplayQuestion: String): Pair<String, List<AsrCorrectionSpan>> {
-        val recentFinals = TranscriptStore.state.value.finalized.takeLast(6).asReversed()
+    internal fun resolveRawQuestionAndCorrections(
+        correctedDisplayQuestion: String,
+        fromSpokenTrigger: Boolean = false,
+        triggerWords: List<String> = mutable.value.spokenTriggerWords,
+        sourceFinalIndex: Long? = null,
+    ): Pair<String, List<AsrCorrectionSpan>> {
+        val transcript = TranscriptStore.state.value
         val hints = normalizationHints()
         val recent = recentConversationContext()
         val entries = technicalVocabulary().state.value.entries
-        for (raw in recentFinals) {
-            val result = AsrContextCorrector.correct(raw, hints, recent, entries)
+        // Keep raw text from the aligned finalizedRaw slot so an online review overwrite of the
+        // display text can never erase the original ASR words or shift correction spans.
+        val startIndex = (transcript.finalized.size - 6).coerceAtLeast(0)
+        val evaluatedFinals = (startIndex until transcript.finalized.size).map { index ->
+            val raw = transcript.rawFinalizedAt(index).trim().ifBlank { transcript.finalized[index].trim() }
+            raw to AsrContextCorrector.correct(raw, hints, recent, entries)
+        }.asReversed()
+        // 1) Exact single-final match has the highest priority.
+        for ((raw, result) in evaluatedFinals) {
             if (result.correctedText.trim() == correctedDisplayQuestion) {
                 return raw.trim() to result.spans
             }
         }
-        // Check joined two-fragment tail if merged across adjacent finals (matching QuestionQueue.smartJoinFragments)
-        if (recentFinals.size >= 2) {
+        // 2) Exact joined two-fragment match (matching QuestionQueue.smartJoinFragments) comes next,
+        // before any trigger-prefix fallback, so an unrelated suffix can never shadow it.
+        for (i in 0 until evaluatedFinals.size - 1) {
+            val olderRaw = evaluatedFinals[i + 1].first
+            val newerRaw = evaluatedFinals[i].first
             val candidateJoins = listOf(
-                smartJoinFragments(recentFinals[1], recentFinals[0]),
-                recentFinals[1].trimEnd('。', '.', '，', ',') + recentFinals[0].trim(),
+                smartJoinFragments(olderRaw, newerRaw),
+                olderRaw.trimEnd('。', '.', '，', ',') + newerRaw.trim(),
             ).distinct()
             for (joinedRaw in candidateJoins) {
                 val joinedResult = AsrContextCorrector.correct(joinedRaw, hints, recent, entries)
                 if (joinedResult.correctedText.trim() == correctedDisplayQuestion) {
                     return joinedRaw.trim() to joinedResult.spans
+                }
+            }
+        }
+        // 3) Spoken-trigger submissions strip the trigger prefix from the question (e.g. "好，X" -> "X").
+        // Only recover this for a real trigger-path submission from a voice-source final, and only
+        // when parsing the corrected final with the configured trigger words actually strips a
+        // trigger prefix down to the submitted display question. Manual typed short questions never qualify.
+        if (
+            fromSpokenTrigger &&
+            correctedDisplayQuestion.isNotBlank() &&
+            transcript.source != TranscriptEntrySource.MANUAL_INPUT
+        ) {
+            val expected = correctedDisplayQuestion.trim()
+            // When the trigger decision names its exact source final, constrain the prefix-strip
+            // fallback to that final so a same-batch sibling final can never supply raw/spans.
+            val fallbackFinals = if (sourceFinalIndex != null) {
+                val offset = transcript.finalizedCount - sourceFinalIndex
+                if (offset in 0L until transcript.finalized.size.toLong()) {
+                    val index = transcript.finalized.size - 1 - offset.toInt()
+                    val raw = transcript.rawFinalizedAt(index).trim().ifBlank { transcript.finalized[index].trim() }
+                    listOf(raw to AsrContextCorrector.correct(raw, hints, recent, entries))
+                } else {
+                    emptyList()
+                }
+            } else {
+                evaluatedFinals
+            }
+            for ((raw, result) in fallbackFinals) {
+                val parsed = SpokenTriggerParser.parse(result.correctedText, triggerWords)
+                if (!parsed.triggered || parsed.falseTriggerReason.isNotBlank()) continue
+                if (parsed.matchedTrigger.isBlank() || !SpokenTriggerParser.isMeaningfulRemainder(parsed.remainder)) continue
+                val remainder = parsed.remainder.trim()
+                    .replace(Regex("^[\\s,，.。、;；:：!！?？~～-]+"), "")
+                    .replace(Regex("\\s+"), " ")
+                    .trim()
+                if (remainder == expected) {
+                    return raw.trim() to result.spans
                 }
             }
         }
@@ -5811,6 +6191,7 @@ class InterviewViewModel(application: Application) : AndroidViewModel(applicatio
     fun resetInterview() {
         cancel()
         invalidateStopAssistPending()
+        conversationTopicTracker.clear()
         stopPartialTurn = null
         localKnowledgeControllerOrNull()?.resetForNewSession()
         fragmentFlushJob?.cancel()

@@ -106,6 +106,8 @@ class PlaybackCaptureService : Service() {
         get() = (applicationContext as? InterviewApplication)?.liveDiagnostics
     private val asrMetrics: AsrProviderMetricsTracker?
         get() = (applicationContext as? InterviewApplication)?.asrMetricsTracker
+    private val voiceLatency: VoiceLatencyTracker?
+        get() = (applicationContext as? InterviewApplication)?.voiceLatencyTracker
     private var userServiceBinder: IBinder? = null
     private var userServiceArgs: Shizuku.UserServiceArgs? = null
     private var userServiceBound = false
@@ -699,6 +701,9 @@ class PlaybackCaptureService : Service() {
                     language = secrets.offlineAsrLanguage,
                     fallbackToInt8 = modelStore::fallbackToInt8AfterFailure,
                     classifySpeaker = { pcm -> voiceprint.classifySegment(pcm).identity },
+                    onSpeechSegmentEnd = {
+                        voiceLatency?.noteSpeechEnd(VoiceLatencyOrigin.PHONE_LOCAL_ASR)
+                    },
                 )
                 complete(null)
             }

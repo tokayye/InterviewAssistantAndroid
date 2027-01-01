@@ -55,7 +55,7 @@ internal object TechnicalVocabularyMatcher {
             "内存安全|所有权|垃圾回收|虚拟机|架构|框架|组件|后端|前端|移动端|客户端|服务端|排查|报错|性能|优化|延迟|吞吐|" +
             "向量|大模型|微调|推理|分词|召回|重排|智能体|语音识别|转写|热词|词库|" +
             "database|partition|sharding|replica|table|schema|query|index|transaction|cache|concurrency|coroutine|goroutine|microservice|cluster|container|" +
-            "framework|compiler|memory|orm|dao|crud|api|sdk|jvm|k8s|sql|http|https|grpc|json|protobuf|backend|frontend|android|kotlin|oracle|postgresql|postgres" +
+            "framework|compiler|memory|orm|dao|crud|api|sdk|jvm|k8s|sql|http|https|grpc|json|protobuf|backend|frontend|android|kotlin|oracle|postgresql|postgres|oauth|oauth2|oidc|sso|jwt|token" +
             ")(?![A-Za-z0-9_])",
     )
 

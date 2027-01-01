@@ -20,6 +20,8 @@ data class OverlayState(
     val error: String? = null,
     val answerUpdatesPaused: Boolean = false,
     val hasPendingAnswer: Boolean = false,
+    /** Unread new-answer count accumulated while answer updates are paused. */
+    val pendingAnswerCount: Int = 0,
 )
 
 internal data class OverlayActionCallbacks(
@@ -118,7 +120,23 @@ class OverlayService : Service() {
     private var captureDisconnected = false
     private val answerUpdatesPaused: Boolean get() = viewState.paused
     private val hasPendingAnswer: Boolean get() = viewState.pending
+    private val pendingAnswerCount: Int get() = viewState.pendingCount
     private var latestState: InterviewState? = null
+
+    private fun logOverlayEvent(event: OverlayLogEvent, plan: OverlayViewPlan? = latestPlan) {
+        if (!BuildConfig.DEBUG) return
+        val state = plan?.viewState ?: viewState
+        val snapshot = OverlayLogState(
+            paused = state.paused,
+            pendingCount = state.pendingCount,
+            hasNewQuestion = overlayWindow?.hasNewQuestionForLog() == true,
+            historyCount = plan?.liveRowsState?.history?.size ?: 0,
+            historyIndex = plan?.historyIndex,
+            selectedHistoryTurnId = state.selectedHistoryTurnId,
+            liveQuestionId = plan?.liveRowsState?.activeQuestionId,
+        )
+        android.util.Log.d("InterviewOverlay", snapshot.toLogLine(event))
+    }
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocale.wrap(newBase))
@@ -182,19 +200,32 @@ class OverlayService : Service() {
             startForeground(OVERLAY_NOTIFICATION_ID, overlayNotification())
             val window = overlayWindow ?: OverlayWindowManager(this, ::refreshLocale, ::toggleFullAnswer).apply {
                 onCloseCallback = { stopOverlay() }
-                onPauseCallback = ::toggleAnswerUpdates
+                onPauseCallback = {
+                    logOverlayEvent(OverlayLogEvent.CLICK_PAUSE_CONTROL)
+                    toggleAnswerUpdates()
+                }
                 onStopGenerationCallback = ::stopAnswerGeneration
                 onStopAssistCallback = ::stopAssist
                 onImmediateAnswerCallback = ::triggerImmediateAnswer
                 onToggleLocalMicCallback = ::toggleLocalMic
                 onRetryTranslationCallback = ::retryTranslation
-                onHistoryPreviousCallback = ::showPreviousHistoryTurn
-                onHistoryNextCallback = ::showNextHistoryTurn
-                onHistoryLatestCallback = ::showLiveTurn
+                onHistoryPreviousCallback = {
+                    logOverlayEvent(OverlayLogEvent.CLICK_HISTORY_PREV)
+                    showPreviousHistoryTurn()
+                }
+                onHistoryNextCallback = {
+                    logOverlayEvent(OverlayLogEvent.CLICK_HISTORY_NEXT)
+                    showNextHistoryTurn()
+                }
+                onHistoryLatestCallback = {
+                    logOverlayEvent(OverlayLogEvent.CLICK_HISTORY_LATEST)
+                    showLiveTurn()
+                }
+                onOverlayLogEvent = { event -> logOverlayEvent(event) }
             }
             window.show()
             overlayWindow = window
-            window.setAnswerUpdatesPaused(answerUpdatesPaused, hasPendingAnswer)
+            window.setAnswerUpdatesPaused(answerUpdatesPaused, hasPendingAnswer, pendingAnswerCount)
             overlayState.value = OverlayState(enabled = true)
             updateContent(interviewSession.state.value)
         }.onFailure {
@@ -258,6 +289,7 @@ class OverlayService : Service() {
         viewState = plan.viewState
         overlayWindow?.updateHistoryNavigation(plan.historyIndex, plan.liveRowsState.history.size)
         overlayWindow?.updateContent(withCaptureStatus(contentForPlan(plan)))
+        logOverlayEvent(OverlayLogEvent.APPLY_PLAN, plan)
     }
 
     private fun currentLiveState(): InterviewState = latestState ?: interviewSession.state.value
@@ -298,26 +330,36 @@ class OverlayService : Service() {
                 applyPlan(OverlayViewPlanner.selectHistory(viewState, null, live))
                 publishOverlayState()
             }
+            logOverlayEvent(OverlayLogEvent.HISTORY_PREV)
             return
         }
         applyPlan(OverlayViewPlanner.selectHistory(viewState, nextId, live))
         publishOverlayState()
+        logOverlayEvent(OverlayLogEvent.HISTORY_PREV)
     }
 
     private fun showNextHistoryTurn() {
-        if (viewState.selectedHistoryTurnId == null) return
+        if (viewState.selectedHistoryTurnId == null) {
+            logOverlayEvent(OverlayLogEvent.HISTORY_NEXT)
+            return
+        }
         val live = currentLiveState()
         val nextId = OverlayHistoryNavigator.stepNext(viewState.selectedHistoryTurnId, live.history)
         // Stepping past the newest turn returns to the frozen/live view by stable ID (never by stale index).
         applyPlan(OverlayViewPlanner.selectHistory(viewState, nextId, live))
         publishOverlayState()
+        logOverlayEvent(OverlayLogEvent.HISTORY_NEXT)
     }
 
     private fun showLiveTurn() {
-        if (viewState.selectedHistoryTurnId == null) return
+        if (viewState.selectedHistoryTurnId == null) {
+            logOverlayEvent(OverlayLogEvent.HISTORY_LATEST)
+            return
+        }
         val live = currentLiveState()
         applyPlan(OverlayViewPlanner.selectHistory(viewState, null, live))
         publishOverlayState()
+        logOverlayEvent(OverlayLogEvent.HISTORY_LATEST)
     }
 
     private fun refreshLocale() {
@@ -356,8 +398,12 @@ class OverlayService : Service() {
 
     private fun toggleAnswerUpdates() {
         val live = currentLiveState()
-        applyPlan(OverlayViewPlanner.setPaused(viewState, !viewState.paused, live))
+        val resuming = viewState.paused
+        // One-tap resume always returns to the latest answer (clears any pinned history selection).
+        val baseState = if (resuming) viewState.copy(selectedHistoryTurnId = null) else viewState
+        applyPlan(OverlayViewPlanner.setPaused(baseState, !resuming, live))
         publishOverlayState()
+        logOverlayEvent(OverlayLogEvent.TOGGLE_PAUSE)
     }
 
     private fun stopAnswerGeneration() {
@@ -416,10 +462,11 @@ class OverlayService : Service() {
     }
 
     private fun publishOverlayState() {
-        overlayWindow?.setAnswerUpdatesPaused(answerUpdatesPaused, hasPendingAnswer)
+        overlayWindow?.setAnswerUpdatesPaused(answerUpdatesPaused, hasPendingAnswer, pendingAnswerCount)
         overlayState.value = overlayState.value.copy(
             answerUpdatesPaused = answerUpdatesPaused,
             hasPendingAnswer = hasPendingAnswer,
+            pendingAnswerCount = pendingAnswerCount,
         )
     }
 
@@ -454,6 +501,7 @@ class OverlayService : Service() {
             enabled = false,
             answerUpdatesPaused = false,
             hasPendingAnswer = false,
+            pendingAnswerCount = 0,
         )
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()

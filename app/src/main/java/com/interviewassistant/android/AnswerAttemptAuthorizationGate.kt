@@ -85,9 +85,6 @@ internal class AnswerAttemptAuthorizationGate(
         } else {
             injection
         }
-        val changed = next.context != injection.context ||
-            next.sources != injection.sources ||
-            next.status != injection.status
         injection = next
         // Prompt text and its provenance are produced together under the authorization lock from
         // the exact injected context and authorized history window that is rendered into the
@@ -95,7 +92,10 @@ internal class AnswerAttemptAuthorizationGate(
         val rendered = renderPrompt(next)
         latestPrompt = rendered.prompt
         latestProvenance = rendered.provenance
-        if (changed) onInjectionChanged(next)
+        // Notify on every attempt: the rendered prompt can change without the local injection
+        // changing (for example remote question-bank results becoming invalid due to revocation,
+        // toggle-off or address change). The callback publishes the exact effective injection.
+        onInjectionChanged(next)
         return latestPrompt
     }
 

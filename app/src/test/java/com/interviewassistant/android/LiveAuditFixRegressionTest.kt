@@ -1264,6 +1264,75 @@ class LiveAuditFixRegressionTest {
     }
 
     @Test
+    fun doubaoReviewSendsHotwordContextAndOmitsLanguageForAuto() {
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            syntheticJsonResponse(chain.request(), 500, "{}")
+        }.build()
+        try {
+            fun initJson(language: String): JSONObject {
+                var socket: FakeWebSocket? = null
+                val engine = OnlineAsrReviewEngine(
+                    client,
+                    openDoubaoWebSocket = { request, listener ->
+                        FakeWebSocket(request, listener).also { socket = it }
+                    },
+                    nowMs = { 5_000L },
+                )
+                val cancellation = engine.review(doubaoCreds(), ByteArray(320) { 1 }, language) { }
+                val ws = socket!!
+                ws.open()
+                val init = decodeEngineFrame(ws.sent.first())
+                cancellation.cancel()
+                return JSONObject(String(init.payload, Charsets.UTF_8))
+            }
+
+            val auto = initJson(InterviewLanguageMode.AUTO.wireValue)
+            assertFalse("AUTO must omit audio.language for mixed zh/en recognition", auto.getJSONObject("audio").has("language"))
+            val zh = initJson("zh-CN")
+            assertEquals("zh-CN", zh.getJSONObject("audio").getString("language"))
+            val en = initJson("en-US")
+            assertEquals("en-US", en.getJSONObject("audio").getString("language"))
+            // Independent exact allowlist: guards the privacy boundary without referencing production data.
+            val allowedHotwords = listOf(
+                "OAuth 2.0", "OAuth", "Spring Gateway", "Spring Cloud", "Gateway", "JWT",
+                "SSO", "OIDC", "Redis", "Kafka", "MySQL", "Spring Boot",
+                "Kubernetes", "Android", "Kotlin", "Compose", "Coroutines", "Docker",
+                "Nginx", "Elasticsearch", "RocketMQ", "RabbitMQ", "PostgreSQL", "MongoDB",
+                "JVM", "Netty", "Dubbo", "Nacos", "Sentinel", "ZooKeeper",
+                "Prometheus", "WebSocket", "GraphQL", "gRPC", "HTTP/2", "TLS",
+            )
+            assertEquals("hotword allowlist must fit the conservative 80-token budget", 36, allowedHotwords.size)
+            val genericTechnicalPattern = Regex("^[A-Za-z0-9 ./+\\-]+$")
+            assertTrue(
+                "hotword allowlist must contain only generic technical terms with zero private data",
+                allowedHotwords.all { it.isNotBlank() && it.length <= 20 && genericTechnicalPattern.matches(it) },
+            )
+            listOf(auto, zh, en).forEach { init ->
+                val request = init.getJSONObject("request")
+                assertFalse(
+                    "request.context must not be used; hotwords belong in request.corpus.context",
+                    request.has("context"),
+                )
+                val corpus = request.getJSONObject("corpus")
+                assertEquals(setOf("context"), corpus.keySet())
+                val context = JSONObject(corpus.getString("context"))
+                assertEquals(setOf("hotwords"), context.keySet())
+                val hotwords = context.getJSONArray("hotwords")
+                val words = (0 until hotwords.length()).map { hotwords.getJSONObject(it).getString("word") }
+                assertEquals(allowedHotwords, words)
+                assertEquals(DoubaoRequestContext.technicalHotwords, words)
+                (0 until hotwords.length()).forEach { index ->
+                    val entry = hotwords.getJSONObject(index)
+                    assertEquals(setOf("word"), entry.keySet())
+                    assertTrue(allowedHotwords.contains(entry.getString("word")))
+                }
+            }
+        } finally {
+            client.dispatcher.executorService.shutdown()
+        }
+    }
+
+    @Test
     fun doubaoReviewMapsErrorFramesCancellationAndHandshakeFailures() {
         val httpRequests = CopyOnWriteArrayList<Request>()
         val client = OkHttpClient.Builder().addInterceptor { chain ->

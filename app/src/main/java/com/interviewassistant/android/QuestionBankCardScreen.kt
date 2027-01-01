@@ -103,10 +103,8 @@ internal fun QuestionBankCardEntryCard(
     val banks = remember(libraries) { QuestionBankCardParser.collectBanks(libraries) }
     val totalQuestions = banks.sumOf { it.questions.size }
     val masteredCount = banks.sumOf { state.countsFor(it).masteredCount }
-    SchemeBCard(
-        modifier = modifier,
-        title = stringResource(R.string.question_bank_cards_entry_title),
-    ) {
+    JomiGlassCard(modifier = modifier, contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+        JomiSectionHeader(title = stringResource(R.string.question_bank_cards_entry_title))
         if (banks.isEmpty()) {
             Text(
                 text = stringResource(R.string.question_bank_cards_entry_empty),
@@ -129,10 +127,9 @@ internal fun QuestionBankCardEntryCard(
                 )
             }
         }
-        SchemeBSecondaryButton(
+        JomiPrimaryButton(
             text = stringResource(R.string.question_bank_cards_entry_action),
             onClick = onOpen,
-            irisTint = true,
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -140,20 +137,7 @@ internal fun QuestionBankCardEntryCard(
 
 @Composable
 private fun QuestionBankEntryCapsule(text: String) {
-    val palette = schemeBColors()
-    Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = palette.surfaceSubtle,
-        border = BorderStroke(1.dp, palette.borderHairline),
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = palette.inkSecondary,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-        )
-    }
+    JomiTag(text = text)
 }
 
 @Composable
@@ -182,7 +166,7 @@ internal fun QuestionBankCardScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(palette.bgCanvas)
+            .jomiLiquidBackground()
             .safeDrawingPadding()
             .imePadding(),
     ) {
@@ -261,7 +245,8 @@ private fun QuestionBankPicker(
             modifier = Modifier.padding(horizontal = 4.dp),
         )
         if (banks.isEmpty()) {
-            SchemeBCard(title = stringResource(R.string.question_bank_cards_picker_empty_title)) {
+            JomiGlassCard(modifier = Modifier.fillMaxWidth()) {
+                JomiSectionHeader(title = stringResource(R.string.question_bank_cards_picker_empty_title))
                 Text(
                     text = stringResource(R.string.question_bank_cards_picker_empty_body),
                     style = MaterialTheme.typography.bodyMedium,
@@ -299,16 +284,10 @@ private fun QuestionBankPickerRow(
     modifier: Modifier = Modifier,
 ) {
     val palette = schemeBColors()
-    val shape = RoundedCornerShape(20.dp)
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .clickable(role = Role.Button, onClick = onClick),
-        shape = shape,
-        color = palette.surfaceCard,
-        border = BorderStroke(1.dp, palette.borderHairline),
-        shadowElevation = 3.dp,
+    JomiGlassCard(
+        modifier = modifier.fillMaxWidth(),
+        onClick = onClick,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
     ) {
         Row(
             modifier = Modifier
@@ -444,10 +423,11 @@ private fun QuestionBankEmptyBank(
                 .fillMaxWidth()
                 .weight(1f)
                 .padding(vertical = 12.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = palette.surfaceCard,
-            border = BorderStroke(1.dp, palette.borderHairline),
-            shadowElevation = 6.dp,
+            shape = JomiLiquidTokens.LightCardShape,
+            color = JomiLiquidTokens.LightGlass,
+            border = BorderStroke(1.dp, JomiLiquidTokens.LightRim),
+            shadowElevation = 0.dp,
+            tonalElevation = 0.dp,
         ) {
             Box(
                 modifier = Modifier
@@ -672,9 +652,10 @@ private fun QuestionBankFlashcard(
     Surface(
         modifier = cardModifier,
         shape = shape,
-        color = palette.surfaceCard,
-        border = BorderStroke(1.dp, palette.borderHairline),
-        shadowElevation = 12.dp,
+        color = JomiLiquidTokens.LightGlass,
+        border = BorderStroke(1.dp, JomiLiquidTokens.LightRim),
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
     ) {
         Column(
             modifier = Modifier
@@ -937,10 +918,11 @@ private fun QuestionBankMasteryDock(
     val palette = schemeBColors()
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(24.dp),
-        color = palette.surfaceCard,
-        border = BorderStroke(1.dp, palette.borderHairline),
-        shadowElevation = 8.dp,
+        shape = JomiLiquidTokens.LightCardShape,
+        color = JomiLiquidTokens.LightGlass,
+        border = BorderStroke(1.dp, JomiLiquidTokens.LightRim),
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
     ) {
         Row(
             modifier = Modifier
@@ -971,14 +953,15 @@ private fun QuestionBankStorageCorruptedNotice(
     modifier: Modifier = Modifier,
 ) {
     val palette = schemeBColors()
-    Surface(
+    JomiGlassCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = palette.semanticDangerBg,
-        border = BorderStroke(1.dp, palette.semanticDangerBorder),
+        containerColor = palette.semanticDangerBg,
+        borderColor = palette.semanticDangerBorder,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+        shadowElevation = 0.dp,
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
@@ -986,7 +969,7 @@ private fun QuestionBankStorageCorruptedNotice(
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.semanticDangerInk,
             )
-            SchemeBSecondaryButton(
+            JomiSecondaryButton(
                 text = stringResource(R.string.question_bank_cards_action_reset_storage),
                 onClick = onReset,
                 modifier = Modifier.fillMaxWidth(),
@@ -998,17 +981,17 @@ private fun QuestionBankStorageCorruptedNotice(
 @Composable
 private fun QuestionBankPrivacyNote(text: String, modifier: Modifier = Modifier) {
     val palette = schemeBColors()
-    Surface(
+    JomiGlassCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = palette.accentIrisSoft,
-        border = BorderStroke(1.dp, palette.accentIrisBorder),
+        containerColor = palette.accentIrisSoft,
+        borderColor = palette.accentIrisBorder,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        shadowElevation = 0.dp,
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.bodySmall,
             color = palette.accentIris,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
         )
     }
 }

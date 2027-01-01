@@ -39,11 +39,13 @@ internal class ProjectLibrary(context: Context) {
 /** Small offline lexical index, including Chinese bigrams. No embeddings or paid API. */
 internal object ProjectRetrieval {
     fun retrieve(documents: List<ProjectDocument>, question: String, history: List<InterviewTurn> = emptyList(),
-                 topK: Int = 3, maxChars: Int = 6_000): String {
+                 topK: Int = 3, maxChars: Int = 6_000, inheritHistoryOnFollowUp: Boolean = true): String {
         if (question.isBlank() || topK <= 0 || maxChars <= 0) return ""
         val query = terms(question)
         // Only short follow-ups inherit the preceding question, avoiding unrelated history pollution.
-        val followUp = question.length < 120 && Regex(
+        // AI-170 callers pass a context-resolved query and disable this fallback so the search
+        // query is identical to the resolved conversation context (no double inheritance).
+        val followUp = inheritHistoryOnFollowUp && question.length < 120 && Regex(
             "(?i)^(why\\b|how so\\b|what (about|if|else)\\b|can you (elaborate|explain|expand)\\b|tell me more\\b|and\\b|那|为什么|为何|还有|然后|具体|展开|能否|如果|这个|这种)"
         ).containsMatchIn(question.trim())
         val prior = if (followUp) terms(history.lastOrNull()?.question.orEmpty()) else emptySet()

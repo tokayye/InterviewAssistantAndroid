@@ -11,6 +11,7 @@ class InterviewApplication : Application(), ViewModelStoreOwner {
 
     override fun onCreate() {
         super.onCreate()
+        JomiDisplaySettingsStore.bind(this)
         // Crash/force-stop can bypass ViewModel cleanup; remove only stale app-private temp WAVs.
         runCatching { MockInterviewVoiceAudioFiles.cleanupStale(cacheDir) }
     }
@@ -34,6 +35,9 @@ class InterviewApplication : Application(), ViewModelStoreOwner {
 
     /** AI-17: local-only per-provider ASR benchmark metrics (never uploaded). */
     internal val asrMetricsTracker by lazy { AsrProviderMetricsTracker() }
+
+    /** AI-155: privacy-safe phone voice stage timings (no text/audio, phone-side only). */
+    internal val voiceLatencyTracker by lazy { VoiceLatencyTracker() }
 
     /** LIVE-11 local-only, explicit diagnostics (default OFF, bounded retention). */
     internal val liveDiagnostics by lazy {

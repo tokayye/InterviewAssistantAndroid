@@ -22,6 +22,7 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import java.util.zip.ZipInputStream
 
@@ -699,6 +700,71 @@ class AsrProviderComparisonRegressionTest {
             .distinct()
         val bleedHit = otherMarkers.any { normalized.contains(it) }
         return !expectedHit || bleedHit
+    }
+
+    @Test
+    fun doubaoSessionSendsGenericTechnicalHotwordsInCorpusContextForAllLanguages() {
+        // Independent exact allowlist: guards the privacy boundary without referencing production data.
+        val allowedHotwords = listOf(
+            "OAuth 2.0", "OAuth", "Spring Gateway", "Spring Cloud", "Gateway", "JWT",
+            "SSO", "OIDC", "Redis", "Kafka", "MySQL", "Spring Boot",
+            "Kubernetes", "Android", "Kotlin", "Compose", "Coroutines", "Docker",
+            "Nginx", "Elasticsearch", "RocketMQ", "RabbitMQ", "PostgreSQL", "MongoDB",
+            "JVM", "Netty", "Dubbo", "Nacos", "Sentinel", "ZooKeeper",
+            "Prometheus", "WebSocket", "GraphQL", "gRPC", "HTTP/2", "TLS",
+        )
+        assertEquals("hotword allowlist must fit the conservative 80-token budget", 36, allowedHotwords.size)
+        val genericTechnicalPattern = Regex("^[A-Za-z0-9 ./+\\-]+$")
+        assertTrue(
+            "hotword allowlist must contain only generic technical terms with zero private data",
+            allowedHotwords.all { it.isNotBlank() && it.length <= 20 && genericTechnicalPattern.matches(it) },
+        )
+        listOf(
+            InterviewLanguageMode.AUTO.wireValue to null,
+            "zh-CN" to "zh-CN",
+            "en-US" to "en-US",
+        ).forEach { (language, expectedAudioLanguage) ->
+            val transport = FakeTransport()
+            val session = DoubaoSession(
+                credentials = doubaoCreds(),
+                language = language,
+                onStartup = null,
+                transport = transport,
+                startupScheduler = NoopDoubaoStartupScheduler,
+            )
+            session.connect()
+            val socket = transport.sockets.single()
+            socket.open()
+            val bytes = socket.sentBytes.first().toByteArray()
+            val size = ByteBuffer.wrap(bytes, 8, 4).int
+            val payload = GZIPInputStream(bytes.copyOfRange(12, 12 + size).inputStream()).use { it.readBytes() }
+            val init = JSONObject(String(payload, Charsets.UTF_8))
+            val audio = init.getJSONObject("audio")
+            if (expectedAudioLanguage == null) {
+                assertFalse(
+                    "AUTO must omit audio.language for mixed zh/en recognition",
+                    audio.has("language"),
+                )
+            } else {
+                assertEquals(expectedAudioLanguage, audio.getString("language"))
+            }
+            val request = init.getJSONObject("request")
+            assertFalse("request.context must not be used; hotwords belong in request.corpus.context", request.has("context"))
+            val corpus = request.getJSONObject("corpus")
+            assertEquals(setOf("context"), corpus.keySet())
+            val context = JSONObject(corpus.getString("context"))
+            assertEquals(setOf("hotwords"), context.keySet())
+            val hotwords = context.getJSONArray("hotwords")
+            val words = (0 until hotwords.length()).map { hotwords.getJSONObject(it).getString("word") }
+            assertEquals(allowedHotwords, words)
+            assertEquals(DoubaoRequestContext.technicalHotwords, words)
+            (0 until hotwords.length()).forEach { index ->
+                val entry = hotwords.getJSONObject(index)
+                assertEquals(setOf("word"), entry.keySet())
+                assertTrue("unexpected hotword entry for $language", allowedHotwords.contains(entry.getString("word")))
+            }
+            session.stop()
+        }
     }
 
     // ---- Fake transports / protocol payload helpers ----

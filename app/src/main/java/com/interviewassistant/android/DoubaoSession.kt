@@ -10,6 +10,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -522,6 +523,142 @@ internal class HandlerDoubaoStartupScheduler : DoubaoStartupScheduler {
     }
 }
 
+/**
+ * AI-170: generic technical hotwords injected through the officially documented
+ * `bigmodel_async` `request.corpus.context` JSON-string field (`{"hotwords":[{"word":"..."}]}`).
+ * Direct hotwords take priority over a boosting table and bidirectional streaming supports
+ * up to 100 tokens. [technicalHotwords] is selected greedily from [prioritizedTechnicalHotwords]
+ * within a conservative [MAX_HOTWORD_TOKEN_BUDGET] of 80 tokens (see [estimateHotwordTokens]),
+ * keeping high-value terms first and dropping low-value terms that do not fit.
+ * Only generic technical terms are sent — never resume/JD/personal data.
+ */
+internal object DoubaoRequestContext {
+    internal const val MAX_HOTWORD_TOKEN_BUDGET = 80
+
+    /**
+     * Priority-ordered generic technical hotwords. Every ASCII word, digit segment and
+     * punctuation segment counts 1 token, every CJK character counts 1 token, and each hotword
+     * entry adds 1 overhead token. High-value terms are listed first; low-value terms at the tail
+     * are dropped when the conservative 80-token budget is exhausted.
+     */
+    internal val prioritizedTechnicalHotwords: List<String> = listOf(
+        "OAuth 2.0",
+        "OAuth",
+        "Spring Gateway",
+        "Spring Cloud",
+        "Gateway",
+        "JWT",
+        "SSO",
+        "OIDC",
+        "Redis",
+        "Kafka",
+        "MySQL",
+        "Spring Boot",
+        "Kubernetes",
+        "Android",
+        "Kotlin",
+        "Compose",
+        "Coroutines",
+        "Docker",
+        "Nginx",
+        "Elasticsearch",
+        "RocketMQ",
+        "RabbitMQ",
+        "PostgreSQL",
+        "MongoDB",
+        "JVM",
+        "Netty",
+        "Dubbo",
+        "Nacos",
+        "Sentinel",
+        "ZooKeeper",
+        "Prometheus",
+        "WebSocket",
+        "GraphQL",
+        "gRPC",
+        "HTTP/2",
+        "TLS",
+        "CI/CD",
+        "React",
+        "Vue",
+        "TypeScript",
+        "Microservices",
+    )
+
+    /**
+     * Conservative token estimate: each ASCII word, digit run, or punctuation run counts 1,
+     * each CJK character counts 1, and every hotword entry adds 1 overhead token.
+     */
+    internal fun estimateHotwordTokens(word: String): Int {
+        var tokens = 1 // per-hotword overhead
+        var index = 0
+        while (index < word.length) {
+            val ch = word[index]
+            when {
+                isCjkChar(ch) -> {
+                    tokens += 1
+                    index += 1
+                }
+                ch.isWhitespace() -> index += 1
+                ch.isLetter() -> {
+                    tokens += 1
+                    while (index < word.length && word[index].isLetter() && !isCjkChar(word[index])) {
+                        index += 1
+                    }
+                }
+                ch.isDigit() -> {
+                    tokens += 1
+                    while (index < word.length && word[index].isDigit()) {
+                        index += 1
+                    }
+                }
+                else -> {
+                    tokens += 1
+                    while (index < word.length &&
+                        !word[index].isLetterOrDigit() &&
+                        !word[index].isWhitespace()
+                    ) {
+                        index += 1
+                    }
+                }
+            }
+        }
+        return tokens
+    }
+
+    private fun isCjkChar(ch: Char): Boolean =
+        ch in '\u3400'..'\u4DBF' || ch in '\u4E00'..'\u9FFF'
+
+    internal fun selectHotwordsWithinBudget(
+        candidates: List<String> = prioritizedTechnicalHotwords,
+        maxTokens: Int = MAX_HOTWORD_TOKEN_BUDGET,
+    ): List<String> {
+        val selected = ArrayList<String>()
+        var used = 0
+        for (word in candidates) {
+            val cost = estimateHotwordTokens(word)
+            if (used + cost > maxTokens) continue
+            selected.add(word)
+            used += cost
+        }
+        return selected
+    }
+
+    internal val technicalHotwords: List<String> =
+        selectHotwordsWithinBudget(prioritizedTechnicalHotwords, MAX_HOTWORD_TOKEN_BUDGET)
+
+    internal fun estimateHotwordListTokens(words: List<String> = technicalHotwords): Int =
+        words.sumOf { estimateHotwordTokens(it) }
+
+    fun hotwordContextJson(): String {
+        val hotwords = JSONArray()
+        technicalHotwords.forEach { word ->
+            hotwords.put(JSONObject().put("word", word))
+        }
+        return JSONObject().put("hotwords", hotwords).toString()
+    }
+}
+
 internal class DoubaoSession(
     private val credentials: Credentials,
     private val language: String,
@@ -598,10 +735,16 @@ internal class DoubaoSession(
         val json = JSONObject()
             .put("user", JSONObject().put("uid", "user_${UUID.randomUUID()}"))
             .put("audio", JSONObject().put("format", "pcm").put("codec", "raw").put("rate", 16000)
-                .put("bits", 16).put("channel", 1).apply { if (language != InterviewLanguageMode.AUTO.wireValue && language.isNotBlank()) put("language", language) })
+                .put("bits", 16).put("channel", 1).apply {
+                    // AUTO omits audio.language so the service recognizes mixed Chinese/English
+                    // (official bigmodel_async docs: an empty language supports zh/en + dialects);
+                    // explicit zh-CN/en-US selections are still forwarded unchanged.
+                    if (language != InterviewLanguageMode.AUTO.wireValue && language.isNotBlank()) put("language", language)
+                })
             .put("request", JSONObject().put("model_name", "bigmodel").put("enable_itn", true)
                 .put("enable_punc", true).put("enable_ddc", true).put("show_utterances", true)
-                .put("enable_nonstream", true).put("end_window_size", 900).put("force_to_speech_time", 1000))
+                .put("enable_nonstream", true).put("end_window_size", 900).put("force_to_speech_time", 1000)
+                .put("corpus", JSONObject().put("context", DoubaoRequestContext.hotwordContextJson())))
         ready = webSocket.send(requestFrame(0x11, 0x11, ++sequence, json.toString().toByteArray(Charsets.UTF_8)))
         if (ready) {
             TranscriptStore.update(generation) { it.copy(status = "正在转写", active = true,

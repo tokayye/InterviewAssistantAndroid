@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -72,9 +73,113 @@ internal enum class SchemeBStatusTone {
 internal const val LIVE_COMPACT_ACTION_BAR_MIN_HEIGHT_DP = 54
 internal const val LIVE_COMPACT_ACTION_BUTTON_MIN_TOUCH_DP = 48
 
-internal const val LIVE_EYEBROW_HEIGHT_DP = 44
+/** AI-154: shared 48dp minimum touch target for live page and overlay controls. */
+internal const val LIVE_TOUCH_TARGET_DP = 48
+internal const val LIVE_EYEBROW_HEIGHT_DP = 48
 internal const val LIVE_DOCK_HEIGHT_DP = 56
 internal const val LIVE_DOCK_CIRCLE_TOUCH_DP = 48
+
+/** Adaptive live-page metrics for 360dp widths, 1.0/1.3/1.5x fonts and landscape heights. */
+internal data class LiveAdaptiveLayout(
+    val compact: Boolean,
+    val landscapeCompact: Boolean,
+    val minTouchTargetDp: Int,
+    val eyebrowHeightDp: Int,
+    val eyebrowSpacingDp: Int,
+    val eyebrowHorizontalPaddingDp: Int,
+    val showOverlayCapsuleLabel: Boolean,
+    val dockHeightDp: Int,
+    val dockPrimaryHeightDp: Int,
+    val dockCircleTouchDp: Int,
+    val dockOuterHorizontalPaddingDp: Int,
+    val dockInnerHorizontalPaddingDp: Int,
+    val dockSpacingDp: Int,
+    val dockPrimaryWidthDp: Int,
+    val contentHorizontalPaddingDp: Int,
+    val contentTopPaddingDp: Int,
+    val contentBottomPaddingDp: Int,
+    val jumpPillMinHeightDp: Int,
+    val stackCompactActions: Boolean,
+)
+
+internal fun liveAdaptiveLayoutFor(
+    screenWidthDp: Int,
+    fontScale: Float,
+    screenHeightDp: Int = 800,
+): LiveAdaptiveLayout {
+    val compact = screenWidthDp <= 360 || fontScale >= 1.25f
+    val landscapeCompact = screenHeightDp in 1 until 480
+    val outerDockPadding = if (compact) 8 else 14
+    val innerDockPadding = if (compact) 4 else 5
+    val dockSpacing = if (compact) 4 else 5
+    val dockPrimaryWidth = screenWidthDp - outerDockPadding * 2 - innerDockPadding * 2 -
+        dockSpacing * 3 - LIVE_DOCK_CIRCLE_TOUCH_DP * 3
+    return LiveAdaptiveLayout(
+        compact = compact,
+        landscapeCompact = landscapeCompact,
+        minTouchTargetDp = LIVE_TOUCH_TARGET_DP,
+        eyebrowHeightDp = LIVE_EYEBROW_HEIGHT_DP,
+        eyebrowSpacingDp = if (compact) 4 else 2,
+        eyebrowHorizontalPaddingDp = if (compact) 4 else 6,
+        // Narrow / large-font screens keep the 48dp capsule as an icon-only control so the
+        // status label and button titles never get squeezed or clipped.
+        showOverlayCapsuleLabel = !compact,
+        dockHeightDp = LIVE_DOCK_HEIGHT_DP,
+        dockPrimaryHeightDp = LIVE_TOUCH_TARGET_DP,
+        dockCircleTouchDp = LIVE_DOCK_CIRCLE_TOUCH_DP,
+        dockOuterHorizontalPaddingDp = outerDockPadding,
+        dockInnerHorizontalPaddingDp = innerDockPadding,
+        dockSpacingDp = dockSpacing,
+        dockPrimaryWidthDp = dockPrimaryWidth,
+        contentHorizontalPaddingDp = if (compact) 16 else 22,
+        contentTopPaddingDp = if (compact || landscapeCompact) 8 else 14,
+        contentBottomPaddingDp = if (compact || landscapeCompact) 12 else 16,
+        jumpPillMinHeightDp = LIVE_TOUCH_TARGET_DP,
+        stackCompactActions = shouldStackCompactActionsFor(screenWidthDp, fontScale),
+    )
+}
+
+internal enum class LiveAnswerScrollAction {
+    RESET,
+    FOLLOW_LATEST,
+    SHOW_JUMP_PILL,
+    KEEP,
+}
+
+/** Non-stealing long-answer scroll policy: only follow new text while the user is at bottom. */
+internal fun liveAnswerIsAtBottom(
+    maxValue: Int,
+    value: Int,
+    thresholdDp: Int = LIVE_TOUCH_TARGET_DP,
+): Boolean = maxValue == 0 || (maxValue - value) <= thresholdDp
+
+internal fun liveAnswerScrollAction(
+    currentLength: Int,
+    lastObservedLength: Int,
+    autoFollowEnabled: Boolean,
+): LiveAnswerScrollAction = when {
+    currentLength <= 0 -> LiveAnswerScrollAction.RESET
+    currentLength > lastObservedLength && autoFollowEnabled -> LiveAnswerScrollAction.FOLLOW_LATEST
+    currentLength > lastObservedLength -> LiveAnswerScrollAction.SHOW_JUMP_PILL
+    else -> LiveAnswerScrollAction.KEEP
+}
+
+/**
+ * Auto-follow only when both the user is at the bottom and the persisted "Follow new content"
+ * display preference is enabled. Turning the preference off preserves the reading position.
+ */
+internal fun liveAutoFollowEffective(userAtBottom: Boolean, followScroll: Boolean): Boolean =
+    userAtBottom && followScroll
+
+/**
+ * Pair reading page auto-follow: a new question scrolls to the top only while the persisted
+ * "Follow new content" preference is enabled and the user is already near the top.
+ */
+internal fun pairShouldAutoFollowNewQuestion(
+    followScroll: Boolean,
+    isFirstQuestion: Boolean,
+    nearTop: Boolean,
+): Boolean = followScroll && (isFirstQuestion || nearTop)
 
 internal enum class LiveEyebrowStatus {
     LISTENING,
@@ -142,14 +247,30 @@ internal fun SchemeBCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val palette = schemeBColors()
+    val isGlass = containerColor == palette.surfaceCard
+    val shape = RoundedCornerShape(22.dp)
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
+        shape = shape,
+        color = if (isGlass) Color.Transparent else containerColor,
+        border = BorderStroke(1.dp, if (isGlass) Color.White.copy(alpha = 0.92f) else borderColor),
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (isGlass) {
+                        Modifier.background(
+                            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.94f), JomiLiquidTokens.LightGlass)),
+                            shape,
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (title.isNotBlank() || trailing != null) {
@@ -215,14 +336,30 @@ internal fun SchemeBCollapsibleCard(
     val stateLabel = stringResource(
         if (expanded) R.string.ui_section_state_expanded else R.string.ui_section_state_collapsed,
     )
+    val isGlass = containerColor == palette.surfaceCard
+    val shape = RoundedCornerShape(22.dp)
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
+        shape = shape,
+        color = if (isGlass) Color.Transparent else containerColor,
+        border = BorderStroke(1.dp, if (isGlass) Color.White.copy(alpha = 0.92f) else borderColor),
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (isGlass) {
+                        Modifier.background(
+                            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.94f), JomiLiquidTokens.LightGlass)),
+                            shape,
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -288,8 +425,9 @@ internal fun SchemeBSegmentedControl(
 ) {
     val palette = schemeBColors()
     Surface(
-        color = palette.surfaceTrack,
-        shape = RoundedCornerShape(24.dp),
+        color = Color.White.copy(alpha = 0.62f),
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.86f)),
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
@@ -299,13 +437,13 @@ internal fun SchemeBSegmentedControl(
             options.forEach { (key, label) ->
                 val isSelected = selected == key
                 Surface(
-                    color = if (isSelected) palette.ctaGraphite else Color.Transparent,
-                    contentColor = if (isSelected) palette.onCta else palette.inkSecondary,
-                    shape = RoundedCornerShape(20.dp),
+                    color = if (isSelected) palette.accentIris else Color.Transparent,
+                    contentColor = if (isSelected) Color.White else palette.inkSecondary,
+                    shape = RoundedCornerShape(18.dp),
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(18.dp))
                         .selectable(
                             selected = isSelected,
                             enabled = enabled,
@@ -322,8 +460,8 @@ internal fun SchemeBSegmentedControl(
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (isSelected) palette.onCta else palette.inkSecondary,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) Color.White else palette.inkSecondary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -390,14 +528,22 @@ internal fun SchemeBSecondaryButton(
     leadingIcon: (@Composable (Color) -> Unit)? = null,
 ) {
     val palette = schemeBColors()
-    val bg = if (irisTint) palette.accentIrisSoft else palette.surfaceCard
+    val bg = when {
+        irisTint -> palette.accentIrisSoft
+        palette.isDark -> Color.White.copy(alpha = 0.09f)
+        else -> Color.White.copy(alpha = 0.80f)
+    }
     val fg = if (irisTint) palette.accentIris else palette.inkPrimary
-    val border = if (irisTint) palette.accentIrisBorder else palette.borderHairline
+    val border = when {
+        irisTint -> palette.accentIrisBorder
+        palette.isDark -> Color.White.copy(alpha = 0.18f)
+        else -> Color.White.copy(alpha = 0.94f)
+    }
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.heightIn(min = 48.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         border = BorderStroke(1.dp, if (enabled) border else palette.borderHairline),
         colors = ButtonDefaults.outlinedButtonColors(
@@ -648,19 +794,30 @@ internal fun SchemeBSubPageTopBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 44.dp),
+            .heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(48.dp)
                 .clip(CircleShape)
                 .clickable(role = Role.Button, onClick = onBack)
                 .semantics { contentDescription = backLabel },
             contentAlignment = Alignment.Center,
         ) {
-            SchemeBChevronLeftIcon(tint = palette.inkPrimary, size = 20.dp)
+            Surface(
+                shape = CircleShape,
+                color = Color.White.copy(alpha = 0.78f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.94f)),
+                shadowElevation = 0.dp,
+                tonalElevation = 0.dp,
+                modifier = Modifier.size(38.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    SchemeBChevronLeftIcon(tint = palette.inkPrimary, size = 19.dp)
+                }
+            }
         }
         Text(
             text = title,
@@ -723,10 +880,15 @@ internal fun SchemeBFormattedAnswer(
     modifier: Modifier = Modifier,
 ) {
     val palette = schemeBColors()
+    val answerFontScale = JomiDisplayPrefs.answerFontScale(jomiDisplaySettings().font)
+    val answerTextStyle = MaterialTheme.typography.bodyLarge.copy(
+        fontSize = 15.sp * answerFontScale,
+        lineHeight = 22.sp * answerFontScale,
+    )
     if (text.isBlank()) {
         Text(
             text = placeholder,
-            style = MaterialTheme.typography.bodyLarge,
+            style = answerTextStyle,
             color = palette.inkMuted,
             modifier = modifier,
         )
@@ -748,7 +910,7 @@ internal fun SchemeBFormattedAnswer(
                     ) {
                         Text(
                             text = segment.content,
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = answerTextStyle,
                             fontWeight = FontWeight.Medium,
                             color = palette.inkPrimary,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -758,7 +920,7 @@ internal fun SchemeBFormattedAnswer(
                 is AnswerSegment.Prose -> {
                     Text(
                         text = segment.content,
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = answerTextStyle,
                         color = palette.inkPrimary,
                     )
                 }
@@ -871,6 +1033,52 @@ private fun parseAnswerSegments(raw: String): List<AnswerSegment> {
 }
 
 // --- Zero-dependency crisp geometric icons (Canvas, no emoji) ---
+
+@Composable
+internal fun SchemeBComputerIcon(
+    tint: Color,
+    size: Dp = 18.dp,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val stroke = this.size.minDimension * 0.11f
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(w * 0.08f, h * 0.16f),
+            size = Size(w * 0.60f, h * 0.44f),
+            cornerRadius = CornerRadius(w * 0.10f, w * 0.10f),
+            style = Stroke(width = stroke),
+        )
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.38f, h * 0.60f),
+            end = Offset(w * 0.38f, h * 0.76f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.23f, h * 0.78f),
+            end = Offset(w * 0.53f, h * 0.78f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(w * 0.62f, h * 0.42f),
+            size = Size(w * 0.30f, h * 0.46f),
+            cornerRadius = CornerRadius(w * 0.07f, w * 0.07f),
+            style = Stroke(width = stroke),
+        )
+        drawCircle(
+            color = tint,
+            radius = w * 0.055f,
+            center = Offset(w * 0.69f, h * 0.39f),
+        )
+    }
+}
 
 @Composable
 internal fun SchemeBWaveformIcon(

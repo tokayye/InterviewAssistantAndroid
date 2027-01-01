@@ -656,10 +656,13 @@ class AnswerTimeoutHardeningTest {
         val zh = resourceText("src/main/res/values-zh-rCN/strings.xml", "app/src/main/res/values-zh-rCN/strings.xml")
         val en = resourceText("src/main/res/values/strings.xml", "app/src/main/res/values/strings.xml")
         assertNotNull(zh)
-        assertTrue(zh!!.contains("<string name=\"overlay_paused_pending_banner\">已暂停更新 · 有新回答待查看（点击恢复）</string>"))
-        assertTrue(zh.contains("<string name=\"overlay_action_paused_pending_answer_updates\">已暂停更新 · 有新回答待查看（点击恢复）</string>"))
+        assertTrue(zh!!.contains("<string name=\"overlay_paused_pending_banner\">⏸ 已暂停更新 · 有 %1\$d 个新回答待查看（点击恢复）</string>"))
+        assertTrue(zh.contains("<string name=\"overlay_action_paused_pending_answer_updates\">已暂停更新 · 有 %1\$d 个新回答（点击恢复）</string>"))
+        assertTrue(zh.contains("<string name=\"overlay_paused_idle_banner\">⏸ 已暂停更新 · 点击恢复</string>"))
         assertTrue(en!!.contains("overlay_paused_pending_banner"))
         assertTrue(en.contains("overlay_action_paused_pending_answer_updates"))
+        assertTrue(en.contains("overlay_paused_idle_banner"))
+        assertTrue(en.contains("%1\$d new answer(s) waiting"))
     }
 
     @Test

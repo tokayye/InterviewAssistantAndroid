@@ -3,6 +3,7 @@
 import android.Manifest
 import android.content.pm.PackageManager
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,6 +47,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -54,12 +57,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -80,13 +87,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Main Scheme B Interview Screen:
- * - Tab 1 ("prepare"): Converged Home (01-home) with 1 primary Start CTA, Mock Interview card,
- *   Screenshot Q&A card, and 4 secondary navigation rows leading to dedicated full-screen subpages.
- * - Tab 2 ("live"): Parallel 3-pipeline status pills (triple-encoded), non-stealing answer scroller
- *   with floating 48dp "New content · Jump to latest" pill, pinned 3-action bar separating
- *   Pause capture / Stop generating / Close overlay, plus expandable transcript & manual input drawer.
- * - Tab 3 ("history"): Clean Q&A session history with confirmation clear dialog.
+ * Main Jomi 0.2.0 Interview Screen (Liquid Glass Minimal):
+ * - Tab 1 ("prepare"): Jomi home with hero "This interview · Answer language" card,
+ *   Start interview + Connect to computer, pre-interview checklist, latest session summary.
+ * - Tab 2 ("tools"): 2x2 practice grid + all secondary entries (zero feature loss).
+ * - Tab 3 ("history"): Session Q&A history.
+ * - Tab 4 ("settings"): Interview preferences, data & services, help & version.
+ * - Full-screen "live": Deep-focus dark reading canvas with top status capsule and bottom dual actions.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -133,6 +140,7 @@ internal fun InterviewScreen(
     openScreenshotQa: () -> Unit = {},
     openJobAnalysis: () -> Unit = {},
     openStudyBook: () -> Unit = {},
+    openJomiPair: () -> Unit = {},
     openProviderSettingsRequest: Boolean = false,
     clearProviderSettingsRequest: () -> Unit = {},
     modelStore: OfflineAsrModelStore,
@@ -222,9 +230,11 @@ internal fun InterviewScreen(
 
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var settingsInitialTabName by rememberSaveable { mutableStateOf(ModelConfigDomainTab.TEXT.name) }
+    var settingsInitialShowSync by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(openProviderSettingsRequest) {
         if (openProviderSettingsRequest) {
             settingsInitialTabName = ModelConfigDomainTab.TEXT.name
+            settingsInitialShowSync = false
             showSettings = true
             clearProviderSettingsRequest()
         }
@@ -233,11 +243,11 @@ internal fun InterviewScreen(
     var page by rememberSaveable { mutableStateOf("prepare") }
     var prepareSubPage by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedHistorySessionId by rememberSaveable { mutableStateOf<String?>(null) }
+    val historyTabStateHolder = rememberSaveableStateHolder()
     var showHistorySettings by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(page) {
-        if (page != "prepare") {
+        if (page == "live") {
             interview.cancelJdOcr(preserveDraft = true)
-            prepareSubPage = null
         }
     }
 
@@ -249,10 +259,11 @@ internal fun InterviewScreen(
     SchemeBJdOcrDialogs(
         session = session,
         interview = interview,
-        visible = page == "prepare",
+        visible = page == "prepare" || page == "tools",
         importJdImages = importJdImages,
         openVisionSettings = {
             settingsInitialTabName = ModelConfigDomainTab.VISION.name
+            settingsInitialShowSync = false
             showSettings = true
         },
     )
@@ -279,6 +290,7 @@ internal fun InterviewScreen(
                     onClick = {
                         startNotices = emptyList()
                         settingsInitialTabName = ModelConfigDomainTab.TEXT.name
+                        settingsInitialShowSync = false
                         showSettings = true
                     },
                 ) {
@@ -306,6 +318,7 @@ internal fun InterviewScreen(
                 if (historyController != null) showHistorySettings = true
             },
             openSetup = openSetup,
+            initialShowConfigSync = settingsInitialShowSync,
         )
         return
     }
@@ -340,8 +353,8 @@ internal fun InterviewScreen(
         return
     }
 
-    // Full-screen secondary subpages navigated from Prepare Home
-    if (page == "prepare" && prepareSubPage != null) {
+    // Full-screen secondary subpages navigated from Home, Tools or Settings
+    if (prepareSubPage != null) {
         when (prepareSubPage) {
             "materials" -> {
                 SchemeBMaterialsSubPage(
@@ -403,6 +416,37 @@ internal fun InterviewScreen(
                 )
                 return
             }
+            "display" -> {
+                JomiDisplaySettingsPage(onBack = { prepareSubPage = null })
+                return
+            }
+            "help" -> {
+                JomiHelpPage(
+                    onBack = { prepareSubPage = null },
+                    onOpenAbout = { prepareSubPage = "about" },
+                    onOpenPrivacy = {
+                        prepareSubPage = null
+                        if (historyController != null) {
+                            showHistorySettings = true
+                        } else {
+                            settingsInitialTabName = ModelConfigDomainTab.TEXT.name
+                            settingsInitialShowSync = false
+                            showSettings = true
+                        }
+                    },
+                )
+                return
+            }
+            "about" -> {
+                JomiAboutPage(
+                    onBack = { prepareSubPage = "help" },
+                    onCheckUpdates = {
+                        prepareSubPage = null
+                        openUpdates()
+                    },
+                )
+                return
+            }
             "vocabulary" -> {
                 vocabularyController?.let { controller ->
                     TechnicalVocabularyScreen(
@@ -461,267 +505,378 @@ internal fun InterviewScreen(
         }
     }
 
-    val isLivePage = page == "live"
-    val livePaper = livePaperColors()
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .then(if (isLivePage) Modifier.background(livePaper.paper) else Modifier)
-            .safeDrawingPadding()
-            .imePadding()
-            .padding(horizontal = if (isLivePage) 0.dp else 16.dp),
-        verticalArrangement = Arrangement.spacedBy(if (isLivePage) 0.dp else 12.dp),
-    ) {
-        if (!isLivePage) {
-            // Top header bar (01-home)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = palette.inkPrimary,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val opensHistoryPrivacy = page == "history" && historyController != null
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .clickable {
-                            if (opensHistoryPrivacy) {
-                                showHistorySettings = true
-                            } else {
-                                settingsInitialTabName = ModelConfigDomainTab.TEXT.name
-                                showSettings = true
-                            }
-                        }
-                        .semantics {
-                            contentDescription = if (opensHistoryPrivacy) {
-                                "history_privacy_backup"
-                            } else {
-                                "settings"
-                            }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = palette.surfaceCard,
-                        border = BorderStroke(1.dp, palette.borderHairline),
-                        modifier = Modifier.size(38.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            if (opensHistoryPrivacy) {
-                                SchemeBShieldIcon(tint = palette.inkPrimary, size = 17.dp)
-                            } else {
-                                SchemeBSettingsIcon(tint = palette.inkPrimary, size = 17.dp)
-                            }
-                        }
-                    }
-                    if (updateReminder && !opensHistoryPrivacy) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(top = 3.dp, end = 4.dp)
-                                .size(8.dp)
-                                .background(palette.semanticDanger, CircleShape),
-                        )
-                    }
-                }
-            }
-
-            // Primary 3-tab segmented control (hidden on Live so the paper eyebrow is the top row)
-            SchemeBSegmentedControl(
-                options = listOf(
-                    "prepare" to stringResource(R.string.tab_prepare),
-                    "live" to stringResource(R.string.tab_live),
-                    "history" to stringResource(R.string.tab_history),
-                ),
-                selected = page,
-                onSelect = { page = it },
+    val speechRoute = selectedSpeechRouteMode(credentials)
+    val speechReady = when (speechRoute) {
+        SpeechRouteMode.LOCAL_ONLY -> offlineModelInstalled
+        SpeechRouteMode.ONLINE_ONLY -> onlineAsrConfigurationError(credentials) == null
+        SpeechRouteMode.SMART_HYBRID, SpeechRouteMode.DUAL_COMPARE ->
+            offlineModelInstalled || onlineAsrConfigurationError(credentials) == null
+    }
+    val readyForAssist = captureSetupReady && speechReady
+    val missingSteps = listOf(
+        captureSetupReady,
+        speechReady,
+        credentials.let { c ->
+            selectedTextProvider(c) != null || c.deepSeekKey.isNotBlank() || c.providers.any { it.apiKey.isNotBlank() }
+        },
+    ).count { !it }.coerceAtLeast(if (readyForAssist) 0 else 1)
+    val selectedResumeName = session.resumes.firstOrNull { it.id == session.selectedResumeId }?.name
+    val materialsSummary = when {
+        !selectedResumeName.isNullOrBlank() -> selectedResumeName
+        session.jd.isNotBlank() || projects.documents.isNotEmpty() ->
+            stringResource(R.string.prep_chip_materials_jd_ready)
+        else -> stringResource(R.string.prep_chip_value_unset)
+    }
+    val knowledgeSummary = if (localKnowledgeController != null) {
+        val knowledgeState by localKnowledgeController.state.collectAsState()
+        if (knowledgeState.libraries.isEmpty()) {
+            stringResource(R.string.prep_chip_value_unset)
+        } else {
+            stringResource(
+                R.string.prep_chip_knowledge_count,
+                knowledgeState.selectedActiveLibraryCount,
+                knowledgeState.totalDocumentCount,
             )
         }
+    } else if (vocabularyController != null) {
+        val vocabState by vocabularyController.state.collectAsState()
+        if (vocabState.pendingCandidateCount > 0) {
+            stringResource(R.string.tech_vocab_nav_summary_pending, vocabState.pendingCandidateCount)
+        } else {
+            stringResource(R.string.tech_vocab_nav_summary)
+        }
+    } else {
+        stringResource(R.string.prep_chip_value_unset)
+    }
+    val captureSummary = if (captureSetupReady) {
+        stringResource(R.string.prep_chip_capture_ready_fmt, activeLangLabel)
+    } else {
+        stringResource(R.string.prep_chip_capture_unset_fmt, activeLangLabel)
+    }
+    val openKnowledgeOrVocabulary = {
+        when {
+            localKnowledgeController != null -> prepareSubPage = "knowledge"
+            vocabularyController != null -> prepareSubPage = "vocabulary"
+            else -> Unit
+        }
+    }
+    val historyUiState = if (historyController != null) {
+        val state by historyController.state.collectAsState()
+        state
+    } else {
+        null
+    }
+    val latestSession = historyUiState?.sessions?.maxByOrNull { it.updatedAtEpochMs }
+    val roleTitle = remember(session.jd) {
+        val first = session.jd.lineSequence().map { it.trim() }.firstOrNull { it.isNotBlank() }.orEmpty()
+        val stripped = when {
+            first.startsWith("\u5c97\u4f4d\u540d\u79f0") || first.startsWith("Job title", ignoreCase = true) ->
+                first.substringAfter("\uFF1A").substringAfter(":").trim()
+            else -> first
+        }
+        stripped.take(28)
+    }
 
-        when (page) {
-            "prepare" -> {
-                val speechRoute = selectedSpeechRouteMode(credentials)
-                val speechReady = when (speechRoute) {
-                    SpeechRouteMode.LOCAL_ONLY -> offlineModelInstalled
-                    SpeechRouteMode.ONLINE_ONLY -> onlineAsrConfigurationError(credentials) == null
-                    SpeechRouteMode.SMART_HYBRID, SpeechRouteMode.DUAL_COMPARE ->
-                        offlineModelInstalled || onlineAsrConfigurationError(credentials) == null
-                }
-                val readyForAssist = captureSetupReady && speechReady
-                val missingSteps = listOf(
-                    captureSetupReady,
-                    speechReady,
-                    credentials.let { c ->
-                        selectedTextProvider(c) != null || c.deepSeekKey.isNotBlank() || c.providers.any { it.apiKey.isNotBlank() }
+    val isLivePage = page == "live"
+    // System back on Live returns to Prepare instead of leaving the app; an open drawer
+    // handles back first inside SchemeBLiveTabContent.
+    BackHandler(enabled = isLivePage) { page = "prepare" }
+    val livePaper = livePaperColors()
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(
+                when {
+                    !isLivePage -> Modifier.jomiLiquidBackground()
+                    livePaper.isDark -> Modifier.background(livePaper.paper)
+                    else -> Modifier.jomiLightLiquidBackground()
+                },
+            ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (isLivePage && livePaper.isDark) Modifier.background(livePaper.paper) else Modifier)
+                .safeDrawingPadding()
+                .imePadding()
+                .padding(horizontal = if (isLivePage) 0.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isLivePage) 0.dp else 6.dp),
+        ) {
+            if (!isLivePage) {
+                JomiTopBar(
+                    onSettings = {
+                        if (page == "history" && historyController != null) {
+                            showHistorySettings = true
+                        } else {
+                            settingsInitialTabName = ModelConfigDomainTab.TEXT.name
+                            settingsInitialShowSync = false
+                            showSettings = true
+                        }
                     },
-                ).count { !it }.coerceAtLeast(if (readyForAssist) 0 else 1)
-                val selectedResumeName = session.resumes.firstOrNull { it.id == session.selectedResumeId }?.name
-                val materialsSummary = when {
-                    !selectedResumeName.isNullOrBlank() -> selectedResumeName
-                    session.jd.isNotBlank() || projects.documents.isNotEmpty() ->
-                        stringResource(R.string.prep_chip_materials_jd_ready)
-                    else -> stringResource(R.string.prep_chip_value_unset)
-                }
-                val knowledgeSummary = if (localKnowledgeController != null) {
-                    val knowledgeState by localKnowledgeController.state.collectAsState()
-                    if (knowledgeState.libraries.isEmpty()) {
-                        stringResource(R.string.prep_chip_value_unset)
-                    } else {
-                        stringResource(
-                            R.string.prep_chip_knowledge_count,
-                            knowledgeState.selectedActiveLibraryCount,
-                            knowledgeState.totalDocumentCount,
-                        )
-                    }
-                } else if (vocabularyController != null) {
-                    val vocabState by vocabularyController.state.collectAsState()
-                    if (vocabState.pendingCandidateCount > 0) {
-                        stringResource(R.string.tech_vocab_nav_summary_pending, vocabState.pendingCandidateCount)
-                    } else {
-                        stringResource(R.string.tech_vocab_nav_summary)
-                    }
-                } else {
-                    stringResource(R.string.prep_chip_value_unset)
-                }
-                val captureSummary = if (captureSetupReady) {
-                    stringResource(R.string.prep_chip_capture_ready_fmt, activeLangLabel)
-                } else {
-                    stringResource(R.string.prep_chip_capture_unset_fmt, activeLangLabel)
-                }
-                val openKnowledgeOrVocabulary = {
-                    when {
-                        localKnowledgeController != null -> prepareSubPage = "knowledge"
-                        vocabularyController != null -> prepareSubPage = "vocabulary"
-                        else -> Unit
+                    showUpdateDot = updateReminder,
+                )
+            }
+
+            when (page) {
+                "prepare" -> {
+                    Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(bottom = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            // 1. Hero card: This interview · Answer language
+                            JomiGlassCard(modifier = Modifier.fillMaxWidth()) {
+                                JomiHeroArt()
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    JomiTag(text = stringResource(R.string.jomi_home_hero_tag))
+                                    Text(
+                                        text = activeLangLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.inkSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Text(
+                                    text = roleTitle.ifBlank { stringResource(R.string.jomi_home_role_fallback) },
+                                    style = MaterialTheme.typography.headlineMedium.copy(fontSize = 26.sp, lineHeight = 32.sp),
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.inkPrimary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = stringResource(R.string.jomi_home_resume_label) + " · " +
+                                        (selectedResumeName ?: stringResource(R.string.jomi_home_resume_unset)) +
+                                        "   " + stringResource(R.string.jomi_home_audio_label) + " · " + captureSummary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.inkSecondary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                JomiPrimaryButton(
+                                    text = stringResource(
+                                        when {
+                                            session.autoAssist -> R.string.action_view_live_assist
+                                            assistStarting -> R.string.action_starting_assist
+                                            else -> R.string.prep_primary_start_title
+                                        },
+                                    ),
+                                    onClick = { if (session.autoAssist) page = "live" else beginAssist() },
+                                    enabled = !assistStarting,
+                                    heightDp = 54,
+                                    leadingIcon = { tint -> SchemeBPlayIcon(tint = tint, size = 18.dp) },
+                                )
+                                JomiSecondaryButton(
+                                    text = stringResource(R.string.jomi_pair_entry_title),
+                                    onClick = openJomiPair,
+                                    heightDp = 50,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    leadingIcon = { tint -> SchemeBComputerIcon(tint = tint, size = 18.dp) },
+                                )
+                                if (!readyForAssist) {
+                                    Text(
+                                        text = stringResource(R.string.prep_primary_setup_hint),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.inkSecondary,
+                                    )
+                                }
+                            }
+
+                            // 2. Pre-interview checklist
+                            JomiSectionHeader(
+                                title = stringResource(R.string.jomi_home_prepare_title),
+                                actionText = stringResource(R.string.jomi_home_edit_info),
+                                onAction = { prepareSubPage = "materials" },
+                            )
+                            JomiGlassCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                JomiGlassRow(
+                                    title = stringResource(
+                                        if (!selectedResumeName.isNullOrBlank()) R.string.jomi_home_step_resume_done
+                                        else R.string.jomi_home_step_resume,
+                                    ),
+                                    subtitle = materialsSummary,
+                                    done = !selectedResumeName.isNullOrBlank(),
+                                    onClick = { prepareSubPage = "materials" },
+                                    icon = { tint -> SchemeBDocumentIcon(tint = tint, size = 17.dp) },
+                                )
+                                HorizontalDivider(color = JomiLiquidTokens.LightLine)
+                                JomiGlassRow(
+                                    title = stringResource(
+                                        if (projects.documents.isNotEmpty()) R.string.jomi_home_step_project_done
+                                        else R.string.jomi_home_step_project,
+                                    ),
+                                    subtitle = if (projects.documents.isNotEmpty()) {
+                                        stringResource(R.string.jomi_home_step_project_done)
+                                    } else {
+                                        stringResource(R.string.prep_chip_value_unset)
+                                    },
+                                    done = projects.documents.isNotEmpty(),
+                                    onClick = { prepareSubPage = "materials" },
+                                    icon = { tint -> SchemeBBookmarkIcon(tint = tint, size = 17.dp) },
+                                )
+                                HorizontalDivider(color = JomiLiquidTokens.LightLine)
+                                JomiGlassRow(
+                                    title = stringResource(
+                                        if (readyForAssist) R.string.jomi_home_step_audio_done
+                                        else R.string.jomi_home_step_audio,
+                                    ),
+                                    subtitle = captureSummary,
+                                    done = readyForAssist,
+                                    trailingText = if (!readyForAssist) {
+                                        stringResource(R.string.jomi_home_step_test)
+                                    } else {
+                                        null
+                                    },
+                                    onClick = { prepareSubPage = "capture" },
+                                    icon = { tint -> SchemeBMicIcon(tint = tint, size = 17.dp) },
+                                )
+                            }
+
+                            // 3. Offline preview stays one tap away without duplicating the start CTA
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.prep_preview_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.inkMuted,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                JomiSecondaryButton(
+                                    text = stringResource(R.string.prep_dock_trial),
+                                    onClick = {
+                                        interview.preview()
+                                        page = "live"
+                                    },
+                                    heightDp = 48,
+                                )
+                            }
+
+                            // 4. Latest session
+                            JomiSectionHeader(
+                                title = stringResource(R.string.jomi_home_latest_title),
+                                actionText = stringResource(R.string.jomi_home_all_records),
+                                onAction = { page = "history" },
+                            )
+                            JomiGlassCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = {
+                                    if (latestSession != null) {
+                                        selectedHistorySessionId = latestSession.id
+                                    } else {
+                                        page = "history"
+                                    }
+                                },
+                            ) {
+                                if (latestSession != null) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                                        ) {
+                                            val latestTitle = listOf(
+                                                latestSession.company,
+                                                latestSession.position,
+                                                latestSession.round,
+                                            ).map { it.trim() }.filter { it.isNotBlank() }
+                                                .joinToString(" · ")
+                                                .ifBlank { stringResource(R.string.jomi_home_latest_title) }
+                                            Text(
+                                                text = latestTitle,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = palette.inkPrimary,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.jomi_home_latest_turns, latestSession.turns.size),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = palette.inkSecondary,
+                                            )
+                                        }
+                                        JomiTag(text = stringResource(R.string.jomi_home_latest_open))
+                                    }
+                                } else {
+                                    Text(
+                                        text = stringResource(R.string.jomi_home_latest_empty),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = palette.inkPrimary,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.jomi_home_latest_empty_hint),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.inkSecondary,
+                                    )
+                                }
+                            }
+
+                            if (assistStartError.isNotBlank()) {
+                                Text(
+                                    text = runtimeMessage(assistStartError),
+                                    color = palette.semanticDangerInk,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                )
+                            }
+                            if (session.notice.isNotBlank()) {
+                                NoticeSurface(runtimeMessage(session.notice))
+                            }
+                        }
                     }
                 }
 
-                Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                "tools" -> {
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        // 1. Minimal status eyebrow (no bulky white hero card)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 2.dp, bottom = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .background(
-                                        if (readyForAssist) palette.semanticSuccess else palette.semanticWarning,
-                                        CircleShape,
-                                    ),
-                            )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = when {
-                                        session.autoAssist -> stringResource(R.string.ui_b_home_live_active_badge)
-                                        readyForAssist -> stringResource(R.string.prep_status_ready_title)
-                                        missingSteps <= 1 -> stringResource(R.string.prep_status_need_one)
-                                        else -> stringResource(R.string.prep_status_need_many, missingSteps)
-                                    },
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.inkPrimary,
-                                )
-                                Text(
-                                    text = if (readyForAssist) {
-                                        stringResource(R.string.prep_status_ready_sub)
-                                    } else {
-                                        stringResource(R.string.prep_status_need_sub)
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = palette.inkSecondary,
-                                )
-                            }
-                        }
-
-                        // 2. Three configuration chips (direct access to detail subpages)
                         Text(
-                            text = stringResource(R.string.prep_config_section_title),
-                            style = MaterialTheme.typography.labelMedium,
+                            text = stringResource(R.string.jomi_tools_heading),
+                            style = MaterialTheme.typography.headlineMedium.copy(fontSize = 22.sp, lineHeight = 28.sp),
                             fontWeight = FontWeight.Bold,
-                            color = palette.inkMuted,
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            SchemeBPrepChip(
-                                title = stringResource(R.string.prep_chip_materials),
-                                value = materialsSummary,
-                                ready = !selectedResumeName.isNullOrBlank() || session.jd.isNotBlank() || projects.documents.isNotEmpty(),
-                                onClick = { prepareSubPage = "materials" },
-                                modifier = Modifier.weight(1f),
-                            )
-                            SchemeBPrepChip(
-                                title = stringResource(R.string.prep_chip_knowledge),
-                                value = knowledgeSummary,
-                                ready = localKnowledgeController != null || vocabularyController != null,
-                                onClick = openKnowledgeOrVocabulary,
-                                modifier = Modifier.weight(1f),
-                            )
-                            SchemeBPrepChip(
-                                title = stringResource(R.string.prep_chip_capture),
-                                value = captureSummary,
-                                ready = captureSetupReady && speechReady,
-                                onClick = { prepareSubPage = "capture" },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-
-                        // 3. 2x2 colorful tool grid
-                        Text(
-                            text = stringResource(R.string.prep_tools_section_title),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.inkMuted,
+                            color = palette.inkPrimary,
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            SchemeBPrepToolTile(
+                            JomiToolTile(
                                 title = stringResource(R.string.mock_interview_title),
-                                subtitle = stringResource(R.string.prep_tool_mock_subtitle),
-                                iconBg = palette.accentIrisSoft,
-                                iconTint = palette.accentIris,
-                                icon = { tint -> SchemeBMicIcon(tint = tint, size = 17.dp) },
+                                subtitle = stringResource(R.string.jomi_tools_mock_subtitle),
+                                icon = { tint -> SchemeBMicIcon(tint = tint, size = 19.dp) },
                                 onClick = openMockInterview,
                                 modifier = Modifier.weight(1f),
                             )
-                            val purple = livePaper.purple
-                            val purpleSoft = livePaper.purpleSoft
-                            SchemeBPrepToolTile(
-                                title = stringResource(R.string.screenshot_qa_entry_title),
-                                subtitle = stringResource(R.string.prep_tool_screenshot_subtitle),
-                                iconBg = purpleSoft,
-                                iconTint = purple,
-                                icon = { tint -> SchemeBImageIcon(tint = tint, size = 17.dp) },
-                                onClick = openScreenshotQa,
+                            JomiToolTile(
+                                title = stringResource(R.string.job_analysis_entry_title),
+                                subtitle = stringResource(R.string.jomi_tools_job_subtitle),
+                                icon = { tint -> SchemeBDocumentIcon(tint = tint, size = 19.dp) },
+                                onClick = openJobAnalysis,
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -729,303 +884,312 @@ internal fun InterviewScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            SchemeBPrepToolTile(
-                                title = stringResource(R.string.job_analysis_entry_title),
-                                subtitle = stringResource(R.string.prep_tool_job_subtitle),
-                                iconBg = livePaper.successSoft,
-                                iconTint = palette.semanticSuccess,
-                                icon = { tint -> SchemeBDocumentIcon(tint = tint, size = 17.dp) },
-                                onClick = openJobAnalysis,
+                            JomiToolTile(
+                                title = stringResource(R.string.screenshot_qa_entry_title),
+                                subtitle = stringResource(R.string.jomi_tools_screenshot_subtitle),
+                                icon = { tint -> SchemeBImageIcon(tint = tint, size = 19.dp) },
+                                onClick = openScreenshotQa,
                                 modifier = Modifier.weight(1f),
                             )
-                            SchemeBPrepToolTile(
-                                title = stringResource(R.string.study_book_entry_title),
-                                subtitle = stringResource(R.string.prep_tool_study_subtitle),
-                                iconBg = palette.semanticDangerBg,
-                                iconTint = palette.semanticDanger,
-                                icon = { tint -> SchemeBBookmarkIcon(tint = tint, size = 17.dp) },
-                                onClick = openStudyBook,
+                            JomiToolTile(
+                                title = stringResource(R.string.jomi_tools_question_bank),
+                                subtitle = stringResource(R.string.jomi_tools_cards_subtitle),
+                                icon = { tint -> SchemeBBookmarkIcon(tint = tint, size = 19.dp) },
+                                onClick = openKnowledgeOrVocabulary,
                                 modifier = Modifier.weight(1f),
                             )
                         }
-
+                        Text(
+                            text = stringResource(R.string.jomi_tools_practice_title),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.inkMuted,
+                        )
+                        JomiGlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            JomiGlassRow(
+                                title = stringResource(R.string.jomi_tools_connect_pc),
+                                subtitle = stringResource(R.string.jomi_pair_entry_subtitle),
+                                icon = { tint -> SchemeBComputerIcon(tint = tint, size = 17.dp) },
+                                onClick = openJomiPair,
+                            )
+                            HorizontalDivider(color = JomiLiquidTokens.LightLine)
+                            JomiGlassRow(
+                                title = stringResource(R.string.jomi_tools_materials),
+                                subtitle = materialsSummary,
+                                icon = { tint -> SchemeBDocumentIcon(tint = tint, size = 17.dp) },
+                                onClick = { prepareSubPage = "materials" },
+                            )
+                            HorizontalDivider(color = JomiLiquidTokens.LightLine)
+                            JomiGlassRow(
+                                title = stringResource(R.string.jomi_tools_favorites),
+                                subtitle = stringResource(R.string.jomi_tools_favorites_subtitle),
+                                icon = { tint -> SchemeBBookmarkIcon(tint = tint, size = 17.dp) },
+                                onClick = {
+                                    if (studyBookController != null) openStudyBook() else openKnowledgeOrVocabulary()
+                                },
+                            )
+                            HorizontalDivider(color = JomiLiquidTokens.LightLine)
+                            JomiGlassRow(
+                                title = stringResource(R.string.jomi_tools_knowledge),
+                                subtitle = knowledgeSummary,
+                                icon = { tint -> SchemeBTextLinesIcon(tint = tint, size = 17.dp) },
+                                onClick = openKnowledgeOrVocabulary,
+                            )
+                            HorizontalDivider(color = JomiLiquidTokens.LightLine)
+                            JomiGlassRow(
+                                title = stringResource(R.string.jomi_tools_study_book),
+                                subtitle = stringResource(R.string.study_book_entry_subtitle),
+                                icon = { tint -> SchemeBBookmarkIcon(tint = tint, size = 17.dp) },
+                                onClick = openStudyBook,
+                            )
+                            HorizontalDivider(color = JomiLiquidTokens.LightLine)
+                            JomiGlassRow(
+                                title = stringResource(R.string.jomi_tools_vocabulary),
+                                subtitle = stringResource(R.string.tech_vocab_nav_title),
+                                icon = { tint -> SchemeBTextLinesIcon(tint = tint, size = 17.dp) },
+                                onClick = {
+                                    if (vocabularyController != null) prepareSubPage = "vocabulary" else openKnowledgeOrVocabulary()
+                                },
+                            )
+                            HorizontalDivider(color = JomiLiquidTokens.LightLine)
+                            JomiGlassRow(
+                                title = stringResource(R.string.jomi_tools_capture),
+                                subtitle = captureSummary,
+                                icon = { tint -> SchemeBMicIcon(tint = tint, size = 17.dp) },
+                                onClick = { prepareSubPage = "capture" },
+                            )
+                        }
                         if (assistStartError.isNotBlank()) {
                             Text(
                                 text = runtimeMessage(assistStartError),
                                 color = palette.semanticDangerInk,
                                 style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                             )
-                        }
-                        if (session.notice.isNotBlank()) {
-                            NoticeSurface(runtimeMessage(session.notice))
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                    }
-
-                    // 4. Fixed bottom floating single-hand island (54dp)
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp, bottom = 4.dp)
-                            .height(54.dp),
-                        shape = RoundedCornerShape(27.dp),
-                        color = palette.surfaceCard,
-                        border = BorderStroke(1.dp, palette.borderHairline.copy(alpha = 0.6f)),
-                        shadowElevation = 10.dp,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .clip(RoundedCornerShape(22.dp))
-                                    .background(
-                                        if (assistStarting) palette.accentIris.copy(alpha = 0.65f)
-                                        else palette.accentIris,
-                                    )
-                                    .clickable(enabled = !assistStarting) {
-                                        if (session.autoAssist) page = "live" else beginAssist()
-                                    }
-                                    .semantics { role = Role.Button },
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center,
-                            ) {
-                                SchemeBPlayIcon(tint = Color.White, size = 15.dp)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(
-                                        when {
-                                            session.autoAssist -> R.string.action_view_live_assist
-                                            assistStarting -> R.string.action_starting_assist
-                                            else -> R.string.action_start_assist
-                                        },
-                                    ),
-                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .height(44.dp)
-                                    .clip(RoundedCornerShape(22.dp))
-                                    .background(palette.surfaceSubtle)
-                                    .clickable {
-                                        interview.preview()
-                                        page = "live"
-                                    }
-                                    .padding(horizontal = 14.dp)
-                                    .semantics { role = Role.Button },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.prep_dock_trial),
-                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.inkSecondary,
-                                    maxLines = 1,
-                                )
-                            }
                         }
                     }
                 }
-            }
 
-            "live" -> {
-                SchemeBLiveTabContent(
-                    session = session,
-                    capture = capture,
-                    transcript = transcript,
-                    interview = interview,
-                    audioSource = audioSource,
-                    audioStatus = audioStatus,
-                    overlayEnabled = overlayEnabled,
-                    overlayError = overlayError,
-                    assistStarting = assistStarting,
-                    assistStartError = assistStartError,
-                    isLocalAsr = selectedSpeechProvider(credentials) == LOCAL_ASR_ID,
-                    showDetails = showDetails,
-                    onToggleDetails = { showDetails = !showDetails },
-                    beginAssist = ::beginAssist,
-                    pauseAssist = pauseAssist,
-                    stopAnswer = stopAnswer,
-                    stopCapture = stopCapture,
-                    stopAssist = stopAssist,
-                    changeLanguage = changeLanguage,
-                    toggleOverlay = toggleOverlay,
-                    showOverlay = showOverlay,
-                    onStoppedToHome = { page = "home" },
-                    onBackToPrepare = { page = "prepare" },
-                    onOpenSettings = {
-                        settingsInitialTabName = ModelConfigDomainTab.TEXT.name
-                        showSettings = true
-                    },
-                    studyBookController = studyBookController,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            else -> {
-                if (historyController != null) {
-                    HistoryTabContent(
-                        historyController = historyController,
-                        liveSessionBusy = session.generating || session.autoAssist,
-                        onStartNewLiveSession = {
-                            interview.setAutoAssist(false)
-                            interview.resetInterview()
-                        },
-                        onOpenSession = { selectedHistorySessionId = it },
-                        onOpenSettings = { showHistorySettings = true },
-                        noticeText = session.notice,
-                        modifier = Modifier.weight(1f),
-                    )
-                } else {
+                "settings" -> {
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .verticalScroll(rememberScrollState()),
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        SchemeBCard(
-                            title = stringResource(R.string.section_history_title),
-                            subtitle = stringResource(R.string.section_history_subtitle),
+                        Text(
+                            text = stringResource(R.string.jomi_settings_preferences_title),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.inkMuted,
+                        )
+                        JomiGlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            Text(
-                                text = stringResource(R.string.placeholder_no_history),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.inkSecondary,
+                            JomiGlassRow(
+                                title = stringResource(R.string.jomi_settings_audio),
+                                subtitle = captureSummary,
+                                icon = { tint -> SchemeBMicIcon(tint = tint, size = 17.dp) },
+                                onClick = { prepareSubPage = "capture" },
+                            )
+                            HorizontalDivider(color = JomiLiquidTokens.LightLine)
+                            JomiGlassRow(
+                                title = stringResource(R.string.jomi_settings_language),
+                                subtitle = activeLangLabel,
+                                icon = { tint -> SchemeBTextLinesIcon(tint = tint, size = 17.dp) },
+                                onClick = { prepareSubPage = "language_link" },
+                            )
+                            HorizontalDivider(color = JomiLiquidTokens.LightLine)
+                            JomiGlassRow(
+                                title = stringResource(R.string.jomi_settings_overlay),
+                                subtitle = stringResource(
+                                    if (overlayEnabled) R.string.ui_b_live_overlay_capsule_on
+                                    else R.string.ui_b_live_overlay_capsule_off,
+                                ),
+                                icon = { tint -> SchemeBOverlayIcon(tint = tint, size = 17.dp) },
+                                onClick = openOverlaySettings,
+                            )
+                            HorizontalDivider(color = JomiLiquidTokens.LightLine)
+                            JomiGlassRow(
+                                title = stringResource(R.string.jomi_settings_display),
+                                subtitle = stringResource(R.string.jomi_display_appearance_title),
+                                icon = { tint -> SchemeBSettingsIcon(tint = tint, size = 17.dp) },
+                                onClick = { prepareSubPage = "display" },
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.jomi_settings_services_title),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.inkMuted,
+                        )
+                        JomiGlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            JomiGlassRow(
+                                title = stringResource(R.string.jomi_settings_answer_service),
+                                subtitle = activeModelLabel,
+                                icon = { tint -> SchemeBLightningIcon(tint = tint, size = 17.dp) },
+                                onClick = {
+                                    settingsInitialTabName = ModelConfigDomainTab.TEXT.name
+                                    settingsInitialShowSync = false
+                                    showSettings = true
+                                },
+                            )
+                            HorizontalDivider(color = JomiLiquidTokens.LightLine)
+                            JomiGlassRow(
+                                title = stringResource(R.string.jomi_settings_sync),
+                                subtitle = stringResource(R.string.jomi_sync_select_desc),
+                                icon = { tint -> SchemeBComputerIcon(tint = tint, size = 17.dp) },
+                                onClick = {
+                                    settingsInitialTabName = ModelConfigDomainTab.TEXT.name
+                                    settingsInitialShowSync = true
+                                    showSettings = true
+                                },
+                            )
+                            HorizontalDivider(color = JomiLiquidTokens.LightLine)
+                            JomiGlassRow(
+                                title = stringResource(R.string.jomi_settings_privacy),
+                                subtitle = stringResource(R.string.history_settings_overview_title),
+                                icon = { tint -> SchemeBShieldIcon(tint = tint, size = 17.dp) },
+                                onClick = {
+                                    if (historyController != null) showHistorySettings = true else {
+                                        settingsInitialTabName = ModelConfigDomainTab.TEXT.name
+                                        settingsInitialShowSync = false
+                                        showSettings = true
+                                    }
+                                },
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.jomi_settings_help_title),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.inkMuted,
+                        )
+                        JomiGlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            JomiGlassRow(
+                                title = stringResource(R.string.jomi_settings_help_title),
+                                subtitle = stringResource(R.string.jomi_help_about_jomi_subtitle),
+                                icon = { tint -> SchemeBShieldIcon(tint = tint, size = 17.dp) },
+                                onClick = { prepareSubPage = "help" },
+                            )
+                            HorizontalDivider(color = JomiLiquidTokens.LightLine)
+                            JomiGlassRow(
+                                title = stringResource(R.string.jomi_settings_updates),
+                                subtitle = stringResource(R.string.action_app_updates),
+                                icon = { tint -> SchemeBLightningIcon(tint = tint, size = 17.dp) },
+                                onClick = openUpdates,
+                            )
+                            HorizontalDivider(color = JomiLiquidTokens.LightLine)
+                            JomiGlassRow(
+                                title = stringResource(R.string.jomi_settings_setup_guide),
+                                subtitle = stringResource(R.string.settings_title),
+                                icon = { tint -> SchemeBSettingsIcon(tint = tint, size = 17.dp) },
+                                onClick = openSetup,
                             )
                         }
                     }
                 }
-            }
-        }
-    }
-}
 
-@Composable
-private fun SchemeBPrepChip(
-    title: String,
-    value: String,
-    ready: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val palette = schemeBColors()
-    val shape = RoundedCornerShape(14.dp)
-    val bg = if (ready) palette.surfaceCard else Color(0xFFFFFBEB)
-    val borderColor = if (ready) palette.borderHairline else palette.semanticWarningBorder
-    Surface(
-        modifier = modifier
-            .heightIn(min = 68.dp)
-            .clip(shape)
-            .clickable(onClick = onClick),
-        shape = shape,
-        color = bg,
-        border = BorderStroke(1.dp, borderColor),
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(14.dp)
-                        .background(
-                            if (ready) palette.semanticSuccess else palette.semanticWarning,
-                            CircleShape,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (ready) {
-                        SchemeBCheckIcon(tint = Color.White, size = 9.dp)
+                "history" -> {
+                    if (historyController != null) {
+                        historyTabStateHolder.SaveableStateProvider("history-tab") {
+                            HistoryTabContent(
+                                historyController = historyController,
+                                liveSessionBusy = session.generating || session.autoAssist,
+                                onStartNewLiveSession = {
+                                    interview.setAutoAssist(false)
+                                    interview.resetInterview()
+                                },
+                                onOpenSession = { selectedHistorySessionId = it },
+                                onOpenSettings = { showHistorySettings = true },
+                                noticeText = session.notice,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     } else {
-                        SchemeBAlertTriangleIcon(tint = Color.White, size = 9.dp)
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            JomiSectionCard(
+                                title = stringResource(R.string.section_history_title),
+                                subtitle = stringResource(R.string.section_history_subtitle),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.placeholder_no_history),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.inkSecondary,
+                                )
+                            }
+                        }
                     }
                 }
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                    fontWeight = FontWeight.Bold,
-                    color = palette.inkPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+
+                else -> {
+                    CompositionLocalProvider(LocalSchemeBColors provides SchemeBDarkPalette) {
+                    SchemeBLiveTabContent(
+                        session = session,
+                        capture = capture,
+                        transcript = transcript,
+                        interview = interview,
+                        audioSource = audioSource,
+                        audioStatus = audioStatus,
+                        overlayEnabled = overlayEnabled,
+                        overlayError = overlayError,
+                        assistStarting = assistStarting,
+                        assistStartError = assistStartError,
+                        isLocalAsr = selectedSpeechProvider(credentials) == LOCAL_ASR_ID,
+                        showDetails = showDetails,
+                        onToggleDetails = { showDetails = !showDetails },
+                        beginAssist = ::beginAssist,
+                        pauseAssist = pauseAssist,
+                        stopAnswer = stopAnswer,
+                        stopCapture = stopCapture,
+                        stopAssist = stopAssist,
+                        changeLanguage = changeLanguage,
+                        toggleOverlay = toggleOverlay,
+                        showOverlay = showOverlay,
+                        onStoppedToHome = { page = "prepare" },
+                        onBackToPrepare = { page = "prepare" },
+                        onOpenSettings = {
+                            settingsInitialTabName = ModelConfigDomainTab.TEXT.name
+                            settingsInitialShowSync = false
+                            showSettings = true
+                        },
+                        studyBookController = studyBookController,
+                        modifier = Modifier.weight(1f),
+                    )
+                    }
+                }
+            }
+
+            if (!isLivePage) {
+                JomiBottomNav(
+                    selected = page,
+                    onSelect = { next ->
+                        page = next
+                        prepareSubPage = null
+                    },
                 )
             }
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp),
-                color = palette.inkSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-private fun SchemeBPrepToolTile(
-    title: String,
-    subtitle: String,
-    iconBg: Color,
-    iconTint: Color,
-    icon: @Composable (Color) -> Unit,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val palette = schemeBColors()
-    val shape = RoundedCornerShape(15.dp)
-    Surface(
-        modifier = modifier
-            .heightIn(min = 94.dp)
-            .clip(shape)
-            .clickable(onClick = onClick),
-        shape = shape,
-        color = palette.surfaceCard,
-        border = BorderStroke(1.dp, palette.borderHairline),
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(iconBg),
-                contentAlignment = Alignment.Center,
-            ) {
-                icon(iconTint)
-            }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp),
-                fontWeight = FontWeight.Bold,
-                color = palette.inkPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                color = palette.inkSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }
@@ -1060,8 +1224,10 @@ internal fun SchemeBLiveTabContent(
     studyBookController: StudyBookController? = null,
     modifier: Modifier = Modifier,
 ) {
-    val palette = schemeBColors()
     val paper = livePaperColors()
+    val displaySettings = jomiDisplaySettings()
+    val answerFontScale = JomiDisplayPrefs.answerFontScale(displaySettings.font)
+    val followNewContent = displaySettings.followScroll
     val captureDisconnected = capture.captureDisconnected
     val uiContext = LocalContext.current
     val localMicPermissionLauncher = rememberLauncherForActivityResult(
@@ -1072,8 +1238,18 @@ internal fun SchemeBLiveTabContent(
     val scope = rememberCoroutineScope()
     val answerScrollState = rememberScrollState()
     val speechRouteState by SpeechRouteRuntime.state.collectAsState()
+    val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+    val liveLayout = remember(configuration.screenWidthDp, density.fontScale, configuration.screenHeightDp) {
+        liveAdaptiveLayoutFor(
+            screenWidthDp = configuration.screenWidthDp,
+            fontScale = density.fontScale,
+            screenHeightDp = configuration.screenHeightDp,
+        )
+    }
 
     var drawerExpanded by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = drawerExpanded) { drawerExpanded = false }
     var moreMenuExpanded by remember { mutableStateOf(false) }
     var showManualQuestionDialog by rememberSaveable { mutableStateOf(false) }
     var manualQuestionDraft by rememberSaveable { mutableStateOf("") }
@@ -1084,7 +1260,7 @@ internal fun SchemeBLiveTabContent(
     // show a 48dp floating "New content · Jump to latest" pill instead.
     val isAtBottom by remember {
         derivedStateOf {
-            answerScrollState.maxValue == 0 || (answerScrollState.maxValue - answerScrollState.value) <= 48
+            liveAnswerIsAtBottom(answerScrollState.maxValue, answerScrollState.value)
         }
     }
     var autoFollowEnabled by remember { mutableStateOf(true) }
@@ -1100,21 +1276,29 @@ internal fun SchemeBLiveTabContent(
         }
     }
 
-    LaunchedEffect(session.answer.length, session.activeQuestion) {
+    LaunchedEffect(session.answer.length, session.activeQuestion, followNewContent) {
         val currentLen = session.answer.length
-        if (currentLen == 0) {
-            lastObservedLength = 0
-            hasUnseenUpdate = false
-            autoFollowEnabled = true
-        } else if (currentLen > lastObservedLength) {
-            lastObservedLength = currentLen
-            if (autoFollowEnabled) {
+        when (
+            liveAnswerScrollAction(
+                currentLen,
+                lastObservedLength,
+                liveAutoFollowEffective(autoFollowEnabled, followNewContent),
+            )
+        ) {
+            LiveAnswerScrollAction.RESET -> {
+                lastObservedLength = 0
+                hasUnseenUpdate = false
+                autoFollowEnabled = true
+            }
+            LiveAnswerScrollAction.FOLLOW_LATEST -> {
+                lastObservedLength = currentLen
                 answerScrollState.scrollTo(answerScrollState.maxValue)
-            } else {
+            }
+            LiveAnswerScrollAction.SHOW_JUMP_PILL -> {
+                lastObservedLength = currentLen
                 hasUnseenUpdate = true
             }
-        } else {
-            lastObservedLength = currentLen
+            LiveAnswerScrollAction.KEEP -> lastObservedLength = currentLen
         }
     }
 
@@ -1213,33 +1397,37 @@ internal fun SchemeBLiveTabContent(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        // 1. 44dp minimal eyebrow: back to Prepare + status dot/status/dropdown + overlay capsule + more menu
+        // 1. 48dp minimal eyebrow: back to Prepare + status dot/status/dropdown + overlay capsule + more menu
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(LIVE_EYEBROW_HEIGHT_DP.dp)
-                .padding(start = 4.dp, end = 6.dp),
+                .padding(horizontal = liveLayout.eyebrowHorizontalPaddingDp.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(liveLayout.eyebrowSpacingDp.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(LIVE_TOUCH_TARGET_DP.dp)
                     .clip(CircleShape)
+                    .background(paper.surface.copy(alpha = 0.78f))
+                    .border(1.dp, paper.hairline, CircleShape)
                     .clickable(role = Role.Button, onClick = onBackToPrepare)
                     .semantics { contentDescription = backLabel },
                 contentAlignment = Alignment.Center,
             ) {
-                SchemeBChevronLeftIcon(tint = paper.inkSecondary, size = 20.dp)
+                SchemeBChevronLeftIcon(tint = paper.ink, size = 20.dp)
             }
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 44.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .heightIn(min = LIVE_TOUCH_TARGET_DP.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(paper.surface.copy(alpha = 0.78f))
+                    .border(1.dp, paper.hairline, RoundedCornerShape(999.dp))
                     .clickable(role = Role.Button) { drawerExpanded = !drawerExpanded }
                     .semantics { contentDescription = drawerToggleDescription }
-                    .padding(horizontal = 4.dp),
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -1262,7 +1450,8 @@ internal fun SchemeBLiveTabContent(
             }
             Box(
                 modifier = Modifier
-                    .height(44.dp)
+                    .height(LIVE_TOUCH_TARGET_DP.dp)
+                    .widthIn(min = LIVE_TOUCH_TARGET_DP.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .clickable(role = Role.Button, onClick = toggleOverlay)
                     .semantics { contentDescription = overlayLabel },
@@ -1270,36 +1459,43 @@ internal fun SchemeBLiveTabContent(
             ) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = if (overlayEnabled) paper.blueSoft else Color.Transparent,
-                    border = BorderStroke(1.dp, if (overlayEnabled) paper.blue.copy(alpha = 0.28f) else paper.hairline),
+                    color = if (overlayEnabled) paper.blueSoft else paper.surface.copy(alpha = 0.78f),
+                    border = BorderStroke(1.dp, if (overlayEnabled) paper.blue.copy(alpha = 0.45f) else paper.hairline),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(
+                            horizontal = if (liveLayout.showOverlayCapsuleLabel) 9.dp else 8.dp,
+                            vertical = 5.dp,
+                        ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         SchemeBOverlayIcon(tint = if (overlayEnabled) paper.blue else paper.inkSecondary, size = 13.dp)
-                        Text(
-                            text = overlayCapsuleText,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (overlayEnabled) paper.blue else paper.inkSecondary,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
+                        if (liveLayout.showOverlayCapsuleLabel) {
+                            Text(
+                                text = overlayCapsuleText,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (overlayEnabled) paper.blue else paper.inkSecondary,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     }
                 }
             }
             Box {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(LIVE_TOUCH_TARGET_DP.dp)
                         .clip(CircleShape)
+                        .background(paper.surface.copy(alpha = 0.78f))
+                        .border(1.dp, paper.hairline, CircleShape)
                         .clickable(role = Role.Button) { moreMenuExpanded = true }
                         .semantics { contentDescription = moreMenuDescription },
                     contentAlignment = Alignment.Center,
                 ) {
-                    SchemeBMoreDotsIcon(tint = paper.inkSecondary, size = 20.dp)
+                    SchemeBMoreDotsIcon(tint = paper.ink, size = 20.dp)
                 }
                 DropdownMenu(
                     expanded = moreMenuExpanded,
@@ -1362,8 +1558,11 @@ internal fun SchemeBLiveTabContent(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(answerScrollState)
-                    .padding(horizontal = 22.dp)
-                    .padding(top = 14.dp, bottom = 16.dp),
+                    .padding(horizontal = liveLayout.contentHorizontalPaddingDp.dp)
+                    .padding(
+                        top = liveLayout.contentTopPaddingDp.dp,
+                        bottom = liveLayout.contentBottomPaddingDp.dp,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 val liveContext = LocalContext.current
@@ -1379,8 +1578,8 @@ internal fun SchemeBLiveTabContent(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp),
-                        color = palette.semanticDangerBg,
-                        border = BorderStroke(1.dp, palette.semanticDangerBorder),
+                        color = paper.dangerSoft,
+                        border = BorderStroke(1.dp, paper.danger.copy(alpha = 0.35f)),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
@@ -1390,7 +1589,7 @@ internal fun SchemeBLiveTabContent(
                             Text(
                                 text = "\u25CF " + stringResource(R.string.diag_rec_active),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = palette.semanticDanger,
+                                color = paper.danger,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             TextButton(
@@ -1443,13 +1642,28 @@ internal fun SchemeBLiveTabContent(
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
-                            SchemeBMicIcon(tint = paper.inkMuted.copy(alpha = 0.55f), size = 40.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(104.dp)
+                                    .clip(CircleShape)
+                                    .background(paper.surface.copy(alpha = 0.82f))
+                                    .border(1.dp, paper.hairline, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                SchemeBMicIcon(tint = paper.inkMuted.copy(alpha = 0.55f), size = 40.dp)
+                            }
+                            JomiWaveform(
+                                tint = paper.blue,
+                                modifier = Modifier.size(width = 96.dp, height = 28.dp),
+                                active = true,
+                            )
                             Text(
                                 text = stringResource(R.string.ui_b_live_waiting_question),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = paper.inkMuted,
+                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 26.sp),
+                                fontWeight = FontWeight.SemiBold,
+                                color = paper.ink,
                                 textAlign = TextAlign.Center,
                             )
                         }
@@ -1458,31 +1672,77 @@ internal fun SchemeBLiveTabContent(
                     if (hasQuestionContent) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(
-                                text = stringResource(R.string.ui_b_live_question_kicker),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = paper.blue,
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(paper.blueSoft)
+                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                ) {
+                                    Text(
+                                        text = if (!session.showingOfflinePreview && session.oralHistory.isNotEmpty()) {
+                                            stringResource(R.string.jomi_live_question_number, session.oralHistory.size)
+                                        } else {
+                                            stringResource(R.string.ui_b_live_question_kicker)
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = paper.blue,
+                                    )
+                                }
+                                Spacer(modifier = Modifier.weight(1f))
+                                if (isBilingualAnswerView) {
+                                    Box(
+                                        modifier = Modifier
+                                            .heightIn(min = 36.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(paper.surface.copy(alpha = 0.78f))
+                                            .border(1.dp, paper.hairline, RoundedCornerShape(999.dp))
+                                            .clickable(role = Role.Button) {
+                                                interview.setBilingualTranslationEnabled(!session.bilingualTranslationEnabled)
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = stringResource(
+                                                if (session.bilingualTranslationEnabled) R.string.jomi_live_bilingual_on
+                                                else R.string.jomi_live_bilingual_off,
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = paper.inkSecondary,
+                                        )
+                                    }
+                                }
+                            }
                             Text(
                                 text = displayedQuestion,
-                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, lineHeight = 25.sp),
-                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontSize = 21.sp * answerFontScale,
+                                    lineHeight = 31.sp * answerFontScale,
+                                ),
+                                fontWeight = FontWeight.Bold,
                                 color = paper.ink,
                             )
                             if (session.activeQuestionTranslation.isNotBlank()) {
                                 Text(
                                     text = stringResource(R.string.asr_bilingual_translation_inline, session.activeQuestionTranslation),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = paper.inkSecondary,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = paper.inkMuted,
                                 )
                             }
                             if (!session.showingOfflinePreview && session.activeQuestionIsFollowUp) {
                                 Text(
                                     text = stringResource(R.string.asr_followup_context_badge),
                                     style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = paper.blue,
                                 )
                             }
@@ -1558,13 +1818,38 @@ internal fun SchemeBLiveTabContent(
                     }
 
                     if (session.generating) {
-                        LinearProgressIndicator(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(2.dp),
-                            color = paper.blue,
-                            trackColor = paper.hairline,
-                        )
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            LinearProgressIndicator(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(2.dp),
+                                color = paper.blue,
+                                trackColor = paper.hairline,
+                            )
+                            if (session.answer.isBlank() && session.answerShort.isBlank()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 40.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    JomiWaveform(
+                                        tint = paper.blue,
+                                        modifier = Modifier.size(width = 46.dp, height = 20.dp),
+                                        active = true,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.jomi_live_generating_answer),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = paper.inkSecondary,
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     val hasVisibleAnswer = session.answer.isNotBlank() ||
@@ -1574,7 +1859,7 @@ internal fun SchemeBLiveTabContent(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 40.dp),
+                                .heightIn(min = LIVE_TOUCH_TARGET_DP.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
@@ -1641,13 +1926,32 @@ internal fun SchemeBLiveTabContent(
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     HorizontalDivider(color = paper.hairline)
-                                    Text(
-                                        text = stringResource(R.string.bil_section_short_chinese_answer),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = paper.blue,
-                                    )
-                                    SchemeBFormattedAnswer(text = shortChinese)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(IntrinsicSize.Min),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(2.dp)
+                                                .fillMaxHeight()
+                                                .background(paper.blue.copy(alpha = 0.78f), RoundedCornerShape(1.dp)),
+                                        )
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.bil_section_short_chinese_answer),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = paper.blue,
+                                            )
+                                            SchemeBFormattedAnswer(text = shortChinese)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1686,8 +1990,8 @@ internal fun SchemeBLiveTabContent(
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
-                            color = palette.semanticDangerBg,
-                            border = BorderStroke(1.dp, palette.semanticDangerBorder),
+                            color = paper.dangerSoft,
+                            border = BorderStroke(1.dp, paper.danger.copy(alpha = 0.35f)),
                         ) {
                             Column(
                                 modifier = Modifier.padding(12.dp),
@@ -1696,7 +2000,7 @@ internal fun SchemeBLiveTabContent(
                                 Text(
                                     text = stringResource(R.string.ui_b_live_error_preserved_hint),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = palette.semanticDangerInk,
+                                    color = paper.danger,
                                 )
                                 SchemeBDangerButton(
                                     text = stringResource(R.string.action_retry_question),
@@ -1733,23 +2037,23 @@ internal fun SchemeBLiveTabContent(
                             Text(
                                 text = runtimeMessage(capture.message),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = palette.inkSecondary,
+                                color = paper.inkSecondary,
                             )
                             LinearProgressIndicator(
                                 progress = { (capture.level / 100f).coerceIn(0f, 1f) },
                                 modifier = Modifier.fillMaxWidth(),
-                                color = palette.accentIris,
-                                trackColor = palette.surfaceTrack,
+                                color = paper.blue,
+                                trackColor = paper.hairline,
                             )
                             Text(
                                 text = stringResource(R.string.hint_start_assist_billing),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = palette.inkMuted,
+                                color = paper.inkMuted,
                             )
                             Text(
                                 text = stringResource(R.string.bil_lang_mode_label),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = palette.inkSecondary,
+                                color = paper.inkSecondary,
                             )
                             SchemeBSegmentedControl(
                                 options = listOf(
@@ -1764,7 +2068,7 @@ internal fun SchemeBLiveTabContent(
                             Text(
                                 text = stringResource(R.string.bil_spoken_style_label),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = palette.inkSecondary,
+                                color = paper.inkSecondary,
                             )
                             SchemeBSegmentedControl(
                                 options = listOf(
@@ -1794,11 +2098,11 @@ internal fun SchemeBLiveTabContent(
                                 Text(stringResource(R.string.action_offline_preview_overlay))
                             }
 
-                            HorizontalDivider(color = palette.borderHairline)
+                            HorizontalDivider(color = paper.hairline)
                             Text(
                                 text = "${stringResource(R.string.section_heard_questions_title)} \u00B7 ${runtimeMessage(transcript.status)}",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = palette.inkPrimary,
+                                color = paper.ink,
                             )
                             val recentFinals = transcript.finalized.takeLast(3)
                             val recentSpeakers = if (transcript.finalizedSpeakers.size == transcript.finalized.size) {
@@ -1826,20 +2130,20 @@ internal fun SchemeBLiveTabContent(
                             Text(
                                 text = stringResource(R.string.label_raw_transcript),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = palette.inkSecondary,
+                                color = paper.inkSecondary,
                             )
                             Text(
                                 text = latest.ifBlank { stringResource(R.string.placeholder_waiting_transcript) },
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = palette.inkPrimary,
+                                color = paper.ink,
                             )
                             if (corrected.isNotBlank() && corrected != latest) {
                                 Text(
                                     text = stringResource(R.string.label_corrected_transcript),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = palette.accentIris,
+                                    color = paper.blue,
                                 )
-                                Text(corrected, style = MaterialTheme.typography.bodyMedium, color = palette.inkPrimary)
+                                Text(corrected, style = MaterialTheme.typography.bodyMedium, color = paper.ink)
                                 val spans = interview.recentCorrectionSpans(transcript)
                                 if (spans.isNotEmpty()) {
                                     Text(
@@ -1848,7 +2152,7 @@ internal fun SchemeBLiveTabContent(
                                             spans.joinToString(" \u00B7 ") { "${it.original} \u2192 ${it.replacement}" },
                                         ),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = palette.accentIris,
+                                        color = paper.blue,
                                     )
                                 }
                             }
@@ -1856,15 +2160,15 @@ internal fun SchemeBLiveTabContent(
                                 Text(
                                     text = transcript.partial,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = palette.inkSecondary,
+                                    color = paper.inkSecondary,
                                 )
                             }
 
-                            HorizontalDivider(color = palette.borderHairline)
+                            HorizontalDivider(color = paper.hairline)
                             Text(
                                 text = stringResource(R.string.live_trigger_section_title),
                                 style = MaterialTheme.typography.labelLarge,
-                                color = palette.inkPrimary,
+                                color = paper.ink,
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1878,10 +2182,10 @@ internal fun SchemeBLiveTabContent(
                                             .clip(RoundedCornerShape(10.dp))
                                             .clickable { interview.setSpokenTriggerMode(mode) },
                                         shape = RoundedCornerShape(10.dp),
-                                        color = if (selected) palette.accentIrisSoft else palette.surfaceCard,
+                                        color = if (selected) paper.blueSoft else paper.surface,
                                         border = BorderStroke(
                                             1.dp,
-                                            if (selected) palette.accentIrisBorder else palette.borderHairline,
+                                            if (selected) paper.blue.copy(alpha = 0.35f) else paper.hairline,
                                         ),
                                     ) {
                                         Text(
@@ -1893,7 +2197,7 @@ internal fun SchemeBLiveTabContent(
                                                 },
                                             ),
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = if (selected) palette.accentIris else palette.inkPrimary,
+                                            color = if (selected) paper.blue else paper.ink,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
                                         )
                                     }
@@ -1928,8 +2232,8 @@ internal fun SchemeBLiveTabContent(
                                         }
                                     },
                                 shape = RoundedCornerShape(10.dp),
-                                color = if (session.localMicTriggerConsent) palette.accentIrisSoft else palette.surfaceCard,
-                                border = BorderStroke(1.dp, palette.borderHairline),
+                                color = if (session.localMicTriggerConsent) paper.blueSoft else paper.surface,
+                                border = BorderStroke(1.dp, paper.hairline),
                             ) {
                                 Text(
                                     text = stringResource(
@@ -1937,20 +2241,20 @@ internal fun SchemeBLiveTabContent(
                                         else R.string.live_trigger_local_mic_off,
                                     ),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = palette.inkPrimary,
+                                    color = paper.ink,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                                 )
                             }
                             Text(
                                 text = stringResource(R.string.live_trigger_local_mic_hint),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = palette.inkSecondary,
+                                color = paper.inkSecondary,
                             )
                             if (session.pendingTriggerQuestion.isNotBlank()) {
                                 Text(
                                     text = stringResource(R.string.live_trigger_pending_prefix) + session.pendingTriggerQuestion,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = palette.inkPrimary,
+                                    color = paper.ink,
                                 )
                             }
 
@@ -1962,14 +2266,14 @@ internal fun SchemeBLiveTabContent(
                                 minLines = 2,
                                 maxLines = 5,
                             )
-                            SchemeBPrimaryButton(
+                            JomiPrimaryButton(
                                 text = stringResource(R.string.action_submit_question),
                                 enabled = !session.generating,
                                 onClick = { interview.submit(transcript) },
                             )
                             SchemeBResponsiveTwoButtons(
                                 first = { mod ->
-                                    SchemeBSecondaryButton(
+                                    JomiSecondaryButton(
                                         text = stringResource(R.string.action_answer_latest_transcript),
                                         enabled = !session.generating,
                                         onClick = { interview.submit(transcript, latestTranscript = true) },
@@ -1977,7 +2281,7 @@ internal fun SchemeBLiveTabContent(
                                     )
                                 },
                                 second = { mod ->
-                                    SchemeBSecondaryButton(
+                                    JomiSecondaryButton(
                                         text = stringResource(R.string.action_offline_preview_short),
                                         enabled = !session.generating,
                                         irisTint = true,
@@ -2023,11 +2327,11 @@ internal fun SchemeBLiveTabContent(
                 }
 
                 // Bottom spacer so floating jump pill never hides last lines
-                Spacer(modifier = Modifier.height(if (!autoFollowEnabled) 64.dp else 8.dp))
+                Spacer(modifier = Modifier.height(if (!autoFollowEnabled || !followNewContent) 64.dp else 8.dp))
             }
 
-            // Floating 48dp "New content · Jump to latest" pill when user scrolled up
-            if (!autoFollowEnabled) {
+            // Floating 48dp "New content · Jump to latest" pill when user scrolled up or follow is off
+            if (!autoFollowEnabled || !followNewContent) {
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -2077,7 +2381,7 @@ internal fun SchemeBLiveTabContent(
         if (assistStartError.isNotBlank()) {
             Text(
                 text = runtimeMessage(assistStartError),
-                color = palette.semanticDangerInk,
+                color = paper.danger,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier
                     .padding(horizontal = 22.dp)
@@ -2087,7 +2391,7 @@ internal fun SchemeBLiveTabContent(
         if (overlayError != null) {
             Text(
                 text = overlayError,
-                color = palette.semanticDangerInk,
+                color = paper.danger,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier
                     .padding(horizontal = 22.dp)
@@ -2120,7 +2424,7 @@ internal fun SchemeBLiveTabContent(
             stopAssistContentDescription = stringResource(R.string.ui_b_live_action_stop_assist),
             onStopAssistClick = onStopAssistClick,
             modifier = Modifier
-                .padding(horizontal = 14.dp)
+                .padding(horizontal = liveLayout.dockOuterHorizontalPaddingDp.dp)
                 .padding(top = 4.dp, bottom = 8.dp),
         )
     }
@@ -2223,6 +2527,7 @@ internal fun SchemeBLivePaperAnswer(
     modifier: Modifier = Modifier,
 ) {
     val paper = livePaperColors()
+    val answerFontScale = JomiDisplayPrefs.answerFontScale(jomiDisplaySettings().font)
     if (text.contains("```")) {
         SchemeBFormattedAnswer(text = text, modifier = modifier)
         return
@@ -2235,7 +2540,10 @@ internal fun SchemeBLivePaperAnswer(
         if (spec.conclusion.isNotBlank()) {
             Text(
                 text = spec.conclusion,
-                style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp, lineHeight = 29.sp),
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = 19.5.sp * answerFontScale,
+                    lineHeight = 31.sp * answerFontScale,
+                ),
                 fontWeight = FontWeight.Bold,
                 color = paper.ink,
             )
@@ -2253,7 +2561,10 @@ internal fun SchemeBLivePaperAnswer(
         if (spec.trailingProse.isNotBlank()) {
             Text(
                 text = spec.trailingProse,
-                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 26.sp),
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 18.sp * answerFontScale,
+                    lineHeight = 29.sp * answerFontScale,
+                ),
                 color = paper.inkSecondary,
             )
         }
@@ -2266,6 +2577,7 @@ private fun SchemeBLivePaperBullet(
     modifier: Modifier = Modifier,
 ) {
     val paper = livePaperColors()
+    val answerFontScale = JomiDisplayPrefs.answerFontScale(jomiDisplaySettings().font)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -2281,7 +2593,10 @@ private fun SchemeBLivePaperBullet(
         )
         Text(
             text = text,
-            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 26.sp),
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontSize = 18.sp * answerFontScale,
+                lineHeight = 29.sp * answerFontScale,
+            ),
             color = paper.ink,
             modifier = Modifier.weight(1f),
         )
@@ -2336,10 +2651,11 @@ private fun SchemeBLiveInfoDrawer(
     }
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = paper.surface,
+        shape = RoundedCornerShape(20.dp),
+        color = paper.surface.copy(alpha = 0.88f),
         border = BorderStroke(1.dp, paper.hairline),
-        shadowElevation = 4.dp,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -2467,33 +2783,70 @@ internal fun SchemeBLiveSmartDock(
     modifier: Modifier = Modifier,
 ) {
     val paper = livePaperColors()
+    val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+    val liveLayout = remember(configuration.screenWidthDp, density.fontScale, configuration.screenHeightDp) {
+        liveAdaptiveLayoutFor(
+            screenWidthDp = configuration.screenWidthDp,
+            fontScale = density.fontScale,
+            screenHeightDp = configuration.screenHeightDp,
+        )
+    }
     val primaryAction = liveSmartPrimaryAction(generating)
-    val primaryBackground = if (primaryAction == LiveSmartPrimaryAction.STOP_GENERATING) {
-        paper.amber
+    val primaryBrush = if (primaryAction == LiveSmartPrimaryAction.STOP_GENERATING) {
+        Brush.verticalGradient(listOf(paper.amber, paper.amber.copy(alpha = 0.88f)))
     } else {
-        paper.blue
+        Brush.verticalGradient(listOf(Color(0xFF2196FF), paper.blue))
     }
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        color = paper.surface,
+        shape = RoundedCornerShape(24.dp),
+        color = paper.surface.copy(alpha = 0.88f),
         border = BorderStroke(1.dp, paper.hairline),
-        shadowElevation = 6.dp,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(LIVE_DOCK_HEIGHT_DP.dp)
-                .padding(horizontal = 5.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                .padding(horizontal = liveLayout.dockInnerHorizontalPaddingDp.dp),
+            horizontalArrangement = Arrangement.spacedBy(liveLayout.dockSpacingDp.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            SchemeBLiveDockCircleButton(
+                label = pauseContentDescription,
+                background = paper.subtle,
+                onClick = onPauseOrResumeClick,
+            ) { tint ->
+                when (pauseAction) {
+                    LiveCompactPauseAction.PAUSE -> SchemeBPauseBarsIcon(tint = tint, size = 18.dp)
+                    LiveCompactPauseAction.CANCEL_START -> SchemeBCloseIcon(tint = tint, size = 18.dp)
+                    LiveCompactPauseAction.RESUME -> SchemeBPlayIcon(tint = tint, size = 18.dp)
+                }
+            }
+            SchemeBLiveDockCircleButton(
+                label = manualContentDescription,
+                background = paper.subtle,
+                onClick = onManualQuestionClick,
+            ) { tint ->
+                SchemeBEditIcon(tint = tint, size = 18.dp)
+            }
+            SchemeBLiveDockCircleButton(
+                label = stopAssistContentDescription,
+                background = paper.dangerSoft,
+                onClick = onStopAssistClick,
+                tint = paper.danger,
+            ) { tint ->
+                SchemeBStopAssistIcon(tint = tint, size = 18.dp)
+            }
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(46.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(primaryBackground)
+                    .height(LIVE_TOUCH_TARGET_DP.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(primaryBrush)
+                    .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
                     .clickable(role = Role.Button, onClick = onPrimaryClick)
                     .semantics { contentDescription = primaryContentDescription },
                 contentAlignment = Alignment.Center,
@@ -2526,32 +2879,6 @@ internal fun SchemeBLiveSmartDock(
                         modifier = Modifier.clearAndSetSemantics {},
                     )
                 }
-            }
-            SchemeBLiveDockCircleButton(
-                label = pauseContentDescription,
-                background = paper.subtle,
-                onClick = onPauseOrResumeClick,
-            ) { tint ->
-                when (pauseAction) {
-                    LiveCompactPauseAction.PAUSE -> SchemeBPauseBarsIcon(tint = tint, size = 18.dp)
-                    LiveCompactPauseAction.CANCEL_START -> SchemeBCloseIcon(tint = tint, size = 18.dp)
-                    LiveCompactPauseAction.RESUME -> SchemeBPlayIcon(tint = tint, size = 18.dp)
-                }
-            }
-            SchemeBLiveDockCircleButton(
-                label = manualContentDescription,
-                background = paper.subtle,
-                onClick = onManualQuestionClick,
-            ) { tint ->
-                SchemeBEditIcon(tint = tint, size = 18.dp)
-            }
-            SchemeBLiveDockCircleButton(
-                label = stopAssistContentDescription,
-                background = paper.dangerSoft,
-                onClick = onStopAssistClick,
-                tint = paper.danger,
-            ) { tint ->
-                SchemeBStopAssistIcon(tint = tint, size = 18.dp)
             }
         }
     }
@@ -2666,7 +2993,7 @@ internal fun SkippedSelfRecoveryCard(
                     )
                     SchemeBResponsiveTwoButtons(
                         first = { mod ->
-                            SchemeBSecondaryButton(
+                            JomiSecondaryButton(
                                 text = stringResource(R.string.voiceprint_skipped_self_confirm),
                                 irisTint = true,
                                 onClick = { onConfirmItem(item.finalIndex) },
@@ -2674,7 +3001,7 @@ internal fun SkippedSelfRecoveryCard(
                             )
                         },
                         second = { mod ->
-                            SchemeBSecondaryButton(
+                            JomiSecondaryButton(
                                 text = stringResource(R.string.voiceprint_skipped_self_dismiss),
                                 onClick = { onDismissItem(item.finalIndex) },
                                 modifier = mod,
@@ -2782,7 +3109,7 @@ internal fun LiveHistorySaveAlertCard(
                     color = palette.semanticDangerInk,
                 )
             }
-            SchemeBSecondaryButton(
+            JomiSecondaryButton(
                 text = actionLabel,
                 onClick = onRetry,
                 modifier = Modifier.fillMaxWidth(),
@@ -2862,43 +3189,59 @@ internal fun BilingualChineseReferenceCard(
     errorDetail: String = "",
     modifier: Modifier = Modifier,
 ) {
-    val palette = schemeBColors()
+    val paper = livePaperColors()
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = palette.surfaceSubtle,
-        border = BorderStroke(1.dp, palette.borderHairline),
+        shape = RoundedCornerShape(18.dp),
+        color = paper.surface.copy(alpha = 0.82f),
+        border = BorderStroke(1.dp, paper.hairline),
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
                 text = stringResource(R.string.bil_section_chinese_reference),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = palette.inkSecondary,
+                color = paper.blue,
             )
             if (chineseAnswer.isNotBlank()) {
-                SchemeBFormattedAnswer(text = chineseAnswer)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(2.dp)
+                            .fillMaxHeight()
+                            .background(paper.blue.copy(alpha = 0.78f), RoundedCornerShape(1.dp)),
+                    )
+                    Box(modifier = Modifier.weight(1f)) {
+                        SchemeBFormattedAnswer(text = chineseAnswer)
+                    }
+                }
             }
             if (status == BilingualTranslationStatus.STREAMING) {
                 Text(
                     text = stringResource(R.string.bil_translation_streaming),
                     style = MaterialTheme.typography.labelSmall,
-                    color = palette.accentIris,
+                    color = paper.blue,
                 )
             } else if (status == BilingualTranslationStatus.FAILED) {
                 Text(
                     text = stringResource(R.string.bil_translation_failed_non_blocking),
                     style = MaterialTheme.typography.labelSmall,
-                    color = palette.inkMuted,
+                    color = paper.inkMuted,
                 )
                 if (errorDetail.isNotBlank()) {
                     Text(
                         text = runtimeMessage(errorDetail),
                         style = MaterialTheme.typography.labelSmall,
-                        color = palette.inkMuted,
+                        color = paper.inkMuted,
                     )
                 }
             }

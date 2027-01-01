@@ -313,4 +313,45 @@ class QuestionQueueTest {
         queue.enqueue("manual correction")
         assertEquals("manual correction", queue.next())
     }
+
+    @Test fun oralJudgingDiagnosticsAreContentFreeEnumsCountersAndTimings() {
+        var now = 10_000L
+        val queue = QuestionQueue(nowMs = { now })
+        val session = SpokenQuestionSession()
+        val lines = mutableListOf<String>()
+        val dispatcher = TranscriptQuestionDispatcher(
+            queue,
+            nowMs = { now },
+            diagnostics = { lines += it.toLogLine() },
+            oralSession = session,
+        )
+        val sentinel = "PRIVATE_SENTINEL_QUESTION 请说明令牌校验流程"
+        val submitted = ArrayList<String>()
+        dispatcher.collect(
+            transcript = TranscriptState(
+                active = true,
+                finalized = listOf(sentinel),
+                finalizedSpeakers = listOf(SpeakerIdentity.OTHER),
+                finalizedCount = 1,
+            ),
+            autoAssist = true,
+            contextHints = "",
+            isGenerating = { false },
+            submitAnswer = { submitted += it },
+            topicContextKey = "turn:0",
+            triggerMode = SpokenTriggerMode.AUTO,
+        )
+        assertTrue(submitted.isNotEmpty())
+        val oralLines = lines.filter { it.startsWith("event=ORAL_CLASSIFIED") }
+        assertTrue("expected ORAL_CLASSIFIED diagnostics", oralLines.isNotEmpty())
+        assertTrue(oralLines.any { it.contains("action=SUBMIT") && it.contains("reason=question") })
+        oralLines.forEach { line ->
+            assertTrue(line.contains("final="))
+            assertTrue(line.contains("elapsedMs="))
+            assertTrue(line.contains("qLen="))
+            assertFalse("oral log leaked question text: $line", line.contains("PRIVATE_SENTINEL"))
+            assertFalse("oral log leaked question text: $line", line.contains("令牌"))
+            assertEquals(1, line.lines().size)
+        }
+    }
 }

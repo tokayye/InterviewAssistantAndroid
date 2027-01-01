@@ -1500,8 +1500,8 @@ class LocalKnowledgeTest {
     // P1: release identity and 0.0.15 upgrade metadata.
     @Test
     fun p1_buildConfigReportsReleaseVersion() {
-        assertEquals(43, BuildConfig.VERSION_CODE)
-        assertEquals("0.1.0", BuildConfig.VERSION_NAME)
+        assertEquals(44, BuildConfig.VERSION_CODE)
+        assertEquals("0.2.0", BuildConfig.VERSION_NAME)
     }
 
     // P1: new library is never implicitly selected; session reset revokes in-flight hits.

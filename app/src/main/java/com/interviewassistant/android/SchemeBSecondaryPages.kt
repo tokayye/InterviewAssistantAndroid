@@ -1,6 +1,8 @@
 package com.interviewassistant.android
 
 import android.Manifest
+import android.content.Context
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.media.MediaPlayer
 import android.os.Build
@@ -12,8 +14,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,6 +38,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,10 +54,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /**
  * Scheme B Secondary Subpage: Session Materials, Resume, JD / OCR, and Project Library (02-materials-ocr).
@@ -128,6 +140,7 @@ internal fun SchemeBMaterialsSubPage(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .jomiLiquidBackground()
             .safeDrawingPadding()
             .imePadding()
             .padding(horizontal = 16.dp),
@@ -158,17 +171,16 @@ internal fun SchemeBMaterialsSubPage(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Surface(
+            JomiGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = palette.accentIrisSoft,
-                border = BorderStroke(1.dp, palette.accentIrisBorder),
+                containerColor = palette.accentIrisSoft,
+                borderColor = palette.accentIrisBorder,
+                shadowElevation = 0.dp,
             ) {
                 Text(
                     text = stringResource(R.string.ui_b_materials_local_banner),
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.accentIris,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                 )
             }
 
@@ -198,10 +210,8 @@ internal fun SchemeBMaterialsSubPage(
                 expanded = resumeExpanded,
                 onToggle = { resumeExpanded = !resumeExpanded },
                 trailing = {
-                    Text(
+                    JomiTag(
                         text = stringResource(R.string.ui_b_materials_resume_formats_badge),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.inkMuted,
                     )
                 },
             ) {
@@ -214,14 +224,16 @@ internal fun SchemeBMaterialsSubPage(
                 }
                 session.resumes.forEach { document ->
                     val isSelected = document.id == session.selectedResumeId
-                    Surface(
+                    JomiGlassCard(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (isSelected) palette.accentIrisSoft else palette.surfaceSubtle,
-                        border = BorderStroke(1.dp, if (isSelected) palette.accentIrisBorder else palette.borderHairline),
+                        containerColor = if (isSelected) palette.accentIrisSoft else JomiLiquidTokens.LightGlass,
+                        borderColor = if (isSelected) palette.accentIrisBorder else JomiLiquidTokens.LightRim,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        shadowElevation = 0.dp,
                     ) {
                         Column(
-                            modifier = Modifier.padding(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Row(
@@ -252,7 +264,7 @@ internal fun SchemeBMaterialsSubPage(
 
                             SchemeBResponsiveTwoButtons(
                                 first = { mod ->
-                                    SchemeBSecondaryButton(
+                                    JomiSecondaryButton(
                                         text = stringResource(
                                             if (document.aiSummary.isNotBlank()) R.string.action_view_summary
                                             else R.string.action_preview,
@@ -266,7 +278,7 @@ internal fun SchemeBMaterialsSubPage(
                                     )
                                 },
                                 second = { mod ->
-                                    SchemeBSecondaryButton(
+                                    JomiSecondaryButton(
                                         text = stringResource(
                                             if (isSelected) R.string.action_preview
                                             else R.string.action_select_resume,
@@ -318,7 +330,7 @@ internal fun SchemeBMaterialsSubPage(
                         color = palette.semanticDangerInk,
                     )
                 }
-                SchemeBSecondaryButton(
+                JomiSecondaryButton(
                     text = stringResource(
                         if (session.importingResume) R.string.status_importing_resume
                         else R.string.ui_b_materials_import_resume_cta,
@@ -356,7 +368,7 @@ internal fun SchemeBMaterialsSubPage(
                     maxLines = 8,
                     supportingText = { Text(stringResource(R.string.ui_b_materials_jd_keep_old_hint)) },
                 )
-                SchemeBPrimaryButton(
+                JomiPrimaryButton(
                     text = stringResource(R.string.action_recognize_from_screenshots),
                     enabled = !session.autoAssist && session.jdOcr is JdOcrState.Hidden,
                     onClick = importJdImages,
@@ -439,7 +451,7 @@ internal fun SchemeBMaterialsSubPage(
                         }
                     }
                 }
-                SchemeBSecondaryButton(
+                JomiSecondaryButton(
                     text = stringResource(R.string.action_import_project),
                     enabled = !session.autoAssist && !projects.busy,
                     onClick = importProject,
@@ -622,6 +634,7 @@ internal fun SchemeBCaptureDiagnosticsSubPage(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .jomiLiquidBackground()
             .safeDrawingPadding()
             .imePadding()
             .padding(horizontal = 16.dp),
@@ -721,14 +734,14 @@ internal fun SchemeBCaptureDiagnosticsSubPage(
                     )
                     SchemeBResponsiveTwoButtons(
                         first = { mod ->
-                            SchemeBSecondaryButton(
+                            JomiSecondaryButton(
                                 text = stringResource(R.string.action_open_shizuku),
                                 onClick = openShizuku,
                                 modifier = mod,
                             )
                         },
                         second = { mod ->
-                            SchemeBSecondaryButton(
+                            JomiSecondaryButton(
                                 text = stringResource(R.string.action_grant_shizuku_shell),
                                 irisTint = true,
                                 onClick = requestShizukuPermission,
@@ -741,7 +754,7 @@ internal fun SchemeBCaptureDiagnosticsSubPage(
                     }
                 }
 
-                SchemeBPrimaryButton(
+                JomiPrimaryButton(
                     text = stringResource(R.string.action_capture_meeting_only),
                     enabled = !capture.running && !assistStarting && !autoAssist,
                     onClick = {
@@ -805,7 +818,7 @@ internal fun SchemeBCaptureDiagnosticsSubPage(
                     }
                 }
                 if (!capture.running || (capture.source == "MEDIA" && audioSource != "MEDIA")) {
-                    SchemeBSecondaryButton(
+                    JomiSecondaryButton(
                         text = stringResource(
                             if (capture.running) R.string.action_use_current_media_capture
                             else R.string.action_capture_media_audio,
@@ -891,7 +904,7 @@ internal fun SchemeBCaptureDiagnosticsSubPage(
                 }
                 SchemeBResponsiveTwoButtons(
                     first = { mod ->
-                        SchemeBPrimaryButton(
+                        JomiPrimaryButton(
                             text = stringResource(if (diagSnapshot.recording) R.string.diag_rec_stop else R.string.diag_rec_start),
                             enabled = !diagBusy && (diagSnapshot.recording || capture.running),
                             onClick = {
@@ -924,7 +937,7 @@ internal fun SchemeBCaptureDiagnosticsSubPage(
                         )
                     },
                     second = { mod ->
-                        SchemeBSecondaryButton(
+                        JomiSecondaryButton(
                             text = stringResource(R.string.diag_rec_export),
                             enabled = !diagBusy && !diagSnapshot.recording && diagSnapshot.exportReady,
                             onClick = {
@@ -946,7 +959,7 @@ internal fun SchemeBCaptureDiagnosticsSubPage(
                         color = palette.inkSecondary,
                     )
                 }
-                SchemeBSecondaryButton(
+                JomiSecondaryButton(
                     text = stringResource(R.string.diag_rec_delete),
                     enabled = !diagBusy && !diagSnapshot.recording && (diagSnapshot.segmentCount > 0 || diagSnapshot.eventCount > 0 || diagSnapshot.sessionDirectory != null),
                     irisTint = false,
@@ -1034,7 +1047,7 @@ private fun PermissionRow(
             )
         }
         if (!granted) {
-            SchemeBSecondaryButton(
+            JomiSecondaryButton(
                 text = actionLabel,
                 irisTint = true,
                 onClick = onAction,
@@ -1062,6 +1075,7 @@ internal fun SchemeBLanguageAndLinkSubPage(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .jomiLiquidBackground()
             .safeDrawingPadding()
             .imePadding()
             .padding(horizontal = 16.dp),
@@ -1080,7 +1094,7 @@ internal fun SchemeBLanguageAndLinkSubPage(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            SchemeBCard(
+            JomiSectionCard(
                 title = stringResource(R.string.section_answer_language_title),
                 subtitle = stringResource(R.string.section_answer_language_subtitle),
             ) {
@@ -1096,7 +1110,7 @@ internal fun SchemeBLanguageAndLinkSubPage(
                 )
             }
 
-            SchemeBCard(
+            JomiSectionCard(
                 title = stringResource(R.string.section_meeting_link_title),
                 subtitle = stringResource(R.string.section_meeting_link_subtitle),
             ) {
@@ -1120,7 +1134,7 @@ internal fun SchemeBLanguageAndLinkSubPage(
                     },
                 )
                 if (link != null && link.platform != MeetingPlatform.UNKNOWN && link.platform.packageName != null) {
-                    SchemeBSecondaryButton(
+                    JomiSecondaryButton(
                         text = stringResource(R.string.action_open_in_platform, runtimeMessage(link.platform.label)),
                         enabled = link.platform in installedMeetingApps,
                         irisTint = true,
@@ -1128,7 +1142,7 @@ internal fun SchemeBLanguageAndLinkSubPage(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                SchemeBPrimaryButton(
+                JomiPrimaryButton(
                     text = stringResource(R.string.chooser_meeting_app),
                     enabled = link != null,
                     onClick = { openMeetingLink(linkText.trim(), null) },
@@ -1260,24 +1274,24 @@ internal fun SchemeBJdOcrDialogs(
                     horizontalAlignment = Alignment.End,
                 ) {
                     if (aiVisionPrimary) {
-                        SchemeBPrimaryButton(
+                        JomiPrimaryButton(
                             text = stringResource(R.string.action_ai_vision_organize),
                             enabled = ocr.images.isNotEmpty(),
                             onClick = interview::recognizeJdImagesWithAi,
                         )
-                        SchemeBSecondaryButton(
+                        JomiSecondaryButton(
                             text = stringResource(R.string.action_use_local_ocr_instead),
                             enabled = ocr.images.isNotEmpty(),
                             onClick = interview::recognizeJdImages,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     } else {
-                        SchemeBPrimaryButton(
+                        JomiPrimaryButton(
                             text = stringResource(R.string.action_local_ocr_recognize),
                             enabled = ocr.images.isNotEmpty(),
                             onClick = interview::recognizeJdImages,
                         )
-                        SchemeBSecondaryButton(
+                        JomiSecondaryButton(
                             text = when (visionUnavailableReason) {
                                 JdImageVisionUnavailableReason.PROVIDER_KEY_MISSING -> stringResource(R.string.action_ai_vision_need_config)
                                 JdImageVisionUnavailableReason.MODEL_IMAGE_INPUT_NOT_ENABLED -> stringResource(R.string.action_ai_vision_need_image_flag)
@@ -1479,33 +1493,33 @@ internal fun SchemeBJdOcrDialogs(
                         else R.string.label_ai_result,
                     )
                     if (sourceAvailable && session.jd.isBlank()) {
-                        SchemeBPrimaryButton(
+                        JomiPrimaryButton(
                             text = stringResource(R.string.action_fill_ocr_draft),
                             onClick = { interview.confirmJdOcr(JdImportChoice.REPLACE) },
                         )
                     } else if (sourceAvailable) {
-                        SchemeBSecondaryButton(
+                        JomiSecondaryButton(
                             text = stringResource(R.string.action_append_ocr_draft),
                             onClick = { interview.confirmJdOcr(JdImportChoice.APPEND) },
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        SchemeBPrimaryButton(
+                        JomiPrimaryButton(
                             text = stringResource(R.string.action_replace_with_ocr_draft),
                             onClick = { interview.confirmJdOcr(JdImportChoice.REPLACE) },
                         )
                     }
                     if (aiAvailable && session.jd.isBlank()) {
-                        SchemeBPrimaryButton(
+                        JomiPrimaryButton(
                             text = stringResource(R.string.action_fill_ai_result, aiResultLabel),
                             onClick = { interview.confirmJdOcr(JdImportChoice.REPLACE, useAiResult = true) },
                         )
                     } else if (aiAvailable) {
-                        SchemeBSecondaryButton(
+                        JomiSecondaryButton(
                             text = stringResource(R.string.action_append_ai_result, aiResultLabel),
                             onClick = { interview.confirmJdOcr(JdImportChoice.APPEND, useAiResult = true) },
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        SchemeBPrimaryButton(
+                        JomiPrimaryButton(
                             text = stringResource(R.string.action_replace_with_ai_result, aiResultLabel),
                             onClick = { interview.confirmJdOcr(JdImportChoice.REPLACE, useAiResult = true) },
                         )
@@ -1520,6 +1534,509 @@ internal fun SchemeBJdOcrDialogs(
                     }
                 }
             },
+        )
+    }
+}
+
+/**
+ * Jomi 0.2.0 display preferences (appearance, answer font size, dark live focus, follow scroll).
+ * Stored locally in a dedicated preference file; defaults are light + standard + dark live + follow.
+ */
+internal object JomiDisplayPrefs {
+    const val PREFS_NAME = "jomi_display_prefs"
+    const val KEY_APPEARANCE = "appearance"
+    const val KEY_FONT = "answer_font"
+    const val KEY_DARK_LIVE = "dark_live"
+    const val KEY_FOLLOW_SCROLL = "follow_scroll"
+    const val APPEARANCE_LIGHT = "light"
+    const val APPEARANCE_DARK = "dark"
+    const val APPEARANCE_SYSTEM = "system"
+    const val FONT_STANDARD = "standard"
+    const val FONT_LARGE = "large"
+    const val FONT_XLARGE = "xlarge"
+
+    val KEYS: Set<String> = setOf(KEY_APPEARANCE, KEY_FONT, KEY_DARK_LIVE, KEY_FOLLOW_SCROLL)
+
+    fun normalizeAppearance(value: String?): String = when (value) {
+        APPEARANCE_DARK -> APPEARANCE_DARK
+        APPEARANCE_SYSTEM -> APPEARANCE_SYSTEM
+        else -> APPEARANCE_LIGHT
+    }
+
+    fun normalizeFont(value: String?): String = when (value) {
+        FONT_LARGE -> FONT_LARGE
+        FONT_XLARGE -> FONT_XLARGE
+        else -> FONT_STANDARD
+    }
+
+    /** Resolves the persisted appearance preference into an effective dark/light theme. */
+    fun resolveDarkTheme(appearance: String, systemDark: Boolean): Boolean = when (normalizeAppearance(appearance)) {
+        APPEARANCE_DARK -> true
+        APPEARANCE_LIGHT -> false
+        else -> systemDark
+    }
+
+    fun previewFontSp(font: String): Float = when (normalizeFont(font)) {
+        FONT_LARGE -> 21f
+        FONT_XLARGE -> 24f
+        else -> 18f
+    }
+
+    /** Multiplier applied to live/pair question and reference answer typography. */
+    fun answerFontScale(font: String): Float = previewFontSp(font) / 18f
+
+    fun answerFontSp(baseSp: Float, font: String): Float = baseSp * answerFontScale(font)
+
+    fun read(prefs: SharedPreferences): JomiDisplaySettings = JomiDisplaySettings(
+        appearance = normalizeAppearance(prefs.getString(KEY_APPEARANCE, APPEARANCE_LIGHT)),
+        font = normalizeFont(prefs.getString(KEY_FONT, FONT_STANDARD)),
+        darkLive = prefs.getBoolean(KEY_DARK_LIVE, true),
+        followScroll = prefs.getBoolean(KEY_FOLLOW_SCROLL, true),
+    )
+}
+
+@Composable
+private fun JomiOptionPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = schemeBColors()
+    val shape = RoundedCornerShape(14.dp)
+    val lightIceGlass = !selected && !palette.isDark
+    val iceGlassBrush = Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = 0.94f),
+            Color(0xFFF1F7FF).copy(alpha = 0.82f),
+        ),
+    )
+    Surface(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .clickable(role = Role.Tab, onClick = onClick),
+        shape = shape,
+        color = when {
+            selected -> palette.accentIrisSoft
+            palette.isDark -> JomiLiquidTokens.DarkGlass
+            else -> Color.Transparent
+        },
+        border = BorderStroke(
+            1.dp,
+            if (selected) palette.accentIris else if (palette.isDark) JomiLiquidTokens.DarkRim else JomiLiquidTokens.LightRim,
+        ),
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .then(if (lightIceGlass) Modifier.background(iceGlassBrush, shape) else Modifier)
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
+                fontWeight = FontWeight.Bold,
+                color = if (selected) palette.accentIris else palette.inkSecondary,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/**
+ * Jomi 0.2.0 Display & Font Size settings page (20-system/help group).
+ */
+@Composable
+internal fun JomiDisplaySettingsPage(onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    val palette = schemeBColors()
+    val context = LocalContext.current
+    LaunchedEffect(context) { JomiDisplaySettingsStore.bind(context) }
+    val displaySettings by JomiDisplaySettingsStore.state.collectAsState()
+    val appearance = displaySettings.appearance
+    val font = displaySettings.font
+    val darkLive = displaySettings.darkLive
+    val followScroll = displaySettings.followScroll
+
+    fun persistAppearance(value: String) {
+        JomiDisplaySettingsStore.setAppearance(value)
+    }
+    fun persistFont(value: String) {
+        JomiDisplaySettingsStore.setFont(value)
+    }
+    fun persistDarkLive(value: Boolean) {
+        JomiDisplaySettingsStore.setDarkLive(value)
+    }
+    fun persistFollowScroll(value: Boolean) {
+        JomiDisplaySettingsStore.setFollowScroll(value)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .jomiLiquidBackground()
+            .safeDrawingPadding()
+            .imePadding()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        SchemeBSubPageTopBar(
+            title = stringResource(R.string.jomi_display_title),
+            backLabel = stringResource(R.string.history_detail_back),
+            onBack = onBack,
+        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.jomi_display_appearance_title),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = palette.inkMuted,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                JomiOptionPill(
+                    label = stringResource(R.string.jomi_display_light),
+                    selected = appearance == JomiDisplayPrefs.APPEARANCE_LIGHT,
+                    onClick = { persistAppearance(JomiDisplayPrefs.APPEARANCE_LIGHT) },
+                    modifier = Modifier.weight(1f),
+                )
+                JomiOptionPill(
+                    label = stringResource(R.string.jomi_display_dark),
+                    selected = appearance == JomiDisplayPrefs.APPEARANCE_DARK,
+                    onClick = { persistAppearance(JomiDisplayPrefs.APPEARANCE_DARK) },
+                    modifier = Modifier.weight(1f),
+                )
+                JomiOptionPill(
+                    label = stringResource(R.string.jomi_display_system),
+                    selected = appearance == JomiDisplayPrefs.APPEARANCE_SYSTEM,
+                    onClick = { persistAppearance(JomiDisplayPrefs.APPEARANCE_SYSTEM) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            Text(
+                text = stringResource(R.string.jomi_display_font_title),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = palette.inkMuted,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                JomiOptionPill(
+                    label = stringResource(R.string.jomi_display_font_standard),
+                    selected = font == JomiDisplayPrefs.FONT_STANDARD,
+                    onClick = { persistFont(JomiDisplayPrefs.FONT_STANDARD) },
+                    modifier = Modifier.weight(1f),
+                )
+                JomiOptionPill(
+                    label = stringResource(R.string.jomi_display_font_large),
+                    selected = font == JomiDisplayPrefs.FONT_LARGE,
+                    onClick = { persistFont(JomiDisplayPrefs.FONT_LARGE) },
+                    modifier = Modifier.weight(1f),
+                )
+                JomiOptionPill(
+                    label = stringResource(R.string.jomi_display_font_xlarge),
+                    selected = font == JomiDisplayPrefs.FONT_XLARGE,
+                    onClick = { persistFont(JomiDisplayPrefs.FONT_XLARGE) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            Text(
+                text = stringResource(R.string.jomi_display_preview_title),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = palette.inkMuted,
+            )
+            JomiGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = stringResource(R.string.jomi_display_preview_sample),
+                    fontSize = JomiDisplayPrefs.previewFontSp(font).sp,
+                    lineHeight = (JomiDisplayPrefs.previewFontSp(font) * 1.42f).sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.inkPrimary,
+                )
+                Text(
+                    text = stringResource(R.string.jomi_display_preview_translation),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.inkSecondary,
+                )
+            }
+
+            JomiGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clickable(role = Role.Switch) { persistDarkLive(!darkLive) }
+                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.jomi_display_dark_live),
+                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.5.sp),
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.inkPrimary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = darkLive,
+                        onCheckedChange = { persistDarkLive(it) },
+                    )
+                }
+                HorizontalDivider(color = JomiLiquidTokens.LightLine)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clickable(role = Role.Switch) { persistFollowScroll(!followScroll) }
+                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.jomi_display_follow_scroll),
+                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.5.sp),
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.inkPrimary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = followScroll,
+                        onCheckedChange = { persistFollowScroll(it) },
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+        JomiPrimaryButton(
+            text = stringResource(R.string.action_done),
+            onClick = onBack,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/**
+ * Jomi 0.2.0 Help & FAQ page: four expandable troubleshooting answers plus About / Privacy entries.
+ */
+@Composable
+internal fun JomiHelpPage(
+    onBack: () -> Unit,
+    onOpenAbout: () -> Unit,
+    onOpenPrivacy: () -> Unit,
+) {
+    BackHandler(onBack = onBack)
+    val palette = schemeBColors()
+    var expandedFaq by rememberSaveable { mutableStateOf("") }
+    val faqs = listOf(
+        Triple("voice", R.string.jomi_help_faq_voice_q, R.string.jomi_help_faq_voice_a),
+        Triple("connect", R.string.jomi_help_faq_connect_q, R.string.jomi_help_faq_connect_a),
+        Triple("overlay", R.string.jomi_help_faq_overlay_q, R.string.jomi_help_faq_overlay_a),
+        Triple("language", R.string.jomi_help_faq_language_q, R.string.jomi_help_faq_language_a),
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .jomiLiquidBackground()
+            .safeDrawingPadding()
+            .imePadding()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        SchemeBSubPageTopBar(
+            title = stringResource(R.string.jomi_settings_help_title),
+            backLabel = stringResource(R.string.history_detail_back),
+            onBack = onBack,
+        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.jomi_help_faq_title),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = palette.inkMuted,
+            )
+            JomiGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                faqs.forEachIndexed { index, (id, questionRes, answerRes) ->
+                    val expanded = expandedFaq == id
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(role = Role.Button) {
+                                    expandedFaq = if (expanded) "" else id
+                                }
+                                .padding(horizontal = 4.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = stringResource(questionRes),
+                                style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.5.sp),
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.inkPrimary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            SchemeBChevronDownIcon(
+                                tint = palette.inkMuted,
+                                size = 18.dp,
+                                expanded = expanded,
+                            )
+                        }
+                        if (expanded) {
+                            Text(
+                                text = stringResource(answerRes),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.inkSecondary,
+                                modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 10.dp),
+                            )
+                        }
+                    }
+                    if (index < faqs.lastIndex) {
+                        HorizontalDivider(color = JomiLiquidTokens.LightLine)
+                    }
+                }
+            }
+
+            Text(
+                text = stringResource(R.string.jomi_help_about_title),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = palette.inkMuted,
+            )
+            JomiGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                JomiGlassRow(
+                    title = stringResource(R.string.jomi_help_about_jomi_title),
+                    subtitle = stringResource(R.string.jomi_help_about_jomi_subtitle),
+                    icon = { tint -> SchemeBLightningIcon(tint = tint, size = 17.dp) },
+                    onClick = onOpenAbout,
+                )
+                HorizontalDivider(color = JomiLiquidTokens.LightLine)
+                JomiGlassRow(
+                    title = stringResource(R.string.jomi_settings_privacy),
+                    subtitle = stringResource(R.string.jomi_help_privacy_subtitle),
+                    icon = { tint -> SchemeBShieldIcon(tint = tint, size = 17.dp) },
+                    onClick = onOpenPrivacy,
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+}
+
+/**
+ * Jomi 0.2.0 About page with version notes, design focus and the real update-check entry.
+ */
+@Composable
+internal fun JomiAboutPage(
+    onBack: () -> Unit,
+    onCheckUpdates: () -> Unit,
+) {
+    BackHandler(onBack = onBack)
+    val palette = schemeBColors()
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .jomiLiquidBackground()
+            .safeDrawingPadding()
+            .imePadding()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        SchemeBSubPageTopBar(
+            title = stringResource(R.string.jomi_about_title),
+            backLabel = stringResource(R.string.history_detail_back),
+            onBack = onBack,
+        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            JomiGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                JomiTag(text = "Jomi")
+                Text(
+                    text = "Jomi",
+                    style = MaterialTheme.typography.headlineMedium.copy(fontSize = 26.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = palette.inkPrimary,
+                )
+                Text(
+                    text = stringResource(R.string.jomi_about_version_line),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.inkSecondary,
+                )
+            }
+            JomiGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.jomi_about_focus_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.inkPrimary,
+                )
+                Text(
+                    text = stringResource(R.string.jomi_about_focus_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.inkSecondary,
+                )
+            }
+            Text(
+                text = stringResource(R.string.jomi_about_update_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.inkMuted,
+                modifier = Modifier.padding(horizontal = 2.dp),
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+        JomiPrimaryButton(
+            text = stringResource(R.string.jomi_about_check_update),
+            onClick = onCheckUpdates,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }

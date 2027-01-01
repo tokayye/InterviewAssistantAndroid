@@ -444,7 +444,7 @@ internal class QuestionQueue(
 
 internal enum class AutoQuestionBlock { NONE, GENERATING, ANSWER_ERROR, PAUSED, INACTIVE }
 internal enum class AutoQuestionEventKind {
-    CLASSIFIED, DISPATCHED, RECOVERED_AFTER_ERROR, RETRY_DISPATCHED, ANSWER_FAILED, HELD, BASELINE,
+    CLASSIFIED, DISPATCHED, RECOVERED_AFTER_ERROR, RETRY_DISPATCHED, ANSWER_FAILED, HELD, BASELINE, ORAL_CLASSIFIED,
 }
 
 /** Debug diagnostics. Only enums, counters and timings: never transcript, résumé, question, key or audio. */
@@ -458,17 +458,49 @@ internal data class AutoQuestionEvent(
     val blockedBy: AutoQuestionBlock = AutoQuestionBlock.NONE,
     val waitMs: Long? = null,
     val sinceErrorMs: Long? = null,
+    /** Oral judging enums only (SUBMIT/UPDATE/REANSWER/WAIT/DUPLICATE/IGNORE/NEEDS_DETAIL): never text. */
+    val oralAction: String? = null,
+    val oralReason: String? = null,
+    val elapsedMs: Long? = null,
+    val qLen: Int? = null,
 ) {
     fun toLogLine(): String = buildString {
         append("event=").append(kind.name)
         finalIndex?.let { append(" final=").append(it) }
         decision?.let { append(" decision=").append(it.name) }
         reason?.let { append(" reason=").append(it.name) }
+        oralAction?.let { append(" action=").append(it) }
+        oralReason?.let { append(" reason=").append(it) }
+        elapsedMs?.let { append(" elapsedMs=").append(it) }
+        qLen?.let { append(" qLen=").append(it) }
         charCount?.let { append(" chars=").append(it) }
         append(" queue=").append(queueSize)
         append(" blockedBy=").append(blockedBy.name)
         waitMs?.let { append(" waitMs=").append(it) }
         sinceErrorMs?.let { append(" sinceErrorMs=").append(it) }
+    }
+}
+
+/** Privacy-safe enum mapping for oral judging logs: never carries raw/display question text. */
+internal object OralJudgingLog {
+    fun actionName(action: OralSessionAction): String = when (action) {
+        is OralSessionAction.Submit -> "SUBMIT"
+        is OralSessionAction.Update -> "UPDATE"
+        is OralSessionAction.Reanswer -> "REANSWER"
+        is OralSessionAction.Wait -> "WAIT"
+        is OralSessionAction.Duplicate -> "DUPLICATE"
+        is OralSessionAction.Ignore -> "IGNORE"
+        is OralSessionAction.NeedsDetail -> "NEEDS_DETAIL"
+    }
+
+    fun reasonName(action: OralSessionAction): String = when (action) {
+        is OralSessionAction.Ignore -> action.reason.filter { it.isLetterOrDigit() || it == '_' }.ifBlank { "ignored" }
+        is OralSessionAction.Duplicate -> "duplicate_recent"
+        is OralSessionAction.Wait -> "incomplete"
+        is OralSessionAction.NeedsDetail -> "needs_detail"
+        is OralSessionAction.Submit -> "question"
+        is OralSessionAction.Update -> "revision"
+        is OralSessionAction.Reanswer -> "explicit_reanswer"
     }
 }
 
@@ -488,6 +520,7 @@ internal class TranscriptQuestionDispatcher(
         rawText: String,
         correctedText: String,
     ) -> Unit = { _, _, _, _, _, _ -> },
+    private val voiceLatency: VoiceLatencyTracker? = null,
 ) {
     val size get() = questions.size
     private val events = ArrayDeque<AutoQuestionEvent>()
@@ -505,6 +538,10 @@ internal class TranscriptQuestionDispatcher(
     private val recordByFinalIndex = LinkedHashMap<Long, Long>()
 
     fun currentDispatchedQuestion(): QueuedQuestion? = lastDispatchedQuestion
+    /** Invalidates the stale dispatch binding after stop/cancel so a later manual request cannot inherit it. */
+    fun clearDispatchedQuestion() {
+        lastDispatchedQuestion = null
+    }
     fun hasOralSession(): Boolean = oralSession != null
     fun oralSession(): SpokenQuestionSession? = oralSession
 
@@ -560,9 +597,12 @@ internal class TranscriptQuestionDispatcher(
             return triggerCoordinator.onManualQuestion(typed, null, inFlight, topicKey, nowMs)
         }
         val pendingDecision = triggerCoordinator.onManualImmediateAnswer(mode, inFlight, topicKey, nowMs)
-        if (pendingDecision.submitted ||
-            (pendingDecision.reason != TriggerRejectReason.NO_PENDING_FRAGMENT &&
-                pendingDecision.reason != TriggerRejectReason.STALE) ||
+        if (pendingDecision.submitted) {
+            noteManualSubmission(pendingDecision, transcript, nowMs)
+            return pendingDecision
+        }
+        if (pendingDecision.reason != TriggerRejectReason.NO_PENDING_FRAGMENT &&
+            pendingDecision.reason != TriggerRejectReason.STALE ||
             inFlight ||
             transcript == null
         ) {
@@ -579,13 +619,31 @@ internal class TranscriptQuestionDispatcher(
             val speaker = transcript.finalizedSpeakers.getOrNull(index) ?: SpeakerIdentity.UNCERTAIN
             if (speaker == SpeakerIdentity.SELF) continue
             if (!triggerCoordinator.isCompleteFragmentForManual(text)) continue
-            return triggerCoordinator.onManualQuestion(text, finalIndex, inFlight, topicKey, nowMs)
+            val decision = triggerCoordinator.onManualQuestion(text, finalIndex, inFlight, topicKey, nowMs)
+            noteManualSubmission(decision, transcript, nowMs)
+            return decision
         }
         return pendingDecision
     }
 
+    /** AI-155: sanitized phone-side stage timing for explicit manual/immediate submissions. */
+    private fun noteManualSubmission(decision: TriggerDecision, transcript: TranscriptState?, atMs: Long) {
+        if (!decision.submitted) return
+        val tracker = voiceLatency ?: return
+        val origin = transcript?.source?.let(VoiceLatencyOrigin::fromTranscriptSource)
+            ?: VoiceLatencyOrigin.PHONE_LOCAL_ASR
+        val index = decision.sourceFinalIndex
+        if (index != null) tracker.noteStableTranscript(origin, index, atMs, estimated = true)
+        tracker.noteSubmitted(finalIndex = index, questionId = null, atMs = atMs, origin = origin)
+    }
+
     /** Called when the active manual/automatic answer completed successfully. */
-    fun onAnswerCompleted() = triggerCoordinator.onAnswerCompleted()
+    fun onAnswerCompleted() {
+        // A completed dispatch binding must not leak into a later manual new question as a stale
+        // parent/queue context; retries keep their explicit oral id/revision and session record.
+        lastDispatchedQuestion = null
+        triggerCoordinator.onAnswerCompleted()
+    }
 
     /** Releases manual duplicate/consumption bookkeeping when a manual answer failed or stopped. */
     fun onManualAnswerFailed() = triggerCoordinator.onManualAnswerFailed()
@@ -598,10 +656,21 @@ internal class TranscriptQuestionDispatcher(
         inFlight: Boolean,
         topicKey: String,
         nowMs: Long = nowMs(),
-    ): TriggerDecision = triggerCoordinator.onVerifiedUserTrigger(
-        text = text, mode = mode, triggerWords = triggerWords, inFlight = inFlight,
-        topicKey = topicKey, nowMs = nowMs,
-    )
+    ): TriggerDecision {
+        val decision = triggerCoordinator.onVerifiedUserTrigger(
+            text = text, mode = mode, triggerWords = triggerWords, inFlight = inFlight,
+            topicKey = topicKey, nowMs = nowMs,
+        )
+        if (decision.submitted) {
+            voiceLatency?.noteSubmitted(
+                finalIndex = decision.sourceFinalIndex,
+                questionId = null,
+                atMs = nowMs(),
+                origin = VoiceLatencyOrigin.PHONE_LOCAL_ASR,
+            )
+        }
+        return decision
+    }
 
     fun pendingTriggerText(nowMs: Long = nowMs()): String? = triggerCoordinator.latestPendingText(nowMs)
     fun pendingTriggerCount(nowMs: Long = nowMs()): Int = triggerCoordinator.pendingCount(nowMs)
@@ -723,6 +792,11 @@ internal class TranscriptQuestionDispatcher(
             }.getOrDefault(displayText.ifBlank { rawText }).trim()
             liveDiagnostics(LiveDiagnosticEventKind.TRANSCRIPTION_FINALIZED, finalIndex, rawText.length, "finalized",
                 rawText, corrected)
+            voiceLatency?.noteStableTranscript(
+                origin = VoiceLatencyOrigin.fromTranscriptSource(transcript.source),
+                finalIndex = finalIndex,
+                atMs = nowMs(),
+            )
             if (displayText.isNotEmpty() && displayText != rawText) {
                 liveDiagnostics(LiveDiagnosticEventKind.CORRECTION_APPLIED, finalIndex,
                     kotlin.math.abs(displayText.length - rawText.length), "online_selected", rawText, displayText)
@@ -755,20 +829,28 @@ internal class TranscriptQuestionDispatcher(
                 triggerCoordinator.onAnswerStarted(finalIndex)
                 results += SpeechClassification(finalIndex, SpeechDecision.QUESTION,
                     QuestionReason.MANDARIN_SEMANTIC_QUESTION, triggerDecision.question.length)
+                voiceLatency?.noteSubmitted(
+                    finalIndex = triggerDecision.sourceFinalIndex,
+                    questionId = null,
+                    atMs = nowMs(),
+                    origin = VoiceLatencyOrigin.fromTranscriptSource(transcript.source),
+                )
                 submitAnswer(triggerDecision.question)
                 continue
             }
             // Trigger utterances (e.g. "OK", "OK next") must never enter the automatic question pipeline.
             if (triggerDecision.triggerText.isNotEmpty()) continue
             if (!triggerMode.usesAutomaticQuestions) continue
+            val ingestStartedAtMs = nowMs()
             val actions = session.ingest(
                 text = corrected,
-                nowMs = nowMs(),
+                nowMs = ingestStartedAtMs,
                 contextHints = contextHints,
                 isSelfSpeaker = selfSpeaker,
                 hasConversationContext = hasConversationContext,
                 rawText = rawText,
             )
+            emitOralClassification(finalIndex, actions, (nowMs() - ingestStartedAtMs).coerceAtLeast(0), corrected.length)
             newFinalIndices += finalIndex
             processedFinalTexts[finalIndex] = corrected
             rememberRecordForFinal(finalIndex, actions)
@@ -803,14 +885,16 @@ internal class TranscriptQuestionDispatcher(
                 kotlin.math.abs(corrected.length - rawText.length), "online_selected", rawText, corrected)
             val speaker = transcript.finalizedSpeakers.getOrNull(index) ?: SpeakerIdentity.UNCERTAIN
             val selfSpeaker = skipSelfSpeaker && speaker == SpeakerIdentity.SELF
+            val correctStartedAtMs = nowMs()
             val actions = session.correctFromTranscript(
                 recordId = recordByFinalIndex[finalIndex],
                 correctedText = corrected,
                 rawText = rawText,
-                nowMs = nowMs(),
+                nowMs = correctStartedAtMs,
                 contextHints = contextHints,
                 isSelfSpeaker = selfSpeaker,
             )
+            emitOralClassification(finalIndex, actions, (nowMs() - correctStartedAtMs).coerceAtLeast(0), corrected.length)
             rememberRecordForFinal(finalIndex, actions)
             val decision = when {
                 selfSpeaker -> SpeechDecision.SELF_SPEAKER_SKIPPED
@@ -829,6 +913,37 @@ internal class TranscriptQuestionDispatcher(
             dispatchOral(isGenerating, canSubmit, submitAnswer)
         }
         return results
+    }
+
+    private fun emitOralClassification(
+        finalIndex: Long,
+        actions: List<OralSessionAction>,
+        elapsedMs: Long,
+        qLen: Int,
+    ) {
+        if (actions.isEmpty()) {
+            emit(AutoQuestionEvent(
+                kind = AutoQuestionEventKind.ORAL_CLASSIFIED,
+                finalIndex = finalIndex,
+                oralAction = "IGNORE",
+                oralReason = "no_action",
+                elapsedMs = elapsedMs,
+                qLen = qLen,
+                queueSize = questions.size,
+            ))
+            return
+        }
+        for (action in actions) {
+            emit(AutoQuestionEvent(
+                kind = AutoQuestionEventKind.ORAL_CLASSIFIED,
+                finalIndex = finalIndex,
+                oralAction = OralJudgingLog.actionName(action),
+                oralReason = OralJudgingLog.reasonName(action),
+                elapsedMs = elapsedMs,
+                qLen = qLen,
+                queueSize = questions.size,
+            ))
+        }
     }
 
     private fun rememberRecordForFinal(finalIndex: Long, actions: List<OralSessionAction>) {
@@ -897,6 +1012,11 @@ internal class TranscriptQuestionDispatcher(
             sinceErrorMs = if (!canSubmit() && failedAt != null) (now - failedAt).coerceAtLeast(0) else null,
         ))
         answerFailedAtMs = null
+        voiceLatency?.noteSubmitted(
+            finalIndex = item.finalIndex,
+            questionId = item.questionId,
+            atMs = now,
+        )
         submitAnswer(item.prompt)
     }
 
@@ -945,6 +1065,8 @@ internal class TranscriptQuestionDispatcher(
         if (dedupKey == null || lastDispatchedDedupKey == dedupKey) {
             lastDispatchedDedupKey = null
         }
+        // The failed request's parent binding must never leak into a later manual retry/new question.
+        lastDispatchedQuestion = null
         lastHeld = null
         // A failed manual request restores its pending fragment and duplicate window so the user can
         // retry explicitly; automatic failures only release the last submitted trigger duplicate.
@@ -969,6 +1091,8 @@ internal class TranscriptQuestionDispatcher(
         if (dedupKey == null || lastDispatchedDedupKey == dedupKey) {
             lastDispatchedDedupKey = null
         }
+        // Stopping A invalidates A's parent binding; the next dispatch will bind its own question.
+        lastDispatchedQuestion = null
         triggerCoordinator.onAnswerFailed(restoreManual = true)
     }
 
@@ -1002,6 +1126,11 @@ internal class TranscriptQuestionDispatcher(
             sinceErrorMs = if (errorBlocked && failedAt != null) (now - failedAt).coerceAtLeast(0) else null,
         ))
         answerFailedAtMs = null
+        voiceLatency?.noteSubmitted(
+            finalIndex = item.finalIndex,
+            questionId = item.questionId,
+            atMs = now,
+        )
         submitAnswer(item.prompt)
     }
 

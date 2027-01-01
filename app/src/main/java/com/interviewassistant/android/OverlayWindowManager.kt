@@ -69,6 +69,7 @@ class OverlayWindowManager(
     private var securePrivacy = preferences.getBoolean("secure_privacy", false)
     private var answerUpdatesPaused = false
     private var answerUpdatesPending = false
+    private var pendingAnswerCount = 0
     private var latestAnswerRetryStatus = ""
     private var hasNewQuestion = false
     private var chineseVisible = if (preferences.contains("chinese_collapsed")) {
@@ -110,12 +111,14 @@ class OverlayWindowManager(
     private var newQuestionBanner: LinearLayout? = null
     private var newQuestionBannerText: TextView? = null
     private var newQuestionBannerAction: TextView? = null
+    private var bannerNormalBackground: GradientDrawable? = null
+    private var bannerPausedBackground: GradientDrawable? = null
     private var answerViewportView: FrameLayout? = null
 
     /**
      * Question area lives inside a height-capped ScrollView so a long question plus its always
      * visible Chinese meaning can scroll within the card instead of squeezing the English answer
-     * or the translation retry entry off a fixed 240x220dp narrow panel.
+     * or the translation retry entry off a fixed 240x260dp narrow panel (AI-154: 48dp controls).
      */
     private class CappedScrollView(context: Context) : ScrollView(context) {
         var maxHeightPx: Int = Int.MAX_VALUE
@@ -268,7 +271,7 @@ class OverlayWindowManager(
 
     private fun createCompactLauncher() = FrameLayout(context).apply {
         layoutParams = FrameLayout.LayoutParams(dp(64), dp(52))
-        background = roundedBackground(if (isNightMode) 0xF2222934.toInt() else 0xF2FFFFFF.toInt())
+        background = roundedBackground(0xE6121D30.toInt(), 0x267DD3FC, radiusDp = 22)
         val expandButton = control(context.getString(R.string.overlay_action_expand), 56) { updateCollapseState(false) }
         addView(expandButton, FrameLayout.LayoutParams(-1, -1))
     }
@@ -277,13 +280,13 @@ class OverlayWindowManager(
         val bounds = availableBounds()
         panelWidth = normalizedWidth(panelWidth, bounds.first)
         panelHeight = normalizedHeight(panelHeight, bounds.second)
-        val primaryText = if (isNightMode) 0xFFF3F5F8.toInt() else 0xFF17202C.toInt()
-        val secondaryText = if (isNightMode) 0xFFB6C0CC.toInt() else 0xFF536174.toInt()
+        val primaryText = 0xFFF4F9FF.toInt()
+        val secondaryText = 0xFFB9CBE0.toInt()
         val panelAlpha = (255 * (1f - transparency)).toInt().coerceIn(64, 255)
         val cardAlpha = (panelAlpha * 0.62f).toInt()
-        val panelColor = (panelAlpha shl 24) or if (isNightMode) 0x001C232D else 0x00FFFFFF
-        val cardColor = (cardAlpha shl 24) or if (isNightMode) 0x0029323E else 0x00F5F7FA
-        val borderColor = if (isNightMode) 0x664B5868 else 0x553B4B60
+        val panelColor = (panelAlpha shl 24) or 0x00060B14
+        val cardColor = (cardAlpha shl 24) or 0x00121D30
+        val borderColor = 0x267DD3FC
 
         return LinearLayout(context).apply {
             layoutParams = FrameLayout.LayoutParams(-1, -1)
@@ -304,23 +307,28 @@ class OverlayWindowManager(
                     gravity = Gravity.CENTER
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
-                    minHeight = dp(44)
-                    minWidth = dp(44)
+                    minHeight = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
+                    minWidth = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
                     setPadding(dp(2), 0, dp(2), 0)
-                    setTextColor(if (isNightMode) 0xFF10151D.toInt() else 0xFFFFFFFF.toInt())
-                    background = roundedBackground(if (isNightMode) 0xFF9DB8FF.toInt() else 0xFF2F5FE3.toInt())
+                    setTextColor(0xFFFFFFFF.toInt())
+                    background = roundedGradientBackground(
+                        listOf(0xFF2196FF.toInt(), 0xFF0A74FF.toInt()),
+                        stroke = 0x40FFFFFF,
+                        radiusDp = 14,
+                    )
                     isClickable = true
                     isFocusable = true
                     contentDescription = context.getString(R.string.overlay_action_immediate_answer)
                     setOnClickListener { triggerImmediateAnswer() }
                 }
-                addView(immediateAnswerControl, LinearLayout.LayoutParams(0, dp(44), 1f))
+                val touch = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
+                addView(immediateAnswerControl, LinearLayout.LayoutParams(0, touch, 1f))
                 maximizeControl = iconControl("⤢", R.string.overlay_action_maximize) { toggleMaximize() }
-                addView(maximizeControl, LinearLayout.LayoutParams(dp(44), dp(44)))
+                addView(maximizeControl, LinearLayout.LayoutParams(touch, touch))
                 addView(iconControl("—", R.string.overlay_action_collapse) { updateCollapseState(true) },
-                    LinearLayout.LayoutParams(dp(44), dp(44)))
+                    LinearLayout.LayoutParams(touch, touch))
                 addView(iconControl("⋯", R.string.overlay_action_more) { toggleMoreMenu() },
-                    LinearLayout.LayoutParams(dp(44), dp(44)))
+                    LinearLayout.LayoutParams(touch, touch))
             }
             headerRow = header
             addView(header)
@@ -344,11 +352,11 @@ class OverlayWindowManager(
                     orientation = LinearLayout.HORIZONTAL
                     reviewControl = control(context.getString(R.string.overlay_action_review_previous), 0) {
                         toggleReviewQuestion()
-                    }.apply { minHeight = dp(44) }
+                    }.apply { minHeight = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP) }
                     addView(reviewControl, LinearLayout.LayoutParams(0, -2, 1f))
                     rawQuestionControl = control(context.getString(R.string.overlay_action_raw), 0) {
                         toggleRawQuestion()
-                    }.apply { minHeight = dp(44) }
+                    }.apply { minHeight = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP) }
                     addView(rawQuestionControl, LinearLayout.LayoutParams(0, -2, 1f))
                 })
                 retryTranslationControl = control(context.getString(R.string.bil_action_retry_translation), 0) {
@@ -370,7 +378,9 @@ class OverlayWindowManager(
             newQuestionBanner = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = roundedBackground(cardColor, borderColor)
+                bannerNormalBackground = roundedBackground(cardColor, borderColor)
+                bannerPausedBackground = roundedBackground(0x40FF9800, 0xCCFFB300.toInt())
+                background = bannerNormalBackground
                 setPadding(dp(8), dp(2), dp(4), dp(2))
                 isVisible = false
                 isClickable = true
@@ -387,7 +397,7 @@ class OverlayWindowManager(
                 newQuestionBannerAction = control(context.getString(R.string.overlay_action_back_to_latest), 0) {
                     onBannerClicked()
                 }.apply {
-                    minHeight = dp(36)
+                    minHeight = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
                     textSize = 11f
                     setTypeface(typeface, Typeface.BOLD)
                 }
@@ -466,6 +476,8 @@ class OverlayWindowManager(
                 setTextColor(primaryText)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
+                gravity = Gravity.CENTER_VERTICAL
+                minHeight = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
                 setPadding(dp(10), dp(5), dp(10), dp(5))
                 background = roundedBackground(cardColor, borderColor)
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
@@ -510,14 +522,11 @@ class OverlayWindowManager(
             questionHeader.addView(questionHeaderLabel)
             questionCapHint = TextView(context).apply {
                 textSize = 10f
-                setTextColor(if (isNightMode) 0xFF9DB8FF.toInt() else 0xFF2F5FE3.toInt())
+                setTextColor(0xFF5AC8FA.toInt())
                 minHeight = dp(20)
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(4), 0, 0, 0)
-                isClickable = true
-                isFocusable = true
                 isVisible = false
-                setOnClickListener { toggleQuestionExpanded() }
             }
             questionHeader.addView(questionCapHint)
             questionCard.addView(questionHeader)
@@ -567,6 +576,8 @@ class OverlayWindowManager(
             translationNoticeControl = TextView(context).apply {
                 textSize = 11f
                 setTextColor(primaryText)
+                gravity = Gravity.CENTER_VERTICAL
+                minHeight = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
                 setPadding(dp(8), dp(5), dp(8), dp(5))
                 background = roundedBackground(cardColor, borderColor)
                 isClickable = true
@@ -601,21 +612,24 @@ class OverlayWindowManager(
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             }
             answerHeader.addView(answerLabelText)
-            chineseToggleControl = control(chineseToggleLabel(), 44) { toggleChineseVisible() }.apply {
-                minHeight = dp(32)
-                minWidth = dp(44)
+            chineseToggleControl = control(chineseToggleLabel(), 48) { toggleChineseVisible() }.apply {
+                minHeight = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
+                minWidth = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
                 textSize = 11f
                 setTypeface(typeface, Typeface.BOLD)
                 setPadding(dp(6), 0, dp(6), 0)
-                setTextColor(if (isNightMode) 0xFFC7D4FF.toInt() else 0xFF433575.toInt())
+                setTextColor(0xFF5AC8FA.toInt())
                 background = roundedBackground(
-                    if (isNightMode) 0x332F5FE3 else 0xFFF3F0FA.toInt(),
-                    if (isNightMode) 0x667C8FCC.toInt() else 0xFFCFC4E8.toInt(),
+                    0x330A84FF,
+                    0x665AC8FA,
                 )
                 contentDescription = context.getString(R.string.overlay_action_show_chinese)
                 isVisible = false
             }
-            answerHeader.addView(chineseToggleControl, LinearLayout.LayoutParams(-2, dp(32)))
+            answerHeader.addView(
+                chineseToggleControl,
+                LinearLayout.LayoutParams(-2, dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)),
+            )
             answerCard.addView(answerHeader)
             val scrollView = ScrollView(context).apply {
                 isFillViewport = false
@@ -677,7 +691,8 @@ class OverlayWindowManager(
                     onToggleFullAnswer()
                 }.apply {
                     textSize = 11f
-                    minHeight = dp(40)
+                    minHeight = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
+                    minWidth = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
                     setTypeface(typeface, Typeface.BOLD)
                     setPadding(dp(12), 0, dp(12), 0)
                     contentDescription = context.getString(R.string.overlay_action_expand_full_text)
@@ -700,7 +715,7 @@ class OverlayWindowManager(
             val valueText = TextView(context).apply {
                 text = formatValue()
                 textSize = 11f
-                setTextColor(if (isNightMode) 0xFFE2E8F0.toInt() else 0xFF344256.toInt())
+                setTextColor(0xFFE2E8F0.toInt())
                 minWidth = dp(78)
             }
             addView(valueText)
@@ -708,7 +723,7 @@ class OverlayWindowManager(
                 progress = value.coerceIn(0, maximum)
                 max = maximum
                 contentDescription = label
-                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
+                layoutParams = LinearLayout.LayoutParams(0, dp(OverlayCustomization.MIN_TOUCH_TARGET_DP), 1f)
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                         onChange(progress)
@@ -876,30 +891,22 @@ class OverlayWindowManager(
         control.alpha = if (busy) 0.9f else 1f
         if (immediateBusyRendered != busy) {
             immediateBusyRendered = busy
-            control.background = roundedBackground(
-                if (busy) {
-                    if (isNightMode) 0x334A64C8 else 0xFFEAE4F8.toInt()
-                } else {
-                    if (isNightMode) 0xFF9DB8FF.toInt() else 0xFF5B4B96.toInt()
-                },
-                if (busy) {
-                    if (isNightMode) 0x669DB8FF.toInt() else 0xFFCFC4E8.toInt()
-                } else {
-                    0x00000000
-                },
-            )
-            control.setTextColor(
-                if (busy) {
-                    if (isNightMode) 0xFFDCE4FF.toInt() else 0xFF433575.toInt()
-                } else {
-                    if (isNightMode) 0xFF10151D.toInt() else 0xFFFFFFFF.toInt()
-                },
-            )
+            control.background = if (busy) {
+                roundedBackground(0x33121D30, 0x4D7DD3FC, radiusDp = 14)
+            } else {
+                roundedGradientBackground(
+                    listOf(0xFF2196FF.toInt(), 0xFF0A74FF.toInt()),
+                    stroke = 0x40FFFFFF,
+                    radiusDp = 14,
+                )
+            }
+            control.setTextColor(if (busy) 0xFFB9CBE0.toInt() else 0xFFFFFFFF.toInt())
         }
     }
 
     private fun onBannerClicked() {
-        if (answerUpdatesPaused && answerUpdatesPending) {
+        onOverlayLogEvent?.invoke(OverlayLogEvent.CLICK_NEW_QUESTION_BANNER)
+        if (answerUpdatesPaused) {
             onPauseCallback?.invoke()
         } else {
             returnToLatestOrLive()
@@ -908,9 +915,19 @@ class OverlayWindowManager(
 
     private fun refreshNewQuestionBanner() {
         val banner = newQuestionBanner ?: return
-        if (answerUpdatesPaused && answerUpdatesPending) {
+        if (answerUpdatesPaused) {
             banner.isVisible = true
-            val text = context.getString(R.string.overlay_paused_pending_banner)
+            banner.background = bannerPausedBackground
+            newQuestionBannerText?.setTextColor(0xFFFFE0B2.toInt())
+            newQuestionBannerText?.setTypeface(newQuestionBannerText?.typeface, Typeface.BOLD)
+            newQuestionBannerText?.textSize = 12f
+            newQuestionBannerAction?.setTextColor(0xFFFFD180.toInt())
+            val count = pendingAnswerCount.coerceAtLeast(1)
+            val text = if (answerUpdatesPending || pendingAnswerCount > 0) {
+                context.getString(R.string.overlay_paused_pending_banner, count)
+            } else {
+                context.getString(R.string.overlay_paused_idle_banner)
+            }
             if (newQuestionBannerText?.text?.toString() != text) {
                 newQuestionBannerText?.text = text
             }
@@ -922,6 +939,11 @@ class OverlayWindowManager(
             newQuestionBannerAction?.contentDescription = action
             return
         }
+        banner.background = bannerNormalBackground
+        newQuestionBannerText?.setTextColor(0xFFF4F9FF.toInt())
+        newQuestionBannerText?.setTypeface(newQuestionBannerText?.typeface, Typeface.NORMAL)
+        newQuestionBannerText?.textSize = 11f
+        newQuestionBannerAction?.setTextColor(0xFFF4F9FF.toInt())
         val reviewing = isReviewingOld()
         val show = reviewing && hasNewQuestion
         banner.isVisible = show
@@ -1062,6 +1084,7 @@ class OverlayWindowManager(
         }
         refreshImmediateAnswerControl()
         refreshQuestionHeader()
+        refreshPauseAnswerUpdatesControl()
         refreshNewQuestionBanner()
         refreshFullAnswerEdgeButton()
         refreshChineseToggleState()
@@ -1337,7 +1360,7 @@ class OverlayWindowManager(
     }
 
     /**
-     * V3 compact adaptation (default 380dp, 240dp narrow and maximized): stable 44dp icon
+     * V3 compact adaptation (default 380dp, 240dp narrow and maximized): stable 48dp icon
      * header, capped question card, no bottom bar/status row/local-mic row. The answer card
      * always reaches the panel bottom so its opener and streaming cursor stay visible.
      */
@@ -1355,7 +1378,7 @@ class OverlayWindowManager(
             panel.setPadding(padL, padT, padR, padB)
         }
         headerRow?.let { row ->
-            val target = dp(44)
+            val target = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
             for (index in 0 until row.childCount) {
                 val child = row.getChildAt(index)
                 if (child.minimumHeight != target) child.minimumHeight = target
@@ -1418,7 +1441,8 @@ class OverlayWindowManager(
             val maxLines = if (compact) 2 else Int.MAX_VALUE
             if (notice.maxLines != maxLines) notice.maxLines = maxLines
             notice.ellipsize = if (compact) TextUtils.TruncateAt.END else null
-            if (notice.minimumHeight != 0) notice.minimumHeight = 0
+            val noticeMinH = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
+            if (notice.minimumHeight != noticeMinH) notice.minimumHeight = noticeMinH
         }
         transcriptControl?.let { tv ->
             val size = if (compact) 10f else 11f
@@ -1429,7 +1453,7 @@ class OverlayWindowManager(
             if (tv.textSize != size) tv.textSize = size
         }
         fullAnswerToggleControl?.let { toggle ->
-            val minH = dp(if (compact) 36 else 40)
+            val minH = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
             if (toggle.minimumHeight != minH) toggle.minimumHeight = minH
             val size = if (compact) 10f else 11f
             if (toggle.textSize != size) toggle.textSize = size
@@ -1453,7 +1477,7 @@ class OverlayWindowManager(
 
     private fun refreshBackgrounds() {
         val alpha = (255 * (1f - transparency)).toInt().coerceIn(64, 255)
-        panelBackground?.setColor((alpha shl 24) or if (isNightMode) 0x001C232D else 0x00FFFFFF)
+        panelBackground?.setColor((alpha shl 24) or 0x00060B14)
     }
 
     private fun recreatePanel() {
@@ -1478,20 +1502,28 @@ class OverlayWindowManager(
     }
 
     private fun normalizedWidth(value: Int, available: Int) =
-        OverlayCustomization.clampDimension(value, dp(240).coerceAtMost(available), available)
+        OverlayCustomization.clampDimension(
+            value,
+            dp(OverlayCustomization.COMPACT_MIN_WIDTH_DP).coerceAtMost(available),
+            available,
+        )
 
     private fun normalizedHeight(value: Int, available: Int) =
-        OverlayCustomization.clampDimension(value, dp(220).coerceAtMost(available), available)
+        OverlayCustomization.clampDimension(
+            value,
+            dp(OverlayCustomization.COMPACT_MIN_HEIGHT_DP).coerceAtMost(available),
+            available,
+        )
 
     private fun control(label: String, widthDp: Int, onClick: () -> Unit) = TextView(context).apply {
         text = label
         textSize = 12f
         gravity = Gravity.CENTER
-        minHeight = dp(44)
+        minHeight = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
         minWidth = dp(widthDp)
         setPadding(dp(3), 0, dp(3), 0)
-        setTextColor(if (isNightMode) 0xFFE2E8F0.toInt() else 0xFF344256.toInt())
-        background = context.getDrawable(android.R.drawable.list_selector_background)
+        setTextColor(0xFFF4F9FF.toInt())
+        background = roundedBackground(0x14FFFFFF, 0x267DD3FC, radiusDp = 12)
         isClickable = true
         isFocusable = true
         setOnClickListener { onClick() }
@@ -1501,22 +1533,28 @@ class OverlayWindowManager(
         text = glyph
         textSize = 18f
         gravity = Gravity.CENTER
-        minHeight = dp(44)
-        minWidth = dp(44)
+        minHeight = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
+        minWidth = dp(OverlayCustomization.MIN_TOUCH_TARGET_DP)
         setTypeface(typeface, Typeface.BOLD)
-        setTextColor(if (isNightMode) 0xFFE2E8F0.toInt() else 0xFF344256.toInt())
-        background = context.getDrawable(android.R.drawable.list_selector_background)
+        setTextColor(0xFFF4F9FF.toInt())
+        background = roundedBackground(0x14FFFFFF, 0x267DD3FC, radiusDp = 12)
         contentDescription = context.getString(contentDescRes)
         isClickable = true
         isFocusable = true
         setOnClickListener { onClick() }
     }
 
-    private fun roundedBackground(color: Int, stroke: Int = 0x00000000) = GradientDrawable().apply {
+    private fun roundedBackground(color: Int, stroke: Int = 0x00000000, radiusDp: Int = 20) = GradientDrawable().apply {
         setColor(color)
-        cornerRadius = dp(18).toFloat()
+        cornerRadius = dp(radiusDp).toFloat()
         if (stroke ushr 24 != 0) setStroke(dp(1), stroke)
     }
+
+    private fun roundedGradientBackground(colors: List<Int>, stroke: Int = 0x00000000, radiusDp: Int = 20) =
+        GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, colors.toIntArray()).apply {
+            cornerRadius = dp(radiusDp).toFloat()
+            if (stroke ushr 24 != 0) setStroke(dp(1), stroke)
+        }
 
     private fun dp(value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
 
@@ -2037,14 +2075,23 @@ class OverlayWindowManager(
         else R.string.bil_overlay_expand_chinese,
     )
 
-    fun setAnswerUpdatesPaused(paused: Boolean, pending: Boolean) {
+    fun setAnswerUpdatesPaused(paused: Boolean, pending: Boolean, pendingCount: Int = 0) {
         answerUpdatesPaused = paused
         answerUpdatesPending = pending
-        val label = answerUpdatesLabel()
-        pauseAnswerUpdatesControl?.text = label
-        pauseAnswerUpdatesControl?.contentDescription = label
+        pendingAnswerCount = if (paused) pendingCount.coerceAtLeast(if (pending) 1 else 0) else 0
+        refreshPauseAnswerUpdatesControl()
         refreshNewQuestionBanner()
     }
+
+    private fun refreshPauseAnswerUpdatesControl() {
+        val label = answerUpdatesLabel()
+        if (pauseAnswerUpdatesControl?.text?.toString() != label) {
+            pauseAnswerUpdatesControl?.text = label
+        }
+        pauseAnswerUpdatesControl?.contentDescription = label
+    }
+
+    internal fun hasNewQuestionForLog(): Boolean = hasNewQuestion
 
     fun updateHistoryNavigation(index: Int?, total: Int) {
         historyIndex = OverlayCustomization.clampHistoryCursor(index, total)
@@ -2292,7 +2339,7 @@ class OverlayWindowManager(
     private fun styledAnswer(answer: String): CharSequence {
         val parsed = OverlayMarkdown.parse(answer)
         val styled = SpannableString(parsed.text)
-        val codeBg = if (isNightMode) 0xFF171D26.toInt() else 0xFFE5EAF0.toInt()
+        val codeBg = 0xFF1B2A44.toInt()
         for (span in parsed.spans) {
             when (span.kind) {
                 OverlayTextSpanKind.BOLD -> {
@@ -2371,12 +2418,14 @@ class OverlayWindowManager(
     var onHistoryPreviousCallback: (() -> Unit)? = null
     var onHistoryNextCallback: (() -> Unit)? = null
     var onHistoryLatestCallback: (() -> Unit)? = null
+    internal var onOverlayLogEvent: ((OverlayLogEvent) -> Unit)? = null
 
-    private fun answerUpdatesLabel() = context.getString(
-        when (overlayAnswerUpdatesAction(answerUpdatesPaused, answerUpdatesPending)) {
-            OverlayAnswerUpdatesAction.PAUSE -> R.string.overlay_action_pause_answer_updates
-            OverlayAnswerUpdatesAction.RESUME -> R.string.overlay_action_resume_answer_updates
-            OverlayAnswerUpdatesAction.RESUME_PENDING -> R.string.overlay_action_paused_pending_answer_updates
-        },
-    )
+    private fun answerUpdatesLabel() = when (overlayAnswerUpdatesAction(answerUpdatesPaused, answerUpdatesPending || pendingAnswerCount > 0)) {
+        OverlayAnswerUpdatesAction.PAUSE -> context.getString(R.string.overlay_action_pause_answer_updates)
+        OverlayAnswerUpdatesAction.RESUME -> context.getString(R.string.overlay_action_resume_answer_updates)
+        OverlayAnswerUpdatesAction.RESUME_PENDING -> context.getString(
+            R.string.overlay_action_paused_pending_answer_updates,
+            pendingAnswerCount.coerceAtLeast(1),
+        )
+    }
 }

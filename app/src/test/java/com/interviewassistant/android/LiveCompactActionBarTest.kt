@@ -9,7 +9,8 @@ import java.io.File
 class LiveCompactActionBarTest {
     @Test
     fun livePageTopEyebrowIsMinimalAndDrawerIsHiddenByDefault() {
-        assertEquals(44, LIVE_EYEBROW_HEIGHT_DP)
+        assertEquals(48, LIVE_TOUCH_TARGET_DP)
+        assertEquals(48, LIVE_EYEBROW_HEIGHT_DP)
         assertEquals(56, LIVE_DOCK_HEIGHT_DP)
         assertTrue(LIVE_DOCK_CIRCLE_TOUCH_DP >= 48)
 
@@ -19,12 +20,21 @@ class LiveCompactActionBarTest {
         assertTrue(screen.contains("val isLivePage = page == \"live\""))
         assertTrue(screen.contains("if (!isLivePage) {"))
         assertTrue(screen.contains(".padding(horizontal = if (isLivePage) 0.dp else 16.dp)"))
-        assertTrue(screen.indexOf("if (!isLivePage) {") < screen.indexOf("SchemeBSegmentedControl("))
+        assertTrue(screen.indexOf("if (!isLivePage) {") < screen.indexOf("JomiBottomNav("))
+        assertFalse(screen.contains("SchemeBSegmentedControl("))
         assertTrue(screen.contains("onBackToPrepare = { page = \"prepare\" }"))
         assertTrue(screen.contains("onOpenSettings = {"))
 
         val live = functionBody(scheme, "SchemeBLiveTabContent")
         assertTrue(live.contains("height(LIVE_EYEBROW_HEIGHT_DP.dp)"))
+        assertTrue(live.contains("liveAdaptiveLayoutFor("))
+        assertTrue(live.contains("LIVE_TOUCH_TARGET_DP.dp"))
+        assertTrue(live.contains("BackHandler(enabled = drawerExpanded) { drawerExpanded = false }"))
+        assertTrue(live.contains("liveAnswerIsAtBottom("))
+        assertTrue(live.contains("liveAnswerScrollAction("))
+        assertTrue(screen.contains("BackHandler(enabled = isLivePage) { page = \"prepare\" }"))
+        assertTrue(screen.contains(".safeDrawingPadding()"))
+        assertTrue(screen.contains(".imePadding()"))
         assertTrue(live.contains("SchemeBChevronLeftIcon"))
         assertTrue(live.contains("SchemeBMoreDotsIcon"))
         assertTrue(live.contains("var drawerExpanded by rememberSaveable { mutableStateOf(false) }"))
@@ -121,6 +131,8 @@ class LiveCompactActionBarTest {
 
         // Wiring: answer now / stop generating / pause-resume / manual dialog / stop assist.
         assertTrue(live.contains("if (session.generating) stopAnswer() else interview.triggerImmediateAnswer()"))
+        assertTrue(dock.contains("height(LIVE_TOUCH_TARGET_DP.dp)"))
+        assertTrue(live.contains("liveLayout.dockOuterHorizontalPaddingDp.dp"))
         assertTrue(live.contains("R.string.ui_b_live_primary_answer_now"))
         assertTrue(live.contains("R.string.ui_b_live_primary_stop_generating_short"))
         assertTrue(live.contains("R.string.ui_b_live_action_stop_generating"))
@@ -153,14 +165,16 @@ class LiveCompactActionBarTest {
         val bullet = functionBody(scheme, "SchemeBLivePaperBullet")
         val theme = source("SchemeBTheme.kt")
 
-        // Light and dark paper tokens; approved warm-white values are present.
+        // Liquid glass light tokens and deep navy focus tokens.
         assertTrue(theme.contains("internal data class LivePaperColors"))
-        assertTrue(theme.contains("Color(0xFFFAF9F6)"))
-        assertTrue(theme.contains("Color(0xFF141413)"))
-        assertTrue(theme.contains("Color(0xFF2563EB)"))
-        assertTrue(theme.contains("Color(0xFFE7E5E0)"))
-        assertTrue(theme.contains("Color(0xFFF59E0B)"))
-        assertTrue(theme.contains("Color(0xFFE11D48)"))
+        assertTrue(theme.contains("Color(0xFFEBF1F8)"))
+        assertTrue(theme.contains("Color(0xFF060B14)"))
+        assertTrue(theme.contains("Color(0xFF121D30)"))
+        assertTrue(theme.contains("Color(0xFF0A74FF)"))
+        assertTrue(theme.contains("Color(0xFF0A84FF)"))
+        assertTrue(theme.contains("Color(0xFFF4F9FF)"))
+        assertTrue(theme.contains("Color(0xFFFFB547)"))
+        assertTrue(theme.contains("Color(0xFFFF6B6B)"))
         assertTrue(theme.contains("LivePaperDark"))
 
         // InterviewScreen paints the live paper background edge-to-edge.
@@ -286,19 +300,77 @@ class LiveCompactActionBarTest {
     }
 
     @Test
+    fun liveAdaptiveLayoutCovers360dpLargeFontsLandscapeAndNonStealingScroll() {
+        listOf(360, 390, 412).forEach { width ->
+            listOf(1.0f, 1.3f, 1.5f).forEach { fontScale ->
+                val layout = liveAdaptiveLayoutFor(width, fontScale)
+                assertTrue(layout.minTouchTargetDp >= 48)
+                assertTrue(layout.eyebrowHeightDp >= 48)
+                assertTrue(layout.dockHeightDp >= 56)
+                assertTrue(layout.dockPrimaryHeightDp >= 48)
+                assertTrue(layout.dockCircleTouchDp >= 48)
+                assertTrue(layout.jumpPillMinHeightDp >= 48)
+                assertTrue("primary too narrow at ${width}dp/${fontScale}x", layout.dockPrimaryWidthDp >= 140)
+                val dockPartition = layout.dockOuterHorizontalPaddingDp * 2 +
+                    layout.dockInnerHorizontalPaddingDp * 2 +
+                    layout.dockSpacingDp * 3 +
+                    layout.dockCircleTouchDp * 3 +
+                    layout.dockPrimaryWidthDp
+                assertEquals("dock hot zones must tile without overlap", width, dockPartition)
+                val statusWidth = width - layout.eyebrowHorizontalPaddingDp * 2 -
+                    layout.eyebrowSpacingDp * 3 - layout.minTouchTargetDp * 3
+                assertTrue("status hot zone too narrow at ${width}dp/${fontScale}x", statusWidth >= 180)
+                val compactExpected = width <= 360 || fontScale >= 1.25f
+                assertEquals(compactExpected, layout.compact)
+                assertEquals(!compactExpected, layout.showOverlayCapsuleLabel)
+                assertEquals(compactExpected, layout.stackCompactActions)
+            }
+        }
+        val landscape = liveAdaptiveLayoutFor(640, 1.5f, 360)
+        assertTrue(landscape.landscapeCompact)
+        assertTrue(landscape.contentTopPaddingDp <= 8)
+        assertTrue(landscape.contentBottomPaddingDp <= 12)
+        val portrait = liveAdaptiveLayoutFor(412, 1.0f, 900)
+        assertFalse(portrait.compact)
+        assertFalse(portrait.landscapeCompact)
+        assertEquals(14, portrait.contentTopPaddingDp)
+        assertEquals(22, portrait.contentHorizontalPaddingDp)
+
+        assertTrue(liveAnswerIsAtBottom(maxValue = 0, value = 0))
+        assertTrue(liveAnswerIsAtBottom(maxValue = 1200, value = 1160))
+        assertFalse(liveAnswerIsAtBottom(maxValue = 1200, value = 1000))
+        assertEquals(
+            LiveAnswerScrollAction.RESET,
+            liveAnswerScrollAction(currentLength = 0, lastObservedLength = 50, autoFollowEnabled = false),
+        )
+        assertEquals(
+            LiveAnswerScrollAction.FOLLOW_LATEST,
+            liveAnswerScrollAction(currentLength = 120, lastObservedLength = 80, autoFollowEnabled = true),
+        )
+        assertEquals(
+            LiveAnswerScrollAction.SHOW_JUMP_PILL,
+            liveAnswerScrollAction(currentLength = 120, lastObservedLength = 80, autoFollowEnabled = false),
+        )
+        assertEquals(
+            LiveAnswerScrollAction.KEEP,
+            liveAnswerScrollAction(currentLength = 80, lastObservedLength = 80, autoFollowEnabled = false),
+        )
+    }
+
+    @Test
     fun releaseV010ReadmesMatchBuildAndCoverFiveHighlights() {
         val gradle = listOf(File("build.gradle.kts"), File("app/build.gradle.kts"))
             .firstOrNull { it.isFile }?.readText() ?: error("build.gradle.kts not found")
-        assertTrue(gradle.contains("versionCode = 43"))
-        assertTrue(gradle.contains("versionName = \"0.1.0\""))
-        assertEquals(43, BuildConfig.VERSION_CODE)
-        assertEquals("0.1.0", BuildConfig.VERSION_NAME)
+        assertTrue(gradle.contains("versionCode = 44"))
+        assertTrue(gradle.contains("versionName = \"0.2.0\""))
+        assertEquals(44, BuildConfig.VERSION_CODE)
+        assertEquals("0.2.0", BuildConfig.VERSION_NAME)
 
         val zh = readme("README.md")
         val en = readme("README.en.md")
         listOf(zh, en).forEach { text ->
-            assertTrue(text.contains("`0.1.0`"))
-            assertTrue(text.contains("versionCode `43`"))
+            assertTrue(text.contains("`0.2.0`"))
+            assertTrue(text.contains("versionCode `44`"))
             listOf("58ec97ab", "3B1F64E8WTX7MNPN", "22081212C", "K50U", "PJZ110", "Redmi", "OnePlus").forEach { forbidden ->
                 assertFalse(
                     "README must not contain device identifier $forbidden",

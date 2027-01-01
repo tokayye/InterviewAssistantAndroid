@@ -300,6 +300,7 @@ internal fun LocalKnowledgeScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .jomiLiquidBackground()
             .safeDrawingPadding()
             .imePadding()
             .padding(horizontal = 16.dp),
@@ -314,7 +315,7 @@ internal fun LocalKnowledgeScreen(
         // Single fixed feedback area outside the scrolling list: always visible at any scroll
         // position (including after picking a file at the bottom of a long library list).
         if (state.importing) {
-            SchemeBCard {
+            JomiGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = state.importStage.ifBlank { stringResource(R.string.local_kb_importing) },
                     style = MaterialTheme.typography.bodyMedium,
@@ -426,17 +427,15 @@ internal fun LocalKnowledgeScreen(
                     val isTarget = targetLibrary?.id == library.id
                     val isSelectedForSession = state.selectedLibraryIds.contains(library.id)
                     val expanded = expandedLibraryId == library.id
-                    Surface(
+                    JomiGlassCard(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        color = if (isTarget) palette.accentIrisSoft else palette.surfaceCard,
-                        border = BorderStroke(
-                            1.dp,
-                            if (isTarget) palette.accentIrisBorder else palette.borderHairline,
-                        ),
+                        containerColor = if (isTarget) palette.accentIrisSoft else JomiLiquidTokens.LightGlass,
+                        borderColor = if (isTarget) palette.accentIrisBorder else JomiLiquidTokens.LightRim,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Row(
@@ -628,14 +627,13 @@ internal fun LocalKnowledgeScreen(
                                 } else {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         library.documents.forEach { document ->
-                                            Surface(
+                                            JomiGlassCard(
                                                 modifier = Modifier.fillMaxWidth(),
-                                                shape = RoundedCornerShape(14.dp),
-                                                color = palette.surfaceSubtle,
-                                                border = BorderStroke(1.dp, palette.borderHairline),
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                                shadowElevation = 0.dp,
                                             ) {
                                                 Column(
-                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                                    modifier = Modifier.fillMaxWidth(),
                                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                                 ) {
                                                     Text(
@@ -883,14 +881,13 @@ internal fun LocalKnowledgeScreen(
                         )
                     }
                     outcome.hits.forEach { hit ->
-                        Surface(
+                        JomiGlassCard(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            color = palette.surfaceSubtle,
-                            border = BorderStroke(1.dp, palette.borderHairline),
+                            contentPadding = PaddingValues(10.dp),
+                            shadowElevation = 0.dp,
                         ) {
                             Column(
-                                modifier = Modifier.padding(10.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text(
@@ -1191,7 +1188,7 @@ private fun RecommendedBankCard(
         }
         SchemeBResponsiveTwoButtons(
             first = { modifier ->
-                SchemeBPrimaryButton(
+                JomiPrimaryButton(
                     text = stringResource(R.string.local_kb_recommended_action_start_flashcards),
                     onClick = onStartFlashcards,
                     enabled = flashcardsAvailable && !state.recoveryBlocked && library != null,
@@ -1264,22 +1261,7 @@ private fun RecommendedBankCard(
 
 @Composable
 private fun RecommendedStatCapsule(text: String) {
-    val palette = schemeBColors()
-    Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = palette.surfaceSubtle,
-        border = BorderStroke(1.dp, palette.borderHairline),
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = palette.inkSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-        )
-    }
+    JomiTag(text = text)
 }
 
 @Composable
@@ -1380,7 +1362,7 @@ private fun RecommendedQuestionsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.bgCanvas)
+            .jomiLiquidBackground()
             .safeDrawingPadding()
             .imePadding()
             .padding(horizontal = 16.dp),
@@ -1533,18 +1515,15 @@ private fun RecommendedEmptyState(
             .padding(top = 12.dp),
         contentAlignment = Alignment.TopCenter,
     ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            color = palette.surfaceCard,
-            border = BorderStroke(1.dp, palette.borderHairline),
-        ) {
+        JomiGlassCard(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodyMedium,
                 color = palette.inkSecondary,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
             )
         }
     }
@@ -1584,20 +1563,21 @@ private fun RecommendedQuestionCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
+            .clip(JomiLiquidTokens.LightCardShape)
             .clickable(
                 enabled = hasAnswer,
                 role = Role.Button,
                 onClickLabel = actionLabel,
                 onClick = onToggle,
             ),
-        shape = shape,
-        color = palette.surfaceCard,
+        shape = JomiLiquidTokens.LightCardShape,
+        color = JomiLiquidTokens.LightGlass,
         border = BorderStroke(
             1.dp,
-            if (expanded) palette.accentIrisBorder else palette.borderHairline,
+            if (expanded) palette.accentIrisBorder else JomiLiquidTokens.LightRim,
         ),
-        shadowElevation = 2.dp,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -1718,38 +1698,28 @@ private fun RecommendationTagCapsule(
     ink: androidx.compose.ui.graphics.Color,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    JomiTag(
+        text = text,
         modifier = modifier,
-        shape = RoundedCornerShape(999.dp),
-        color = background,
-        border = BorderStroke(1.dp, border),
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = ink,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-        )
-    }
+        containerColor = background,
+        contentColor = ink,
+    )
 }
 
 @Composable
 private fun KnowledgeNotice(text: String, isError: Boolean) {
     val palette = schemeBColors()
-    Surface(
+    JomiGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = if (isError) palette.semanticDangerBg else palette.surfaceSubtle,
-        border = BorderStroke(1.dp, if (isError) palette.semanticDangerBorder else palette.borderHairline),
+        containerColor = if (isError) palette.semanticDangerBg else JomiLiquidTokens.LightGlass,
+        borderColor = if (isError) palette.semanticDangerBorder else JomiLiquidTokens.LightRim,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        shadowElevation = 0.dp,
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.bodySmall,
             color = if (isError) palette.semanticDangerInk else palette.inkSecondary,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
         )
     }
 }
@@ -1848,14 +1818,13 @@ private fun DocumentDetailDialog(
                 }
                 HorizontalDivider(color = palette.borderHairline)
                 document.chunks.forEach { chunk ->
-                    Surface(
+                    JomiGlassCard(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        color = palette.surfaceSubtle,
-                        border = BorderStroke(1.dp, palette.borderHairline),
+                        contentPadding = PaddingValues(10.dp),
+                        shadowElevation = 0.dp,
                     ) {
                         Column(
-                            modifier = Modifier.padding(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(
